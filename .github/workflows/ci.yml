@@ -195,7 +195,9 @@ jobs:
         run: |
           sudo apt-get install -y xvfb xdotool libx11-xcb1 ||
             { sudo apt-get update && sudo apt-get install -y xvfb xdotool libx11-xcb1; }
-          xvfb-run -a go test ./internal/platform/linux -run '^TestNativeX11(GlobalShortcut|WindowIconPropertyUpdates)$' -count=1 -v
+          # Each test opens and closes its own connection. Keep the shared X server
+          # available between the last disconnect and the next test's first connect.
+          xvfb-run -a -s '-screen 0 1280x1024x24 -noreset' go test ./internal/platform/linux -run '^TestNativeX11(GlobalShortcut|WindowIconPropertyUpdates)$' -count=1 -v
       - name: Native X11 clipboard formats and ownership
         run: |
           sudo apt-get install -y xclip python3-gi gir1.2-gtk-3.0 ||
