@@ -3,6 +3,7 @@ package ui_test
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
@@ -27,9 +28,31 @@ func newScrollModel(n int) *scrollModel {
 	return m
 }
 
-func (m *scrollModel) page(c ui.C) {
-	ui.Column(c).Fill().Pad(8).Children(func() {
-		area := ui.Scroll(c).Grow(1).Gap(4)
+func TestReleasedOverscrollKeepsLayingOutUntilItSettles(t *testing.T) {
+	m := newScrollModel(60)
+	d := openPage(t, m.page)
+	rest := d.hit("Row 0").Bounds
+	d.page.Wheel(gfx.ScrollEvent{Phase: gfx.ScrollPhaseFinger, X: rest.X + 4, Y: rest.Y + 4, DeltaY: -150, Precise: true})
+	d.repaint()
+	if held := d.hit("Row 0").Bounds.Y; held <= rest.Y {
+		t.Fatalf("finger did not pull the row below %v: %v", rest.Y, held)
+	}
+	d.page.Wheel(gfx.ScrollEvent{Phase: gfx.ScrollPhaseEnd, X: rest.X + 4, Y: rest.Y + 4})
+	d.repaint()
+	if err := d.driver.Advance(2 * time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.hit("Row 0").Bounds.Y; got != rest.Y {
+		t.Fatalf("released row is still at %v, want %v", got, rest.Y)
+	}
+	if d.driver.Transitioning() {
+		t.Fatal("settled scroll still asks for frames")
+	}
+}
+
+func (m *scrollModel) page() {
+	ui.Column().Fill().Pad(8).Children(func() {
+		area := ui.Scroll().Grow(1).Gap(4)
 		state := area.ScrollState()
 		if m.goTo > 0 {
 			state.ScrollTo(m.goTo)
@@ -42,7 +65,8 @@ func (m *scrollModel) page(c ui.C) {
 		m.offset, m.Content, m.viewport, m.atEnd = state.Offset, state.Content, state.Viewport, state.AtEnd()
 		area.Children(func() {
 			for i := range m.n {
-				ui.Button(c.KeyInt(i), m.labels[i]).Outline()
+				ui.KeyInt(i)
+				ui.Button(m.labels[i]).Outline()
 			}
 		})
 	})
@@ -93,7 +117,7 @@ func TestScrollStateRefusesAContainer(t *testing.T) {
 			t.Fatal("ScrollState on a Column did not panic")
 		}
 	}()
-	d := openPage(t, func(c ui.C) { ui.Column(c).ScrollState() })
+	d := openPage(t, func() { ui.Column().ScrollState() })
 	_ = d
 }
 

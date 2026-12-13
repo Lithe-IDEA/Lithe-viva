@@ -21,22 +21,22 @@ menu.AddItem(components.DropdownMenuItem{
 })
 menu.End()
 if canvas.Clicked(toggleID) { compact = !compact }`, PageSnippet: `open := false
-trigger := ui.Button(c, "Account").Outline()
+trigger := ui.Button("Account").Outline()
 if trigger.Clicked() {
     open = !open
 }
-ui.Menu(c, trigger, &open, func(menu *ui.MenuItems) {
+ui.Menu(trigger, &open, func(menu *ui.MenuItems) {
     menu.Label("skyler@example.com")
     menu.Item("Profile").Keys(ui.Primary|ui.Shift, "P")
     menu.Item("Compact mode").Checked(false)
     menu.Separator()
     menu.Item("Sign out").Destructive()
 })`, PageSnippetZh: `open := false
-trigger := ui.Button(c, "Account").Outline()
+trigger := ui.Button("Account").Outline()
 if trigger.Clicked() {
     open = !open
 }
-ui.Menu(c, trigger, &open, func(menu *ui.MenuItems) {
+ui.Menu(trigger, &open, func(menu *ui.MenuItems) {
     menu.Label("skyler@example.com")
     menu.Item("Profile").Keys(ui.Primary|ui.Shift, "P")
     menu.Item("Compact mode").Checked(false)
@@ -56,28 +56,29 @@ for index, label := range []string{"Personal", "Organization"} {
 menu.AddItem(components.DropdownMenuItem{ID: items.At(3), Label: "Unavailable", Disabled: true})
 menu.End()
 if index, ok := canvas.ClickedIn(items); ok && index > 0 && index < 3 { scope = int(index) }`, PageSnippet: `open := false
-trigger := ui.Button(c, "Team").Outline()
+trigger := ui.Button("Team").Outline()
 if trigger.Clicked() {
     open = !open
 }
-ui.Menu(c, trigger, &open, func(menu *ui.MenuItems) {
+ui.Menu(trigger, &open, func(menu *ui.MenuItems) {
     menu.Sub("Team", func(sub *ui.MenuItems) {
         sub.Item("Personal").Chosen(true)
         sub.Item("Organization").Chosen(false)
     })
     menu.Item("Unavailable").Disabled(true)
 })`, PageSnippetZh: `open := false
-trigger := ui.Button(c, "Team").Outline()
+trigger := ui.Button("Team").Outline()
 if trigger.Clicked() {
     open = !open
 }
-ui.Menu(c, trigger, &open, func(menu *ui.MenuItems) {
+ui.Menu(trigger, &open, func(menu *ui.MenuItems) {
     menu.Sub("Team", func(sub *ui.MenuItems) {
         sub.Item("Personal").Chosen(true)
         sub.Item("Organization").Chosen(false)
     })
     menu.Item("Unavailable").Disabled(true)
 })`},
+		{ID: "overview", Title: "总览", Description: "账户菜单与选择状态切换查看。", Height: 420},
 	},
 }
 
@@ -86,37 +87,85 @@ type dropdownMenuDemo struct {
 	open, compact, ready bool
 }
 
+var dropdownMenuMode = tree.Sub(tree.Feature("dropdown-menu"), tree.Name("mode"))
+
+var dropdownMenuModes = [2]string{"default", "states"}
+
+func dropdownMenuModeAt(value int32) string {
+	index := int(value)
+	if index < 0 || index >= len(dropdownMenuModes) {
+		return dropdownMenuModes[0]
+	}
+	return dropdownMenuModes[index]
+}
+
+func (state *State) paintDropdownMenuControls() {
+	labels := [2][2]string{{"账户菜单", "Account"}, {"选择状态", "States"}}
+	ui.Flow().Gap(6).Children(func() {
+		for index, mode := range dropdownMenuModes {
+			label := state.Text(labels[index][0], labels[index][1])
+			button := ui.Button(label).Small().Hit(dropdownMenuMode.At(index), label)
+			if dropdownMenuModeAt(state.values[1]) == mode {
+				button = button.Secondary()
+			} else {
+				button = button.Ghost()
+			}
+			if button.Clicked() {
+				state.values[1] = int32(index)
+			}
+		}
+	})
+}
+
 func (state *State) paintDropdownMenu(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
+	overview := state.exampleID == "overview"
+	if overview {
+		state.menuMode = dropdownMenuModeAt(state.values[1])
+	} else {
+		state.menuMode = state.exampleID
+	}
 	label := "Account"
-	if state.exampleID != "default" {
+	if state.menuMode != "default" {
 		label = "Team"
 	}
-	state.drawPage(canvas, theme, size, 260, "Dropdown Menu · Account", func(c ui.C) {
-		demo := ui.State[dropdownMenuDemo](c, "dropdown-menu-demo")
+	state.drawPage(canvas, theme, size, 260, "Dropdown Menu · Account", func() {
+		if overview {
+			state.paintDropdownMenuControls()
+			state.menuMode = dropdownMenuModeAt(state.values[1])
+			label = "Account"
+			if state.menuMode != "default" {
+				label = "Team"
+			}
+		}
+		demo := ui.State[dropdownMenuDemo]("dropdown-menu-demo")
 		if !demo.ready {
 			demo.ready, demo.open = true, true
 		}
-		trigger := ui.Button(c, label).Outline()
+		trigger := ui.Button(label).Outline()
 		if trigger.Clicked() {
 			demo.open = !demo.open
 		}
-		ui.Menu(c, trigger, &demo.open, func(menu *ui.MenuItems) {
-			if state.exampleID == "default" {
-				menu.Label("skyler@example.com")
-				menu.Item("Profile").Keys(ui.Primary|ui.Shift, "P")
-				if menu.Item("Compact mode").Checked(demo.compact).Clicked() {
-					demo.compact = !demo.compact
+		keep := state.kept()
+		if keep.dropdown == nil {
+			keep.dropdown = func(menu *ui.MenuItems) {
+				if state.menuMode == "default" {
+					menu.Label("skyler@example.com")
+					menu.Item("Profile").Keys(ui.Primary|ui.Shift, "P")
+					if menu.Item("Compact mode").Checked(demo.compact).Clicked() {
+						demo.compact = !demo.compact
+					}
+					menu.Separator()
+					menu.Item("Sign out").Destructive()
+					return
 				}
-				menu.Separator()
-				menu.Item("Sign out").Destructive()
-				return
+				menu.Sub("Team", func(sub *ui.MenuItems) {
+					sub.Item("Personal").Chosen(true)
+					sub.Item("Organization").Chosen(false)
+				})
+				menu.Item("Unavailable").Disabled(true)
 			}
-			menu.Sub("Team", func(sub *ui.MenuItems) {
-				sub.Item("Personal").Chosen(true)
-				sub.Item("Organization").Chosen(false)
-			})
-			menu.Item("Unavailable").Disabled(true)
-		})
+		}
+		ui.Menu(trigger, &demo.open, keep.dropdown)
 		state.flags &^= 1
 		if demo.compact {
 			state.flags |= 1

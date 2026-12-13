@@ -21,19 +21,20 @@ if id, ok := control.Paint().Clicked(); ok {
     selected = id
 }`, PageSnippet: `// m.view starts as "List".
 views := []string{"List", "Board", "Timeline"}
-ui.Choice(c, &m.view, views, nil)`, PageSnippetZh: `// m.view 初始为 "List"。
+ui.Choice(&m.view, views, nil)`, PageSnippetZh: `// m.view 初始为 "List"。
 views := []string{"List", "Board", "Timeline"}
-ui.Choice(c, &m.view, views, nil)`},
+ui.Choice(&m.view, views, nil)`},
 		{ID: "states", Title: "局部禁用", Description: "展示一个不可用选项与完整控件禁用状态。", Snippet: `// m.view starts as "List"; Timeline is unavailable here.
 views := []string{"List", "Board", "Timeline"}
-ui.Choice(c, &view, views, nil).DisabledOptions([]bool{false, false, true})
-ui.Choice(c, &lockedView, views, nil).Disabled(true)`, PageSnippet: `// m.view starts as "List"; Timeline is unavailable here.
+ui.Choice(&view, views, nil).DisabledOptions([]bool{false, false, true})
+ui.Choice(&lockedView, views, nil).Disabled(true)`, PageSnippet: `// m.view starts as "List"; Timeline is unavailable here.
 views := []string{"List", "Board", "Timeline"}
-ui.Choice(c, &m.view, views, nil).DisabledOptions([]bool{false, false, true})
-ui.Choice(c, &m.lockedView, views, nil).Disabled(true)`, PageSnippetZh: `// m.view 初始为 "List"；这里的 Timeline 不可用。
+ui.Choice(&m.view, views, nil).DisabledOptions([]bool{false, false, true})
+ui.Choice(&m.lockedView, views, nil).Disabled(true)`, PageSnippetZh: `// m.view 初始为 "List"；这里的 Timeline 不可用。
 views := []string{"List", "Board", "Timeline"}
-ui.Choice(c, &m.view, views, nil).DisabledOptions([]bool{false, false, true})
-ui.Choice(c, &m.lockedView, views, nil).Disabled(true)`},
+ui.Choice(&m.view, views, nil).DisabledOptions([]bool{false, false, true})
+ui.Choice(&m.lockedView, views, nil).Disabled(true)`},
+		{ID: "overview", Title: "总览", Description: "普通切换、局部禁用与整体禁用在一个窗口里。", Height: 233},
 	},
 }
 
@@ -81,27 +82,32 @@ func (state *State) keySegmentedControl(event gfx.KeyEvent) gfx.EventResult {
 // control, the view of the locked one, and whether the demo has seeded them from
 // State.values.
 type segmentedPageState struct {
+	plain      string
 	view       string
 	lockedView string
 	init       bool
 }
 
 func (state *State) paintSegmentedControl(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
+	if state.exampleID == "overview" {
+		state.paintSegmentedControlOverview(canvas, theme, size)
+		return
+	}
 	if state.exampleID == "states" {
 		state.paintSegmentedControlStates(canvas, theme, size)
 		return
 	}
 	views := [...]string{"List", "Board", "Timeline"}
-	state.drawPage(canvas, theme, size, 520, "View", func(c ui.C) {
-		page := ui.State[segmentedPageState](c, "view")
+	state.drawPage(canvas, theme, size, 520, "View", func() {
+		page := ui.State[segmentedPageState]("view")
 		if !page.init {
 			page.view, page.init = views[state.values[0]], true
 		}
-		ui.Choice(c, &page.view, views[:], nil)
+		ui.Choice(&page.view, views[:], nil)
 		if index := radioPlanIndex(views[:], page.view); index >= 0 {
 			state.values[0] = int32(index)
 		}
-		caption(c, state.Text("方向键通过 typed helper 更新焦点与选择。", "Arrow keys update focus and selection through the typed helper."))
+		caption(state.Text("方向键通过 typed helper 更新焦点与选择。", "Arrow keys update focus and selection through the typed helper."))
 	})
 }
 
@@ -109,16 +115,41 @@ func (state *State) paintSegmentedControl(canvas *gfx.Canvas, theme gfx.Theme, s
 // one disables Timeline per option, and the second is disabled as a whole.
 func (state *State) paintSegmentedControlStates(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
 	views := [...]string{"List", "Board", "Timeline"}
-	state.drawPage(canvas, theme, size, 520, "View", func(c ui.C) {
-		page := ui.State[segmentedPageState](c, "view")
+	state.drawPage(canvas, theme, size, 520, "View", func() {
+		page := ui.State[segmentedPageState]("view")
 		if !page.init {
 			page.view, page.lockedView, page.init = views[state.values[0]], views[1], true
 		}
-		ui.Choice(c, &page.view, views[:], nil).DisabledOptions(segmentedControlDisabled[:])
+		ui.Choice(&page.view, views[:], nil).DisabledOptions(segmentedControlDisabled[:])
 		if index := radioPlanIndex(views[:], page.view); index >= 0 {
 			state.values[0] = int32(index)
 		}
-		ui.Choice(c, &page.lockedView, views[:], nil).Disabled(true)
-		caption(c, state.Text("方向键会跳过不可用选项，禁用控件完全惰性。", "Arrow keys skip unavailable options; a disabled control is inert."))
+		ui.Choice(&page.lockedView, views[:], nil).Disabled(true)
+		caption(state.Text("方向键会跳过不可用选项，禁用控件完全惰性。", "Arrow keys skip unavailable options; a disabled control is inert."))
+	})
+}
+
+// paintSegmentedControlOverview draws the plain control, the one with a
+// disabled option and the fully disabled control in one window.
+func (state *State) paintSegmentedControlOverview(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
+	views := [...]string{"List", "Board", "Timeline"}
+	section := func(title string) {
+		ui.Text(title).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+	}
+	state.drawPage(canvas, theme, size, 520, "View", func() {
+		page := ui.State[segmentedPageState]("view")
+		if !page.init {
+			page.plain, page.view, page.lockedView, page.init = views[0], views[state.values[0]%3], views[1], true
+		}
+		section(state.Text("视图模式", "View mode"))
+		ui.Choice(&page.plain, views[:], nil)
+		section(state.Text("局部禁用", "Disabled option"))
+		ui.Choice(&page.view, views[:], nil).DisabledOptions(segmentedControlDisabled[:])
+		if index := radioPlanIndex(views[:], page.view); index >= 0 {
+			state.values[0] = int32(index)
+		}
+		section(state.Text("整体禁用", "Disabled control"))
+		ui.Choice(&page.lockedView, views[:], nil).Disabled(true)
+		caption(state.Text("方向键会跳过不可用选项，禁用控件完全惰性。", "Arrow keys skip unavailable options; a disabled control is inert."))
 	})
 }

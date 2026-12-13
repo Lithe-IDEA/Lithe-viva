@@ -32,17 +32,17 @@ if open {
     m.toaster.ShowAction("Project saved", "Changes are safely written locally.", ui.ToastSuccess, "View")
     m.toastShown = true
 }
-if ui.Button(c, "Save project").Clicked() {
+if ui.Button("Save project").Clicked() {
     m.toaster.ShowAction("Project saved", "Changes are safely written locally.", ui.ToastSuccess, "View")
 }
-ui.Toasts(c, &m.toaster)`, PageSnippetZh: `if !m.toastShown {
+ui.Toasts(&m.toaster)`, PageSnippetZh: `if !m.toastShown {
     m.toaster.ShowAction("项目已保存", "更改已安全写入本地。", ui.ToastSuccess, "查看")
     m.toastShown = true
 }
-if ui.Button(c, "保存项目").Clicked() {
+if ui.Button("保存项目").Clicked() {
     m.toaster.ShowAction("项目已保存", "更改已安全写入本地。", ui.ToastSuccess, "查看")
 }
-ui.Toasts(c, &m.toaster)`},
+ui.Toasts(&m.toaster)`},
 		{ID: "types", Title: "语义类型", Description: "通过点击操作在信息、警告和错误样式间切换。", Snippet: `types := [...]components.ToastType{
     components.ToastInfo, components.ToastWarning, components.ToastError,
 }
@@ -61,7 +61,7 @@ if m.toastShown != m.toastType {
     m.toaster.ShowAction(titles[m.toastType], "Activate the action button to see the next semantic type.", kinds[m.toastType], "Switch")
     m.toastShown = m.toastType
 }
-ui.Toasts(c, &m.toaster)
+ui.Toasts(&m.toaster)
 if _, acted := m.toaster.Acted(); acted {
     m.toastType = (m.toastType + 1) % len(titles)
 }`, PageSnippetZh: `titles := []string{"有可用更新", "磁盘空间不足", "构建失败"}
@@ -70,7 +70,7 @@ if m.toastShown != m.toastType {
     m.toaster.ShowAction(titles[m.toastType], "激活操作按钮查看下一个语义类型。", kinds[m.toastType], "切换")
     m.toastShown = m.toastType
 }
-ui.Toasts(c, &m.toaster)
+ui.Toasts(&m.toaster)
 if _, acted := m.toaster.Acted(); acted {
     m.toastType = (m.toastType + 1) % len(titles)
 }`},
@@ -83,9 +83,10 @@ components.PaintToast(canvas, theme, viewport, snapshot, components.ToastOptions
     ActionID: tree.ID(page, "action"), ActionLabel: "Continue",
 })`, PageSnippet: `id := m.toaster.ShowAction("Download almost complete", "The horizontal offset comes from the caller's snapshot.", ui.ToastInfo, "Continue")
 m.toaster.Swipe(id, -8)
-ui.Toasts(c, &m.toaster)`, PageSnippetZh: `id := m.toaster.ShowAction("下载即将完成", "横向位移来自调用方提供的快照。", ui.ToastInfo, "继续")
+ui.Toasts(&m.toaster)`, PageSnippetZh: `id := m.toaster.ShowAction("下载即将完成", "横向位移来自调用方提供的快照。", ui.ToastInfo, "继续")
 m.toaster.Swipe(id, -8)
-ui.Toasts(c, &m.toaster)`},
+ui.Toasts(&m.toaster)`},
+		{ID: "overview", Title: "总览", Description: "成功通知、三种语义与手势快照切换查看。", Height: 420},
 	},
 }
 
@@ -97,14 +98,18 @@ var (
 func (state *State) initializeToast() { state.flags = 1 }
 
 func (state *State) paintToast(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
-	state.drawPage(canvas, theme, size, 520, state.Text("Toast · 调用方生命周期", "Toast · Caller lifecycle"), func(c ui.C) {
-		demo := ui.State[toastDemo](c, "toast-demo")
+	if state.exampleID == "overview" {
+		state.paintToastOverview(canvas, theme, size)
+		return
+	}
+	state.drawPage(canvas, theme, size, 520, state.Text("Toast · 调用方生命周期", "Toast · Caller lifecycle"), func() {
+		demo := ui.State[toastDemo]("toast-demo")
 		if !demo.seeded {
 			demo.seeded, demo.shownType = true, -1
 		}
-		ui.Text(c, state.Text("关闭后重新进入示例可恢复初始快照。", "Re-entering the example after dismissal restores the initial snapshot.")).FontSize(theme.Metrics.FontSizeS).Muted()
+		ui.Text(state.Text("关闭后重新进入示例可恢复初始快照。", "Re-entering the example after dismissal restores the initial snapshot.")).FontSize(theme.Metrics.FontSizeS).Muted()
 		if demo.toaster.Len() == 0 {
-			ui.Text(c, state.Text("通知已关闭。", "Notification dismissed.")).FontSize(theme.Metrics.FontSizeM).Weight(gfx.WeightMedium).Muted()
+			ui.Text(state.Text("通知已关闭。", "Notification dismissed.")).FontSize(theme.Metrics.FontSizeM).Weight(gfx.WeightMedium).Muted()
 		}
 		savedTitle, savedDescription := state.Text("项目已保存", "Project saved"), state.Text("更改已安全写入本地。", "Changes are safely written locally.")
 		switch state.exampleID {
@@ -137,11 +142,11 @@ func (state *State) paintToast(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Siz
 				demo.toaster.ShowAction(savedTitle, savedDescription, ui.ToastSuccess, state.Text("查看", "View"))
 				demo.shownType = 0
 			}
-			if ui.Button(c, state.Text("保存项目", "Save project")).Self(ui.Start).Hit(toastAction, state.Text("保存项目", "Save project")).Clicked() {
+			if ui.Button(state.Text("保存项目", "Save project")).Self(ui.Start).Hit(toastAction, state.Text("保存项目", "Save project")).Clicked() {
 				demo.toaster.ShowAction(savedTitle, savedDescription, ui.ToastSuccess, state.Text("查看", "View"))
 			}
 		}
-		ui.Toasts(c, &demo.toaster)
+		ui.Toasts(&demo.toaster)
 		if _, acted := demo.toaster.Acted(); acted && state.exampleID == "types" {
 			state.values[0] = (state.values[0] + 1) % 3
 		}
@@ -151,4 +156,87 @@ func (state *State) paintToast(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Siz
 			state.flags &^= 1
 		}
 	})
+}
+
+var toastMode = tree.Sub(tree.Feature("toast"), tree.Name("mode"))
+
+var toastModes = [3]string{"default", "types", "swipe"}
+
+func toastModeAt(value int32) string {
+	index := int(value)
+	if index < 0 || index >= len(toastModes) {
+		return toastModes[0]
+	}
+	return toastModes[index]
+}
+
+func toastModeIndex(mode string) int {
+	for index, name := range toastModes {
+		if name == mode {
+			return index
+		}
+	}
+	return 0
+}
+
+func (state *State) paintToastControls() {
+	labels := [3][2]string{{"成功", "Success"}, {"语义", "Types"}, {"手势", "Swipe"}}
+	ui.Flow().Gap(6).Children(func() {
+		for index, mode := range toastModes {
+			label := state.Text(labels[index][0], labels[index][1])
+			button := ui.Button(label).Small().Hit(toastMode.At(index), label)
+			if toastModeAt(state.values[1]) == mode {
+				button = button.Secondary()
+			} else {
+				button = button.Ghost()
+			}
+			if button.Clicked() {
+				state.values[1] = int32(index)
+			}
+		}
+	})
+}
+
+// paintToastOverview shows one notification snapshot at a time; the toaster is
+// rebuilt when the mode changes.
+func (state *State) paintToastOverview(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
+	state.drawPage(canvas, theme, size, 520, state.Text("Toast · 调用方生命周期", "Toast · Caller lifecycle"), func() {
+		state.paintToastControls()
+		mode := toastModeAt(state.values[1])
+		demo := ui.State[toastDemo]("toast-overview")
+		if !demo.seeded || demo.shownType != int32(toastModeIndex(mode)) {
+			demo.seeded, demo.shownType = true, int32(toastModeIndex(mode))
+			demo.toaster = ui.Toaster{}
+			state.seedToastMode(&demo.toaster, mode)
+		}
+		ui.Text(state.Text("关闭后重新进入示例可恢复初始快照。", "Re-entering the example after dismissal restores the initial snapshot.")).FontSize(theme.Metrics.FontSizeS).Muted()
+		if demo.toaster.Len() == 0 {
+			ui.Text(state.Text("通知已关闭。", "Notification dismissed.")).FontSize(theme.Metrics.FontSizeM).Weight(gfx.WeightMedium).Muted()
+		}
+		if mode == "default" {
+			label := state.Text("保存项目", "Save project")
+			if ui.Button(label).Self(ui.Start).Hit(toastAction, label).Clicked() {
+				demo.toaster.ShowAction(state.Text("项目已保存", "Project saved"), state.Text("更改已安全写入本地。", "Changes are safely written locally."), ui.ToastSuccess, state.Text("查看", "View"))
+			}
+		}
+		ui.Toasts(&demo.toaster)
+		if demo.toaster.Len() > 0 {
+			state.flags |= 1
+		} else {
+			state.flags &^= 1
+		}
+	})
+}
+
+// seedToastMode fills a fresh toaster with one mode's notification.
+func (state *State) seedToastMode(toaster *ui.Toaster, mode string) {
+	switch mode {
+	case "types":
+		toaster.ShowAction(state.Text("有可用更新", "Update available"), state.Text("激活操作按钮查看下一个语义类型。", "Activate the action button to see the next semantic type."), ui.ToastInfo, state.Text("切换", "Switch"))
+	case "swipe":
+		id := toaster.ShowAction(state.Text("下载即将完成", "Download almost complete"), state.Text("横向位移来自调用方快照。", "The horizontal offset comes from the caller's snapshot."), ui.ToastInfo, state.Text("继续", "Continue"))
+		toaster.Swipe(id, -8)
+	default:
+		toaster.ShowAction(state.Text("项目已保存", "Project saved"), state.Text("更改已安全写入本地。", "Changes are safely written locally."), ui.ToastSuccess, state.Text("查看", "View"))
+	}
 }

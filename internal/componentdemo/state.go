@@ -108,10 +108,13 @@ type State struct {
 	dark        bool
 	english     bool
 	density     gfx.Density
-	button      buttonState
-	iconHover   components.IconHover
-	checkbox    checkboxState
-	switches    switchState
+	// knobs are the preview's story controls: the size, disabled and loading
+	// switches the Options panel in a preview can set.
+	knobs     buttonKnobs
+	button    buttonState
+	iconHover components.IconHover
+	checkbox  checkboxState
+	switches  switchState
 	// editor is the Go-owned text behind the example's editable field once a
 	// runner has called EnableTextEditing; fieldID is the hit that edits it.
 	editor *text.Editor
@@ -133,6 +136,10 @@ type State struct {
 	avatarEditor *avatarEditorDemoState
 	buttonGroup  *buttongroup.Group
 	dialog       dialogState
+	dialogMode   string
+	drawerMode   string
+	menuMode     string
+	popoverMode  string
 	slider       sliderDemoState
 	picker       *colorPickerDemoState
 	// chart keeps the hover and label caches of the chart examples.
@@ -148,11 +155,32 @@ type State struct {
 	// theme is the appearance and density the demo was last drawn with. The
 	// Page reads it through a pointer, so it is updated in place each paint.
 	theme gfx.Theme
+	// keep holds the functions the overlay examples declare once: a Dialog, a
+	// Drawer, a Popover and a Menu keep their parts for a later paint, so a
+	// function made in each paint would allocate once per paint.
+	keep  *keptDecls
 	flags uint64
 	// markdown keeps the Markdown example's arrays, so painting it again allocates nothing.
 	markdown *markdownScratch
 	values   [8]int32
 	points   [4]float32
+}
+
+// keptDecls are the parts of the overlay examples, made once.
+type keptDecls struct {
+	dialogBody, dialogFooter func()
+	drawerBody, drawerFooter func()
+	sheetBody, sheetFooter   func()
+	popoverBody              func()
+	dropdown, contextMenu    func(*ui.MenuItems)
+	alertBody, alertFooter   func()
+}
+
+func (state *State) kept() *keptDecls {
+	if state.keep == nil {
+		state.keep = new(keptDecls)
+	}
+	return state.keep
 }
 
 func New(componentID, exampleID string) (*State, error) {
@@ -204,11 +232,32 @@ func (state *State) SetDark(dark bool) { state.dark = dark }
 // value is the regular density every runner used before this setter existed.
 func (state *State) SetDensity(density gfx.Density) { state.density = density }
 
+// buttonKnobs are the switches a preview's Options panel can set for a story.
+type buttonKnobs struct {
+	size     string
+	disabled bool
+	loading  bool
+}
+
+// SetKnobs sets the preview's story controls. size is "", "small", "medium" or
+// "large"; the others apply to the interactive rows of an overview story.
+func (state *State) SetKnobs(size string, disabled, loading bool) {
+	state.knobs = buttonKnobs{size: size, disabled: disabled, loading: loading}
+}
+
 // themeFor is the appearance and density the example is painted at.
 func (state *State) themeFor() gfx.Theme {
 	theme := gfx.LightTheme()
 	if state.dark {
 		theme = gfx.DarkTheme()
+	}
+	switch state.knobs.size {
+	case "xsmall":
+		theme = theme.WithControlHeight(24)
+	case "small":
+		theme = theme.WithControlHeight(28)
+	case "large":
+		theme = theme.WithControlHeight(36)
 	}
 	theme.Metrics = theme.Metrics.WithDensity(state.density)
 	return theme
@@ -307,12 +356,12 @@ func (state *State) pageFor(theme gfx.Theme) *ui.Page {
 // The Page is kept on the State: its Tree is the demos' own, its Root names the
 // demo's scope, and its Theme points at the State's field so a density or
 // appearance change reaches the next paint.
-func (state *State) drawPage(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, maxWidth float32, _ string, content func(c ui.C)) {
+func (state *State) drawPage(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, maxWidth float32, _ string, content func()) {
 	page := state.pageFor(theme)
-	page.Draw(canvas, gfx.Rect{Width: size.Width, Height: size.Height}, func(c ui.C) {
-		ui.Column(c).Fill().Pad(theme.Metrics.PadSurface).Items(ui.Center).Children(func() {
-			ui.Column(c).FillWidth().MaxWidth(maxWidth).Gap(theme.Metrics.GapItem).Children(func() {
-				content(c)
+	page.Draw(canvas, gfx.Rect{Width: size.Width, Height: size.Height}, func() {
+		ui.Column().Fill().Pad(theme.Metrics.PadSurface).Items(ui.Center).Children(func() {
+			ui.Column().FillWidth().MaxWidth(maxWidth).Gap(theme.Metrics.GapItem).Children(func() {
+				content()
 			})
 		})
 	})

@@ -20,7 +20,7 @@ for i, scale := range []float32{0.42, 0.28, 0.60, 0.36, 0.72, 0.48, 0.88, 0.62} 
     bar := gfx.Rect{X: plot.X + float32(i)*44, Y: y, Width: 30, Height: plot.Height * scale}
     canvas.Rounded(bar, 3, series[i%2].Color)
 }`,
-			PageSnippet: `palette := c.Theme()
+			PageSnippet: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "native", Label: "Native", Color: palette.Chart[0]},
     {Key: "web", Label: "Web", Color: palette.Chart[1]},
@@ -42,8 +42,8 @@ m.commits.Draw = func(d *ui.DrawContext, layout chart.Layout) {
 }
 m.commits.Series = series
 m.commits.Options = chart.ContainerOptions{Legend: chart.LegendBottom}
-chart.ContainerView(c, "Commits", &m.commits).Height(244)`,
-			PageSnippetZh: `palette := c.Theme()
+chart.ContainerView("Commits", &m.commits).Height(244)`,
+			PageSnippetZh: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "native", Label: "原生", Color: palette.Chart[0]},
     {Key: "web", Label: "网页", Color: palette.Chart[1]},
@@ -65,7 +65,7 @@ m.commits.Draw = func(d *ui.DrawContext, layout chart.Layout) {
 }
 m.commits.Series = series
 m.commits.Options = chart.ContainerOptions{Legend: chart.LegendBottom}
-chart.ContainerView(c, "提交次数", &m.commits).Height(244)`},
+chart.ContainerView("提交次数", &m.commits).Height(244)`},
 		{ID: "tooltip", Title: "数据提示", Description: "在同一系列元数据上绘制生产 Tooltip。",
 			Snippet: `layout := components.PaintChartContainer(canvas, theme, bounds, series,
     components.ChartContainerOptions{Legend: components.ChartLegendBottom})
@@ -76,7 +76,7 @@ components.PaintChartTooltip(canvas, theme, anchor, series, rows,
     components.ChartTooltipOptions{
         Label: "Week 4", Indicator: components.ChartTooltipDot, Layer: 4,
     })`,
-			PageSnippet: `palette := c.Theme()
+			PageSnippet: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "native", Label: "Native", Color: palette.Chart[0]},
     {Key: "web", Label: "Web", Color: palette.Chart[1]},
@@ -88,8 +88,8 @@ m.commitsTip = chart.Tooltip{
     Options: chart.TooltipOptions{Label: "Week 4", Indicator: chart.TooltipDot},
 }
 m.commits.Tooltip = &m.commitsTip
-chart.ContainerView(c, "Commits", &m.commits).Height(244)`,
-			PageSnippetZh: `palette := c.Theme()
+chart.ContainerView("Commits", &m.commits).Height(244)`,
+			PageSnippetZh: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "native", Label: "原生", Color: palette.Chart[0]},
     {Key: "web", Label: "网页", Color: palette.Chart[1]},
@@ -101,12 +101,17 @@ m.commitsTip = chart.Tooltip{
     Options: chart.TooltipOptions{Label: "第 4 周", Indicator: chart.TooltipDot},
 }
 m.commits.Tooltip = &m.commitsTip
-chart.ContainerView(c, "提交次数", &m.commits).Height(244)`},
+chart.ContainerView("提交次数", &m.commits).Height(244)`},
+		{ID: "overview", Title: "总览", Description: "柱形与数据提示在一个窗口里。", Height: 620},
 	},
 }
 
 func (state *State) paintChart(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
 	demo := state.chart
+	if state.exampleID == "overview" {
+		state.paintChartOverview(canvas, theme, size, demo)
+		return
+	}
 	native, web := "原生", "网页"
 	title, label := "Chart · 最近四周提交", "提交次数"
 	if state.english {
@@ -128,11 +133,50 @@ func (state *State) paintChart(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Siz
 	}
 	ring := theme.Foreground
 	ring.Alpha *= 0.10
-	state.drawPage(canvas, theme, size, 600, title, func(c ui.C) {
-		ui.Column(c).FillWidth().Pad(components.CardSpacing(theme, components.CardSizeSmall)).
+	state.drawPage(canvas, theme, size, 600, title, func() {
+		ui.Column().FillWidth().Pad(components.CardSpacing(theme, components.CardSizeSmall)).
 			Background(theme.Card).Border(1, ring).Radius(theme.Metrics.RadiusSurface + 4).Shadow(gfx.ShadowXS).
 			Children(func() {
-				chart.ContainerView(c, label, &demo.container).Height(244)
+				chart.ContainerView(label, &demo.container).Height(244)
+			})
+	})
+}
+
+// paintChartOverview draws the bare bars and the same chart with its tooltip in
+// one window; the second container carries its own tooltip state.
+func (state *State) paintChartOverview(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, demo *chartDemoState) {
+	native, web := state.Text("原生", "Native"), state.Text("网页", "Web")
+	if state.english {
+		native, web = "Native", "Web"
+	}
+	demo.series = [2]chart.Series{
+		{Key: "native", Label: native, Color: theme.Chart[0]},
+		{Key: "web", Label: web, Color: theme.Chart[1]},
+	}
+	demo.container.Series = demo.series[:]
+	demo.container2.Series = demo.series[:]
+	demo.tooltip2.Options = chart.TooltipOptions{
+		Label: state.Text("第 4 周", "Week 4"), Indicator: chart.TooltipDot,
+	}
+	demo.container.Tooltip = nil
+	demo.container2.Tooltip = &demo.tooltip2
+	ring := theme.Foreground
+	ring.Alpha *= 0.10
+	section := func(title string) {
+		ui.Text(title).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+	}
+	state.drawPage(canvas, theme, size, 600, state.Text("Chart · 最近四周提交", "Chart · Last four weeks"), func() {
+		section(state.Text("柱形", "Bars"))
+		ui.Column().FillWidth().Pad(components.CardSpacing(theme, components.CardSizeSmall)).
+			Background(theme.Card).Border(1, ring).Radius(theme.Metrics.RadiusSurface + 4).Shadow(gfx.ShadowXS).
+			Children(func() {
+				chart.ContainerView(state.Text("提交次数", "Commits"), &demo.container).Height(244)
+			})
+		section(state.Text("数据提示", "Tooltip"))
+		ui.Column().FillWidth().Pad(components.CardSpacing(theme, components.CardSizeSmall)).
+			Background(theme.Card).Border(1, ring).Radius(theme.Metrics.RadiusSurface + 4).Shadow(gfx.ShadowXS).
+			Children(func() {
+				chart.ContainerView(state.Text("提交次数 · 提示", "Commits · tooltip"), &demo.container2).Height(244)
 			})
 	})
 }

@@ -19,9 +19,9 @@ type ContentWindow struct {
 }
 
 // OpenContentWindow opens a resizable system window. Call it on the application
-// thread, like OpenWindow. The helper owns the window's Invalidator, whose Post
-// updates run before the supplied OnWake. Background workers never touch UI
-// state directly.
+// thread, like OpenWindow. The helper owns the window's Invalidator; work from
+// background workers reaches the application thread through
+// Application.Delivery.
 func (application *Application) OpenContentWindow(config Config, canvas *gfx.Canvas) (*ContentWindow, error) {
 	content := &ContentWindow{closeRequest: config.OnCloseRequest}
 	if config.Width <= 0 {
@@ -37,16 +37,6 @@ func (application *Application) OpenContentWindow(config Config, canvas *gfx.Can
 	}
 	content.window = window
 	return content, nil
-}
-
-// Post queues an update for the window thread, as Invalidator.Post does: it is
-// refused after the window closes or while the bounded queue is full, so a slow
-// window cannot retain unbounded background results or resurrect closed content.
-func (content *ContentWindow) Post(update func()) bool {
-	if content == nil {
-		return false
-	}
-	return content.invalidator.Post(update)
 }
 
 func (content *ContentWindow) Invalidate() {
@@ -84,6 +74,15 @@ func (content *ContentWindow) SetSize(width, height int) error {
 		return fmt.Errorf("app: content window is closed")
 	}
 	return content.window.SetSize(width, height)
+}
+
+// SetPosition asks the window manager to move the window's content area, as
+// Window.SetPosition does. Config.OnFrameChange reports the frame granted.
+func (content *ContentWindow) SetPosition(x, y int) error {
+	if content == nil || content.window == nil {
+		return fmt.Errorf("app: content window is closed")
+	}
+	return content.window.SetPosition(x, y)
 }
 func (content *ContentWindow) Closed() bool {
 	return content == nil || content.window == nil || content.window.Closed()

@@ -2,6 +2,7 @@
 #include "../core_render.m"
 #include "../watermark_darwin.m"
 #include "../native.m"
+#include "../window_blur_darwin.m"
 #include "../main_menu_darwin.m"
 #include <assert.h>
 
@@ -20,6 +21,7 @@ int vivaTerminalCells(uint32_t character) { return 1; }
 int vivaAccessibilityAction(uintptr_t handle, void *view, uint64_t node, int action, double number, const unsigned char *utf8, size_t utf8Length, int start, int end) { return 0; }
 viva_text_line *vivaShapedLine(const unsigned char *utf8, size_t length, double size, double weight) { return viva_text_line_create(utf8, length, size, weight); }
 viva_text_line *vivaShapedLineStyle(const unsigned char *utf8, size_t length, double size, double weight, int italic) { return viva_text_line_create_style(utf8, length, size, weight, italic); }
+viva_text_line *vivaShapedLineFace(const unsigned char *utf8, size_t length, double size, double weight, int italic, int face) { return viva_text_line_create_face(utf8, length, size, weight, italic, face); }
 int vivaShortcutEvent(uintptr_t handle, void *view, int key, int modifiers, int repeat, const unsigned char *utf8, size_t utf8Length) { return 0; }
 void vivaOpenURL(const char *url) {}
 void vivaOpenFile(const char *path) {}
@@ -97,6 +99,16 @@ int main(void) {
         config.height = 28;
         config.label = "Settings";
         config.label_length = 8;
+        viva_accessibility_rect selectionBounds[] = {
+            {.x = 10, .y = 20, .width = 12, .height = 10},
+            {.x = 24, .y = 20, .width = 14, .height = 10},
+        };
+        config.selection_valid = 1;
+        config.selection_start = 8;
+        config.selection_end = 10;
+        config.text_length = 30;
+        config.selection_bounds = selectionBounds;
+        config.selection_bounds_count = 2;
         VivaAccessibleElement *element = [[VivaAccessibleElement alloc] initWithConfig:config
                                                                          windowFrame:view.bounds
                                                                              focused:NO
@@ -110,11 +122,27 @@ int main(void) {
             abort();
         }
         assertScreenFrame(element, window, local, "before the window moves");
+        NSRect selectionLocal = NSMakeRect(10, 900 - 20 - 10, 28, 10);
+        NSRect selectionScreen = [window convertRectToScreen:selectionLocal];
+        NSRect selected = [element accessibilityFrameForRange:NSMakeRange(8, 2)];
+        if (!NSEqualRects(selected, selectionScreen)) {
+            fprintf(stderr, "selection frame is %.0f,%.0f %.0fx%.0f, want %.0f,%.0f %.0fx%.0f\n",
+                    selected.origin.x, selected.origin.y, selected.size.width, selected.size.height,
+                    selectionScreen.origin.x, selectionScreen.origin.y, selectionScreen.size.width, selectionScreen.size.height);
+            abort();
+        }
 
         // A window manager moves the window and reads the tree before the
         // application has painted again.
         [window setFrameOrigin:NSMakePoint(320, 210)];
         assertScreenFrame(element, window, local, "after the window moved without a repaint");
+        selectionLocal = NSMakeRect(10, 900 - 20 - 10, 28, 10);
+        selectionScreen = [window convertRectToScreen:selectionLocal];
+        selected = [element accessibilityFrameForRange:NSMakeRange(8, 2)];
+        if (!NSEqualRects(selected, selectionScreen)) {
+            fprintf(stderr, "selection frame did not follow the window\n");
+            abort();
+        }
         [element release];
 
         // Without a window there is no screen space; the paint's rectangle is
@@ -130,7 +158,7 @@ int main(void) {
             abort();
         }
         [orphan release];
-        printf("accessibility frames follow the window's place on screen\n");
+        printf("accessibility frames and selection bounds follow the window's place on screen\n");
     }
     return 0;
 }

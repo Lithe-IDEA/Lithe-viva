@@ -12,7 +12,7 @@ type SelectLook = style.SelectLook
 type SelectSize uint8
 
 const (
-	SelectSizeDefault SelectSize = iota
+	SelectSizeMedium SelectSize = iota
 	SelectSizeSmall
 	// SelectSizeXSmall is the chip step: eight pixels shorter than a control and
 	// one type step below the body, like ButtonSizeXSmall. The options in its
@@ -131,7 +131,7 @@ func selectStyleSize(size SelectSize) style.Size {
 	case SelectSizeXSmall:
 		return style.SizeXSmall
 	}
-	return style.SizeDefault
+	return style.SizeMedium
 }
 
 // Select paints a typed native select trigger and, when open, its source-owned
@@ -468,7 +468,7 @@ func (selectControl Select) popOverlay() {
 // paintSelectIcon centers a vector icon, image or text glyph in the slot, in
 // that order of preference, and reports whether it had anything to draw.
 func paintSelectIcon(canvas *gfx.Canvas, icon gfx.Icon, image gfx.Bitmap, text string, slot gfx.Rect, tint gfx.Color, fontSize float32) bool {
-	if icon.ViewBox <= 0 || len(icon.Commands) == 0 && len(icon.Layers) == 0 {
+	if icon.ViewBox <= 0 || !icon.HasContent() {
 		if image.Width > 0 && image.Height > 0 && len(image.Pix) > 0 {
 			before := len(canvas.Images())
 			scale := min(slot.Width/float32(image.Width), slot.Height/float32(image.Height))

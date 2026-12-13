@@ -3,6 +3,9 @@
 package main
 
 import (
+	"strings"
+	"syscall/js"
+
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/internal/gallery"
 )
@@ -10,6 +13,9 @@ import (
 func main() {
 	showcase := gallery.New()
 	showcase.EnableTextEditing()
+	if component := queryValue("component"); component != "" {
+		showcase.Open(component)
+	}
 	theme := showcase.Theme()
 	var nativeInput app.TextInput
 	resolveTextInput := func(context app.TextInputContext) *app.TextInput {
@@ -35,4 +41,17 @@ func main() {
 		OnKey:     showcase.Key,
 		TextInput: resolveTextInput,
 	}, nil)
+}
+
+// queryValue reads one value from the page's query string, so a host can deep
+// link to a component: gallery.html?component=button.
+func queryValue(key string) string {
+	search := js.Global().Get("location").Get("search").String()
+	for _, pair := range strings.Split(strings.TrimPrefix(search, "?"), "&") {
+		name, value, _ := strings.Cut(pair, "=")
+		if name == key {
+			return value
+		}
+	}
+	return ""
 }

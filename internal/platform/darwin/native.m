@@ -44,6 +44,8 @@ double viva_panel_dismissed_at = -1000.0;
 
 void viva_application_close_window(void *window);
 void viva_application_close_all(void);
+__attribute__((weak)) void vivaApplicationPausePosts(void) {}
+__attribute__((weak)) int vivaApplicationStopPosts(void) { return 1; }
 
 /* The status item module (status_item_darwin.m) installs these when it creates
  * its first item, so the event loop can take an item away and clear them at the
@@ -176,8 +178,27 @@ enum {
 /* How long a frame may stay un-presented before the view assumes it was dropped
  * and draws again. A frame normally reaches the screen within a display refresh;
  * one that does not was lost rather than merely late. */
+/* How long a window goes without drawing before its renderer gives back what
+ * only drawing needs: platform.IdleTrimDelay, set by viva_set_idle_trim before
+ * any window opens. */
+static double viva_idle_trim_seconds = 0;
+
+void viva_set_idle_trim(double seconds) { viva_idle_trim_seconds = seconds; }
+
 enum {
     VIVA_FRAME_IN_FLIGHT_LIMIT_MS = 2000,
+    /* How many frames may wait for their refresh before a new one is paced by
+     * the layer's drawables. The layer allows three drawables at most: one on the
+     * screen and these two. */
+    VIVA_FRAMES_IN_FLIGHT_MAX = 2,
+    /* The drawables a layer keeps while its window is idle: the one on the
+     * screen and the one the next frame takes. */
+    VIVA_DRAWABLES_IDLE = 2,
+    /* How long the display may go without presenting a frame before a window with
+     * frames waiting stops asking for drawables. Longer than any refresh period,
+     * so a display that is running (down to a few frames a second in power
+     * saving) is paced by the drawables and never trips it. */
+    VIVA_PRESENT_STALL_MS = 250,
 };
 
 
@@ -964,6 +985,8 @@ static NSString *viva_single_line_paste(NSString *value) {
 @interface VivaAccessibleElement : NSAccessibilityElement {
     NSString *_label;
     NSString *_valueText;
+    NSArray *_selectionBounds;
+    NSRange _selectedRange;
     NSRect _frameInWindow;
     BOOL _focused;
     BOOL _configured;
@@ -1007,6 +1030,7 @@ static NSString *viva_single_line_paste(NSString *value) {
         _callbackHandle = callbackHandle;
         _view = view;
         _valueText = [@"" retain];
+        _selectionBounds = [[NSArray alloc] init];
         if (config.label_length > 0) {
             _label = [[NSString alloc] initWithBytes:config.label
                                               length:config.label_length
@@ -1105,8 +1129,19 @@ static NSString *viva_single_line_paste(NSString *value) {
         if (config.selection_valid) {
             int low = config.selection_start < config.selection_end ? config.selection_start : config.selection_end;
             int high = config.selection_start < config.selection_end ? config.selection_end : config.selection_start;
-            self.accessibilitySelectedTextRange = NSMakeRange((NSUInteger)low, (NSUInteger)(high - low));
+            _selectedRange = NSMakeRange((NSUInteger)low, (NSUInteger)(high - low));
+            self.accessibilitySelectedTextRange = _selectedRange;
             self.accessibilityNumberOfCharacters = config.text_length;
+        }
+        if (config.selection_bounds != NULL && config.selection_bounds_count > 0) {
+            NSMutableArray *bounds = [NSMutableArray arrayWithCapacity:config.selection_bounds_count];
+            for (size_t index = 0; index < config.selection_bounds_count; index++) {
+                viva_accessibility_rect row = config.selection_bounds[index];
+                NSRect rect = NSMakeRect(row.x, windowFrame.size.height - row.y - row.height, row.width, row.height);
+                [bounds addObject:[NSValue valueWithRect:rect]];
+            }
+            [_selectionBounds release];
+            _selectionBounds = [bounds copy];
         }
         self.accessibilityFocused = _focused;
         self.accessibilityEnabled = config.disabled == 0;
@@ -1122,6 +1157,7 @@ static NSString *viva_single_line_paste(NSString *value) {
 - (void)dealloc {
     [_label release];
     [_valueText release];
+    [_selectionBounds release];
     [super dealloc];
 }
 
@@ -1138,6 +1174,27 @@ static NSString *viva_single_line_paste(NSString *value) {
         return _frameInWindow;
     }
     return [window convertRectToScreen:_frameInWindow];
+}
+
+- (NSRect)accessibilityFrameForRange:(NSRange)range {
+    // The paint supplies one rectangle per visible row, not character geometry.
+    // Use their union for the selected range and leave other ranges to AppKit.
+    if (NSEqualRanges(range, _selectedRange) && _selectionBounds.count > 0) {
+        NSRect bounds = NSZeroRect;
+        BOOL first = YES;
+        NSView *view = (NSView *)_view;
+        NSWindow *window = view != nil ? view.window : nil;
+        for (NSValue *value in _selectionBounds) {
+            NSRect row = [value rectValue];
+            if (window != nil) {
+                row = [window convertRectToScreen:row];
+            }
+            bounds = first ? row : NSUnionRect(bounds, row);
+            first = NO;
+        }
+        return bounds;
+    }
+    return [super accessibilityFrameForRange:range];
 }
 
 // perform hands a client's request to the application. The element may be
@@ -1266,6 +1323,7 @@ static NSString *viva_single_line_paste(NSString *value) {
     BOOL _textTerminal;
     BOOL _textHideNativeOverlays;
     int _textMonoFace;
+    int _textFace;
     CGFloat _textCellWidth; // a terminal's cell, which its preedit is laid on
     CGFloat _textBaseline;  // the row of that cell its preedit stands on
     BOOL _textAltSendsEscape;
@@ -1309,11 +1367,19 @@ static NSString *viva_single_line_paste(NSString *value) {
     // reaches the application: one animation of the window keeps one layout pass
     // (see -scheduleResizeReport).
     BOOL _resizePosted;
-    // Whether a frame handed to the layer is still on its way to the screen. The
-    // next frame would take the last drawable and block this thread in
-    // -[CAMetalLayer nextDrawable] until the window server presents one.
-    BOOL _frameInFlight;
+    // How many frames handed to the layer are still on their way to the screen.
+    // At VIVA_FRAMES_IN_FLIGHT_MAX the next frame takes the last drawable, and
+    // -[CAMetalLayer nextDrawable] blocks this thread until the window server
+    // presents one. _frameInFlightSince is when the oldest of them was handed
+    // over, or when one was last presented.
+    NSInteger _framesInFlight;
     uint64_t _frameInFlightSince;
+    // The layer holds its third drawable only while frames come faster than the
+    // display presents them; _drawableTrimArmed is the one-shot timer that gives
+    // it back once the window has drawn nothing for the idle delay, and
+    // _lastDrawableTime is when the window last took a drawable.
+    BOOL _drawableTrimArmed;
+    CFTimeInterval _lastDrawableTime;
     BOOL _redrawAfterPresent;
     // A frame's scene reached the renderer but not a drawable yet: the window
     // server had none to give (a covered window gets none), the previous frame
@@ -1511,6 +1577,7 @@ static int viva_navigation_command(SEL selector) {
         _textTerminal = textInput.terminal != 0;
         _textHideNativeOverlays = textInput.hide_native_overlays != 0;
         _textMonoFace = textInput.mono_face;
+        _textFace = textInput.face;
         _textCellWidth = textInput.cell_width;
         _textBaseline = textInput.baseline;
         _textAltSendsEscape = textInput.alt_sends_escape != 0;
@@ -1591,7 +1658,12 @@ static int viva_navigation_command(SEL selector) {
             /* A transparent clear color must reach the desktop through a frameless
              * surface. Opaque titled windows keep the normal fast path. */
             _metalLayer.opaque = clearColor.alpha >= 1.0 && windowMode != VIVA_WINDOW_PANEL && windowMode != VIVA_WINDOW_PREVIEW;
-            _metalLayer.maximumDrawableCount = 2;
+            /* Two while the window is idle: the frame on the screen and the one
+             * the next paint takes. A burst of frames raises it to three, the
+             * most a layer allows (see -takeDrawable), and the idle trim lowers
+             * it again, so a window that is not animating does not keep a third
+             * window-sized surface. */
+            _metalLayer.maximumDrawableCount = VIVA_DRAWABLES_IDLE;
             _metalLayer.allowsNextDrawableTimeout = YES;
 
             self.wantsLayer = YES;
@@ -2626,7 +2698,7 @@ static void viva_set_secure_event_input(BOOL on) {
 }
 
 - (viva_editor_line)newTextLine {
-    return viva_new_editor_line([self displayedText], _textFontSize, _textFontWeight, _textTerminal, _textCellWidth);
+    return viva_new_editor_line([self displayedText], _textFontSize, _textFontWeight, _textTerminal, _textCellWidth, _textFace);
 }
 
 - (BOOL)rebuildTextTexture {
@@ -2644,7 +2716,7 @@ static void viva_set_secure_event_input(BOOL on) {
     id<MTLTexture> texture = viva_text_input_texture(
         _metalLayer.device, MAX(_metalLayer.contentsScale, 1.0), [self displayedText],
         _textFontSize, _textFontWeight, _textColor, _textFrame.size, _selectedRange, _hasMarkedText,
-        _markedRange, _caretVisible, _textTerminal, _textHideNativeOverlays, _textMonoFace, _textCellWidth, _textBaseline, _textAlignment);
+        _markedRange, _caretVisible, _textTerminal, _textHideNativeOverlays, _textMonoFace, _textFace, _textCellWidth, _textBaseline, _textAlignment);
     if (texture == nil) {
         return NO;
     }
@@ -2767,10 +2839,12 @@ static void viva_set_secure_event_input(BOOL on) {
     // The view can outlive its Go window and receive a final mouseExited:.
     _callbackHandle = 0;
     _resizePosted = NO;
-    _frameInFlight = NO;
+    _framesInFlight = 0;
     _redrawAfterPresent = NO;
     _drawDeferred = NO;
     [self cancelDrawRetry];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(drawableTrimTimerFired) object:nil];
+    _drawableTrimArmed = NO;
     // The window is closing: the layer keeps the surface it shows for as long
     // as it is on screen, and the others go now.
     [self releaseCPUSurfaces];
@@ -3052,7 +3126,7 @@ static IOSurfaceRef viva_new_cpu_surface(size_t width, size_t height) {
     return viva_text_input_bitmap(
         scale, [self displayedText], _textFontSize, _textFontWeight, _textColor,
         _textFrame.size, _selectedRange, _hasMarkedText, _markedRange, _caretVisible,
-        _textTerminal, _textHideNativeOverlays, _textMonoFace, _textCellWidth, _textBaseline,
+        _textTerminal, _textHideNativeOverlays, _textMonoFace, _textFace, _textCellWidth, _textBaseline,
         _textAlignment, pixels, width, height);
 }
 
@@ -3099,30 +3173,38 @@ static IOSurfaceRef viva_new_cpu_surface(size_t width, size_t height) {
         if (_metalLayer.drawableSize.width < 1 || _metalLayer.drawableSize.height < 1) {
             return;
         }
-        if (!wait && _frameInFlight) {
-            // The frame handed over before this one is still on its way to the
-            // screen, so both of the layer's drawables are in flight. Asking for
-            // another would block this thread inside -nextDrawable until the
-            // window server presents one, which takes up to a second: longer
-            // than the animation that asks for the frame in the first place.
-            // Draw after that frame is presented instead
+        if (!wait && _framesInFlight >= VIVA_FRAMES_IN_FLIGHT_MAX) {
+            // Both of the layer's spare drawables are on their way to the screen.
+            // While the display keeps taking them, asking for another is how a
+            // frame is paced: -nextDrawable returns when the next refresh frees
+            // one, so each frame is built just after a refresh and shown at the
+            // next. Waiting for the presented callback instead costs a trip
+            // through the main queue and the compositor per frame, and caps the
+            // window at a fraction of the display's rate.
+            //
+            // The display may have stopped taking them (a covered or sleeping
+            // window): -nextDrawable then blocks this thread for up to a second.
+            // Draw after the frame is presented instead
             // (-trackPresentedDrawable:). The scene is deferred: if the frame
             // never reaches the screen, the window becoming visible draws it.
-            if (viva_elapsed_milliseconds(_frameInFlightSince, mach_continuous_time()) < VIVA_FRAME_IN_FLIGHT_LIMIT_MS) {
-                _redrawAfterPresent = YES;
-                _drawDeferred = YES;
-                return;
+            uint64_t stalled = viva_elapsed_milliseconds(_frameInFlightSince, mach_continuous_time());
+            if (stalled >= VIVA_PRESENT_STALL_MS) {
+                if (stalled < VIVA_FRAME_IN_FLIGHT_LIMIT_MS) {
+                    _redrawAfterPresent = YES;
+                    _drawDeferred = YES;
+                    return;
+                }
+                // A frame that has not been presented for seconds was dropped: the
+                // graphics device failed, or the window server threw it away. Draw
+                // again rather than hold every later frame back; the wait the guard
+                // exists to avoid then costs one frame, once.
+                _framesInFlight = 0;
             }
-            // A frame that has not been presented for seconds was dropped: the
-            // graphics device failed, or the window server threw it away. Draw
-            // again rather than hold every later frame back; the wait the guard
-            // exists to avoid then costs one frame, once.
-            _frameInFlight = NO;
         }
 
         BOOL probe = viva_input_probe_enabled();
         uint64_t waitStart = probe ? mach_continuous_time() : 0;
-        id<CAMetalDrawable> drawable = [_metalLayer nextDrawable];
+        id<CAMetalDrawable> drawable = [self takeDrawable];
         if (probe) {
             double waited = viva_elapsed_milliseconds(waitStart, mach_continuous_time()) / 1000.0;
             [viva_input_probe_lock lock];
@@ -3155,8 +3237,10 @@ static IOSurfaceRef viva_new_cpu_surface(size_t width, size_t height) {
             // buffer is committed; a frame presented before its handler was
             // registered would never clear the mark and the window would stop
             // drawing.
-            _frameInFlight = YES;
-            _frameInFlightSince = mach_continuous_time();
+            if (_framesInFlight == 0) {
+                _frameInFlightSince = mach_continuous_time();
+            }
+            _framesInFlight++;
             [self trackPresentedDrawable:drawable];
         }
 
@@ -3173,7 +3257,7 @@ static IOSurfaceRef viva_new_cpu_surface(size_t width, size_t height) {
             // drawable taken above was not presented. Wait for another attempt
             // rather than counting this frame as on its way.
             if (!wait) {
-                _frameInFlight = NO;
+                _framesInFlight = MAX(_framesInFlight - 1, 0);
                 _redrawAfterPresent = YES;
             }
             [self deferDrawAfter:VIVA_FRAME_IN_FLIGHT_LIMIT_MS / 1000.0];
@@ -3250,14 +3334,14 @@ static IOSurfaceRef viva_new_cpu_surface(size_t width, size_t height) {
     if (window == nil || (window.occlusionState & NSWindowOcclusionStateVisible) == 0) {
         return;
     }
-    if (_frameInFlight) {
+    if (_framesInFlight > 0) {
         uint64_t age = viva_elapsed_milliseconds(_frameInFlightSince, mach_continuous_time());
         if (age < VIVA_FRAME_IN_FLIGHT_LIMIT_MS) {
             // A newer frame is still on its way; wait out the rest of its limit.
             [self deferDrawAfter:(VIVA_FRAME_IN_FLIGHT_LIMIT_MS - age) / 1000.0];
             return;
         }
-        _frameInFlight = NO;
+        _framesInFlight = 0;
     }
     [self render];
 }
@@ -3267,7 +3351,7 @@ static IOSurfaceRef viva_new_cpu_surface(size_t width, size_t height) {
  * visible again: the missing frame is otherwise lost, because the runtime is
  * not told that its last paint never reached the screen and asks for no other. */
 - (void)renderDeferredIfNeeded {
-    if (_cpuMode || _callbackHandle == 0 || (!_drawDeferred && !_frameInFlight)) {
+    if (_cpuMode || _callbackHandle == 0 || (!_drawDeferred && _framesInFlight == 0)) {
         return;
     }
     NSWindow *window = self.window;
@@ -3283,6 +3367,46 @@ static IOSurfaceRef viva_new_cpu_surface(size_t width, size_t height) {
     }
 }
 
+/* takeDrawable asks the layer for the next drawable. A frame drawn while an
+ * earlier one is still on its way to the screen is part of a burst (scrolling,
+ * an animation), which the layer paces with a third drawable; an idle window
+ * keeps two, and the trim gives the third back once the burst is over. */
+- (id<CAMetalDrawable>)takeDrawable {
+    if (_framesInFlight > 0) {
+        if (_metalLayer.maximumDrawableCount < VIVA_FRAMES_IN_FLIGHT_MAX + 1) {
+            _metalLayer.maximumDrawableCount = VIVA_FRAMES_IN_FLIGHT_MAX + 1;
+        }
+        _lastDrawableTime = CACurrentMediaTime();
+    }
+    if (!_drawableTrimArmed && _metalLayer.maximumDrawableCount > VIVA_DRAWABLES_IDLE && viva_idle_trim_seconds > 0) {
+        _drawableTrimArmed = YES;
+        [self performSelector:@selector(drawableTrimTimerFired) withObject:nil afterDelay:viva_idle_trim_seconds inModes:@[NSRunLoopCommonModes]];
+    }
+    return [_metalLayer nextDrawable];
+}
+
+/* drawableTrimTimerFired runs once after a burst. It waits out the rest of the
+ * idle delay when the window drew since it was armed, and otherwise lowers the
+ * layer to its idle drawables, which releases the third surface. */
+- (void)drawableTrimTimerFired {
+    _drawableTrimArmed = NO;
+    CFTimeInterval remaining = viva_idle_trim_seconds - (CACurrentMediaTime() - _lastDrawableTime);
+    if (remaining > 0 || _framesInFlight > 0) {
+        _drawableTrimArmed = YES;
+        [self performSelector:@selector(drawableTrimTimerFired) withObject:nil afterDelay:MAX(remaining, 0.1) inModes:@[NSRunLoopCommonModes]];
+        return;
+    }
+    _metalLayer.maximumDrawableCount = VIVA_DRAWABLES_IDLE;
+    /* Lowering the count only stops the layer making a third drawable: the one
+     * it made stays in its pool, resident, until the drawable size changes.
+     * Changing the size and setting it back empties the pool. The frame on the
+     * screen is the layer's contents, not the pool's, so it stays, and the next
+     * paint makes the drawable it takes at the same size. */
+    CGSize size = _metalLayer.drawableSize;
+    _metalLayer.drawableSize = CGSizeMake(size.width + 1, size.height);
+    _metalLayer.drawableSize = size;
+}
+
 /* trackPresentedDrawable clears the in-flight mark once the frame that took the
  * drawable is on the screen, and draws the frame that was held back while it was
  * not. */
@@ -3293,7 +3417,8 @@ static IOSurfaceRef viva_new_cpu_surface(size_t width, size_t height) {
             if (_callbackHandle == 0) {
                 return;
             }
-            _frameInFlight = NO;
+            _framesInFlight = MAX(_framesInFlight - 1, 0);
+            _frameInFlightSince = mach_continuous_time();
             if (_redrawAfterPresent) {
                 _redrawAfterPresent = NO;
                 // setNeedsDisplay is not honored without drawRect, so drawing
@@ -3483,6 +3608,7 @@ static IOSurfaceRef viva_new_cpu_surface(size_t width, size_t height) {
         _textTerminal = NO;
         _textHideNativeOverlays = NO;
         _textMonoFace = 0;
+        _textFace = 0;
         _textCellWidth = 0;
         _textBaseline = 0;
         _textAltSendsEscape = NO;
@@ -3544,6 +3670,7 @@ static IOSurfaceRef viva_new_cpu_surface(size_t width, size_t height) {
     _textTerminal = textInput.terminal != 0;
     _textHideNativeOverlays = textInput.hide_native_overlays != 0;
     _textMonoFace = textInput.mono_face;
+    _textFace = textInput.face;
     _textCellWidth = textInput.cell_width;
     _textBaseline = textInput.baseline;
     _textInputEnabled = YES;
@@ -4528,6 +4655,8 @@ static NSRect viva_screens_union(void) {
 - (int)setFullscreenAllMonitors;
 - (int)changeDecoration:(BOOL)decorated;
 - (void)setWindowTitle:(NSString *)title;
+- (BOOL)minimizeWindow;
+- (void)setDocumentPath:(NSString *)path edited:(BOOL)edited;
 - (void)setAlwaysOnTop:(BOOL)enabled;
 - (BOOL)isFullscreen;
 - (void)reopenWindow;
@@ -5229,6 +5358,19 @@ static NSRect viva_screens_union(void) {
     }
 }
 
+- (BOOL)minimizeWindow {
+    if (_window == nil || !_running || !(_window.styleMask & NSWindowStyleMaskMiniaturizable)) {
+        return NO;
+    }
+    [_window miniaturize:nil];
+    return YES;
+}
+
+- (void)setDocumentPath:(NSString *)path edited:(BOOL)edited {
+    _window.representedURL = path.length > 0 ? [NSURL fileURLWithPath:path] : nil;
+    _window.documentEdited = edited;
+}
+
 /* One screen's native full screen is a Space of its own that AppKit animates,
  * so the window goes there and back by toggleFullScreen: and the request is
  * reconciled with where the window is when each transition ends. */
@@ -5580,6 +5722,15 @@ static NSRect viva_screens_union(void) {
     [_window setFrame:[_window frameRectForContentRect:content] display:NO];
 }
 
+/* Programmatic content move: ignores minimized, zoomed, or fullscreen windows. */
+- (void)setVivaContentOrigin:(NSPoint)origin {
+    if (_window == nil || !_running || _window.miniaturized || _window.zoomed || _spanning ||
+        (_window.styleMask & NSWindowStyleMaskFullScreen) != 0) {
+        return;
+    }
+    [self moveContentTo:origin];
+}
+
 /* Changes the content area while keeping its current top-left origin. */
 - (void)setVivaContentSize:(NSSize)size {
     if (_window == nil || !_running || _window.miniaturized || _window.zoomed || _spanning ||
@@ -5749,6 +5900,11 @@ static void viva_reset_profile_counters(void) {
 @end
 
 @implementation VivaApplicationDelegate
+- (NSMenu *)applicationDockMenu:(NSApplication *)sender {
+    (void)sender;
+    return (NSMenu *)viva_menu_dock_get();
+}
+
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
     if (vivaApplicationQuitRequested()) {
         return NSTerminateCancel;
@@ -6026,6 +6182,12 @@ int viva_application_set_window_blur(void *token, int radius) {
     }
     int32_t connection = viva_cgs_connection();
     int32_t status = viva_cgs_set_blur(connection, (intptr_t)[window windowNumber], (intptr_t)radius);
+    if (status == 0 || radius <= 0) {
+        /* A fully clear background disables the window's rounded corner mask for
+         * this backdrop, so the blur would fill the square corners. Toggle a
+         * near-transparent background with the blur so the mask clips it. */
+        viva_window_blur_apply_background((void *)window, radius);
+    }
     return status == 0 ? 0 : 3;
 }
 
@@ -6074,43 +6236,54 @@ static void viva_collect_closed_windows(void) {
 int viva_application_run(void) {
     @autoreleasepool {
         NSApplication *application = [NSApplication sharedApplication];
-        while (viva_application_windows.count > 0) {
-            @autoreleasepool {
-                NSEvent *event = [application
-                    nextEventMatchingMask:NSEventMaskAny
-                                  untilDate:[NSDate distantFuture]
-                                     inMode:NSDefaultRunLoopMode
-                                    dequeue:YES];
-                if (event.type == NSEventTypeApplicationDefined && event.subtype == VIVA_RESIZE_EVENT) {
-                    NSUInteger count = viva_application_windows.count;
-                    for (NSUInteger index = 0; index < count; index++) {
-                        [[viva_application_windows objectAtIndex:index] reportPendingResize:(uintptr_t)event.data1];
+        for (;;) {
+            while (viva_application_windows.count > 0) {
+                @autoreleasepool {
+                    NSEvent *event = [application
+                        nextEventMatchingMask:NSEventMaskAny
+                                      untilDate:[NSDate distantFuture]
+                                         inMode:NSDefaultRunLoopMode
+                                        dequeue:YES];
+                    if (event.type == NSEventTypeApplicationDefined && event.subtype == VIVA_RESIZE_EVENT) {
+                        NSUInteger count = viva_application_windows.count;
+                        for (NSUInteger index = 0; index < count; index++) {
+                            [[viva_application_windows objectAtIndex:index] reportPendingResize:(uintptr_t)event.data1];
+                        }
+                    } else if (event.type == NSEventTypeApplicationDefined && event.subtype == VIVA_REDRAW_EVENT) {
+                        NSUInteger count = viva_application_windows.count;
+                        for (NSUInteger index = 0; index < count; index++) {
+                            [[viva_application_windows objectAtIndex:index] requestRedraw:(uintptr_t)event.data1];
+                        }
+                    } else if (event.type == NSEventTypeApplicationDefined && event.subtype == VIVA_CLOSE_EVENT) {
+                        VivaAppDelegate *delegate = viva_find_window((void *)(uintptr_t)event.data1);
+                        if (delegate != nil) {
+                            [delegate confirmClose];
+                        }
+                    } else if (event.type == NSEventTypeApplicationDefined && event.subtype == VIVA_HIDE_EVENT) {
+                        [viva_find_window((void *)(uintptr_t)event.data1) hideWindow];
+                    } else if (event.type == NSEventTypeApplicationDefined && event.subtype == VIVA_SHOW_EVENT) {
+                        [viva_find_window((void *)(uintptr_t)event.data1) showWindow];
+                    } else if (event.type == NSEventTypeApplicationDefined && event.subtype == VIVA_QUIT_EVENT) {
+                        viva_application_close_all();
+                    } else if (event.type == NSEventTypeApplicationDefined && event.subtype == VIVA_STATUS_REMOVE_EVENT) {
+                        if (viva_status_remove_hook != NULL) {
+                            viva_status_remove_hook((void *)(uintptr_t)event.data1);
+                        }
+                    } else if (event != nil) {
+                        [application sendEvent:event];
                     }
-                } else if (event.type == NSEventTypeApplicationDefined && event.subtype == VIVA_REDRAW_EVENT) {
-                    NSUInteger count = viva_application_windows.count;
-                    for (NSUInteger index = 0; index < count; index++) {
-                        [[viva_application_windows objectAtIndex:index] requestRedraw:(uintptr_t)event.data1];
-                    }
-                } else if (event.type == NSEventTypeApplicationDefined && event.subtype == VIVA_CLOSE_EVENT) {
-                    VivaAppDelegate *delegate = viva_find_window((void *)(uintptr_t)event.data1);
-                    if (delegate != nil) {
-                        [delegate confirmClose];
-                    }
-                } else if (event.type == NSEventTypeApplicationDefined && event.subtype == VIVA_HIDE_EVENT) {
-                    [viva_find_window((void *)(uintptr_t)event.data1) hideWindow];
-                } else if (event.type == NSEventTypeApplicationDefined && event.subtype == VIVA_SHOW_EVENT) {
-                    [viva_find_window((void *)(uintptr_t)event.data1) showWindow];
-                } else if (event.type == NSEventTypeApplicationDefined && event.subtype == VIVA_QUIT_EVENT) {
-                    viva_application_close_all();
-                } else if (event.type == NSEventTypeApplicationDefined && event.subtype == VIVA_STATUS_REMOVE_EVENT) {
-                    if (viva_status_remove_hook != NULL) {
-                        viva_status_remove_hook((void *)(uintptr_t)event.data1);
-                    }
-                } else if (event != nil) {
-                    [application sendEvent:event];
+                    [application updateWindows];
+                    viva_collect_closed_windows();
                 }
-                [application updateWindows];
-                viva_collect_closed_windows();
+            }
+            /* A queued callback may open another window; close post admission
+             * only once the queue stays empty. */
+            vivaApplicationPausePosts();
+            if (viva_application_windows.count > 0) {
+                continue;
+            }
+            if (vivaApplicationStopPosts()) {
+                break;
             }
         }
 
@@ -6228,6 +6401,13 @@ void viva_application_set_window_size(void *window, double width, double height)
     });
 }
 
+void viva_application_set_window_position(void *window, double x, double y) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        VivaAppDelegate *delegate = viva_find_window(window);
+        [delegate setVivaContentOrigin:NSMakePoint(x, y)];
+    });
+}
+
 // Hide and show both queue on the main GCD queue rather than posting
 // NSEventTypeApplicationDefined to NSApp: modal AppKit tracking loops such as
 // NSStatusBarButton's mouseDown tracking dequeue and drop application-defined
@@ -6330,6 +6510,36 @@ int viva_application_set_title(void *window, const char *title) {
     return found;
 }
 
+int viva_application_minimize_window(void *window) {
+    __block int status = 0;
+    void (^work)(void) = ^{
+        VivaAppDelegate *delegate = viva_find_window(window);
+        if (delegate != nil) {
+            status = [delegate minimizeWindow] ? 1 : -1;
+        }
+    };
+    if ([NSThread isMainThread]) { work(); }
+    else { dispatch_sync(dispatch_get_main_queue(), work); }
+    return status;
+}
+
+int viva_application_set_document_identity(void *window, const char *path, int edited) {
+    NSString *value = [[NSString alloc] initWithUTF8String:path != NULL ? path : ""];
+    if (value == nil) { return 0; }
+    __block int found = 0;
+    void (^work)(void) = ^{
+        VivaAppDelegate *delegate = viva_find_window(window);
+        if (delegate != nil) {
+            [delegate setDocumentPath:value edited:edited != 0];
+            found = 1;
+        }
+    };
+    if ([NSThread isMainThread]) { work(); }
+    else { dispatch_sync(dispatch_get_main_queue(), work); }
+    [value release];
+    return found;
+}
+
 int viva_application_fullscreen(void *window) {
     __block int fullscreen = 0;
     void (^work)(void) = ^{
@@ -6379,16 +6589,29 @@ void viva_application_show_window(void *window) {
 
 void viva_application_quit(void) {
     @autoreleasepool {
-        NSEvent *event = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
-                                            location:NSZeroPoint
-                                       modifierFlags:0
-                                           timestamp:0
-                                        windowNumber:0
-                                             context:nil
-                                             subtype:VIVA_QUIT_EVENT
-                                               data1:0
-                                               data2:0];
-        [[NSApplication sharedApplication] postEvent:event atStart:NO];
+        // Queue the quit on the main queue instead of posting an
+        // application-defined event straight away. A status item's menu tracks
+        // in a nested AppKit loop that dequeues and drops application-defined
+        // events before viva_application_run can see them, so a Quit chosen from
+        // the status menu (or any other AppKit modal tracking loop) would be
+        // lost: the icon stayed and the program never closed. Close the windows
+        // from the main queue, as window hide/show do, and wake the loop so it
+        // notices they are gone when nothing else is pending.
+        dispatch_async(dispatch_get_main_queue(), ^{
+            @autoreleasepool {
+                viva_application_close_all();
+                NSEvent *wake = [NSEvent otherEventWithType:NSEventTypeApplicationDefined
+                                                   location:NSZeroPoint
+                                              modifierFlags:0
+                                                  timestamp:0
+                                               windowNumber:0
+                                                    context:nil
+                                                    subtype:0
+                                                      data1:0
+                                                      data2:0];
+                [[NSApplication sharedApplication] postEvent:wake atStart:NO];
+            }
+        });
     }
 }
 
@@ -6562,6 +6785,7 @@ int viva_text_input_bitmap_c(
     int terminal,
     int hide_native_overlays,
     int mono_face,
+    int face,
     double cell_width,
     double cell_baseline,
     int alignment,
@@ -6584,7 +6808,7 @@ int viva_text_input_bitmap_c(
             scale, shown, font_size, font_weight, color, CGSizeMake(width, height),
             NSMakeRange(selected_start, selected_length), has_marked_text != 0,
             NSMakeRange(marked_start, marked_length), caret_visible != 0,
-            terminal != 0, hide_native_overlays != 0, mono_face, cell_width, cell_baseline,
+            terminal != 0, hide_native_overlays != 0, mono_face, face, cell_width, cell_baseline,
             alignment, pixels, pixel_width, pixel_height);
         [shown release];
         return status;
@@ -7034,7 +7258,7 @@ int viva_unregister_font_file(const char *path) {
         NSMakeRange(config.selected_start, config.selected_length),
         config.has_marked_text != 0,
         NSMakeRange(config.marked_start, config.marked_length), YES, config.terminal != 0,
-        config.hide_native_overlays != 0, config.mono_face, config.cell_width, config.baseline,
+        config.hide_native_overlays != 0, config.mono_face, config.face, config.cell_width, config.baseline,
         config.placed || config.terminal ? 0 : config.alignment);
     return _inputTexture != nil;
 }

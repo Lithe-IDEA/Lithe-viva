@@ -23,6 +23,7 @@ func RunApplication(start func(*Application) error) error {
 	defer func() {
 		if owned != nil {
 			owned.closeNotifications()
+			owned.closeDelivery()
 		}
 	}()
 	if applicationRunner != nil {
@@ -56,6 +57,28 @@ func RunApplication(start func(*Application) error) error {
 
 // nativeHost is the Host over a platform adapter.
 type nativeHost struct{ native platform.Application }
+
+func (host nativeHost) SetDockMenu(items []MenuBarItem) error {
+	native, ok := host.native.(interface {
+		SetDockMenu([]platform.MenuBarItem) error
+	})
+	if !ok {
+		return fmt.Errorf("%w: the Dock menu", ErrUnsupported)
+	}
+	return native.SetDockMenu(platformMenuItems(items))
+}
+
+func (host nativeHost) SetJumpList(value JumpList) error {
+	native, ok := host.native.(interface{ SetJumpList(platform.JumpList) error })
+	if !ok {
+		return fmt.Errorf("%w: the Windows Jump List", ErrUnsupported)
+	}
+	items := platform.JumpList{Recent: value.Recent, Tasks: make([]platform.JumpListTask, len(value.Tasks))}
+	for index, task := range value.Tasks {
+		items.Tasks[index] = platform.JumpListTask{Title: task.Title, Arguments: task.Arguments}
+	}
+	return native.SetJumpList(items)
+}
 
 var _ notificationHost = nativeHost{}
 
@@ -101,6 +124,7 @@ type resultWindow struct {
 // window for event-result handling does not hide resize, fullscreen,
 // always-on-top, or shortcut capture support.
 var _ platform.WindowSizer = resultWindow{}
+var _ platform.WindowPositioner = resultWindow{}
 var _ fullscreenControl = resultWindow{}
 var _ monitorControl = resultWindow{}
 var _ alwaysOnTopControl = resultWindow{}
@@ -124,6 +148,14 @@ func (window resultWindow) SetSize(width, height int) error {
 		return platform.ErrWindowSizeUnsupported
 	}
 	return sizer.SetSize(width, height)
+}
+
+func (window resultWindow) SetPosition(x, y int) error {
+	positioner, ok := window.WindowControl.(platform.WindowPositioner)
+	if !ok {
+		return platform.ErrWindowPositionUnsupported
+	}
+	return positioner.SetPosition(x, y)
 }
 
 func (window resultWindow) SetFullscreen(fullscreen bool) error {
@@ -161,6 +193,22 @@ func (window resultWindow) SetTitle(title string) error {
 		return fmt.Errorf("%w: window titles", ErrUnsupported)
 	}
 	return control.SetTitle(title)
+}
+
+func (window resultWindow) Minimize() error {
+	control, ok := window.WindowControl.(interface{ Minimize() error })
+	if !ok {
+		return fmt.Errorf("%w: minimizing windows", ErrUnsupported)
+	}
+	return control.Minimize()
+}
+
+func (window resultWindow) SetDocumentIdentity(value DocumentIdentity) error {
+	control, ok := window.WindowControl.(interface{ SetDocumentIdentity(string, bool) error })
+	if !ok {
+		return fmt.Errorf("%w: native document identity", ErrUnsupported)
+	}
+	return control.SetDocumentIdentity(value.Path, value.Edited)
 }
 
 func (window resultWindow) SetIcon(icon WindowIcon) error {

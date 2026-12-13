@@ -41,7 +41,7 @@ car.Draw = func(d *ui.DrawContext, geometry carousel.Geometry) {
         })
     }
 }
-carousel.View(c, "Product tour", car).FillWidth().Height(200).MarginX(32)
+carousel.View("Product tour", car).FillWidth().Height(200).MarginX(32)
 if car.Clicked(m.previous) && m.slide > 0 {
     m.slide--
 } else if car.Clicked(m.next) && m.slide < 2 {
@@ -66,7 +66,7 @@ car.Draw = func(d *ui.DrawContext, geometry carousel.Geometry) {
         })
     }
 }
-carousel.View(c, "产品导览", car).FillWidth().Height(200).MarginX(32)
+carousel.View("产品导览", car).FillWidth().Height(200).MarginX(32)
 if car.Clicked(m.previous) && m.slide > 0 {
     m.slide--
 } else if car.Clicked(m.next) && m.slide < 2 {
@@ -104,7 +104,7 @@ car.Draw = func(d *ui.DrawContext, geometry carousel.Geometry) {
         })
     }
 }
-carousel.View(c, "Product tour", car).FillWidth().Height(180).MarginY(44).MarginX(32)
+carousel.View("Product tour", car).FillWidth().Height(180).MarginY(44).MarginX(32)
 if car.Clicked(m.previous) && m.slide > 0 {
     m.slide--
 } else if car.Clicked(m.next) && m.slide < 2 {
@@ -130,19 +130,22 @@ car.Draw = func(d *ui.DrawContext, geometry carousel.Geometry) {
         })
     }
 }
-carousel.View(c, "产品导览", car).FillWidth().Height(180).MarginY(44).MarginX(32)
+carousel.View("产品导览", car).FillWidth().Height(180).MarginY(44).MarginX(32)
 if car.Clicked(m.previous) && m.slide > 0 {
     m.slide--
 } else if car.Clicked(m.next) && m.slide < 2 {
     m.slide++
 }`},
+		{ID: "overview", Title: "总览", Description: "水平与垂直轮播在一个窗口里。", Height: 640},
 	},
 }
 
 var (
-	carouselUI       = tree.Feature("carousel")
-	carouselPrevious = tree.ID(carouselUI, "previous")
-	carouselNext     = tree.ID(carouselUI, "next")
+	carouselUI        = tree.Feature("carousel")
+	carouselPrevious  = tree.ID(carouselUI, "previous")
+	carouselPrevious2 = tree.ID(carouselUI, "previous-2")
+	carouselNext2     = tree.ID(carouselUI, "next-2")
+	carouselNext      = tree.ID(carouselUI, "next")
 )
 
 // carouselDemo is one carousel example's page control. The wrapper's handlers
@@ -151,6 +154,7 @@ var (
 type carouselDemo struct {
 	state *State
 	view  carousel.State
+	view2 carousel.State
 }
 
 // carouselDemos is keyed by State because the constrained demo model has no
@@ -160,6 +164,7 @@ var carouselDemos = map[*State]*carouselDemo{}
 func (state *State) initializeCarousel() {
 	demo := &carouselDemo{state: state}
 	demo.view.Draw = demo.draw
+	demo.view2.Draw = demo.draw
 	carouselDemos[state] = demo
 }
 
@@ -169,11 +174,16 @@ func carouselDemoFor(state *State) *carouselDemo {
 	}
 	demo := &carouselDemo{state: state}
 	demo.view.Draw = demo.draw
+	demo.view2.Draw = demo.draw
 	carouselDemos[state] = demo
 	return demo
 }
 
 func (state *State) paintCarousel(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
+	if state.exampleID == "overview" {
+		state.paintCarouselOverview(canvas, theme, size)
+		return
+	}
 	vertical := state.exampleID == "vertical"
 	demo := carouselDemoFor(state)
 	demo.view.ItemCount = 3
@@ -188,8 +198,8 @@ func (state *State) paintCarousel(canvas *gfx.Canvas, theme gfx.Theme, size gfx.
 	demo.view.NextLabel = state.Text("下一张", "Next slide")
 	// The previous and next buttons sit just outside the viewport, so the view is
 	// kept clear of the page edge and of the title by a margin.
-	state.drawPage(canvas, theme, size, 584, state.Text("轮播 · 产品导览", "Carousel · Product tour"), func(c ui.C) {
-		view := carousel.View(c, state.Text("轮播", "Carousel"), &demo.view).FillWidth()
+	state.drawPage(canvas, theme, size, 584, state.Text("轮播 · 产品导览", "Carousel · Product tour"), func() {
+		view := carousel.View(state.Text("轮播", "Carousel"), &demo.view).FillWidth()
 		if vertical {
 			view.Height(180).MarginY(44).MarginX(32)
 		} else {
@@ -240,4 +250,42 @@ func carouselSlideVisible(bounds, viewport gfx.Rect) bool {
 	return bounds.Width > 0 && bounds.Height > 0 &&
 		bounds.X < viewport.X+viewport.Width && bounds.X+bounds.Width > viewport.X &&
 		bounds.Y < viewport.Y+viewport.Height && bounds.Y+bounds.Height > viewport.Y
+}
+
+// paintCarouselOverview draws the horizontal and the vertical carousel in one
+// window; each keeps its own view state and its own previous/next ids.
+func (state *State) paintCarouselOverview(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
+	demo := carouselDemoFor(state)
+	index := int(state.values[0])
+	for _, view := range []*carousel.State{&demo.view, &demo.view2} {
+		view.ItemCount = 3
+		view.Index = index
+		view.Offset, view.Extent = 0, 0
+	}
+	demo.view.Orientation = carousel.Horizontal
+	demo.view.PreviousID, demo.view.NextID = carouselPrevious, carouselNext
+	demo.view.PreviousLabel = state.Text("上一张", "Previous slide")
+	demo.view.NextLabel = state.Text("下一张", "Next slide")
+	demo.view2.Orientation = carousel.Vertical
+	demo.view2.PreviousID, demo.view2.NextID = carouselPrevious2, carouselNext2
+	demo.view2.PreviousLabel = demo.view.PreviousLabel
+	demo.view2.NextLabel = demo.view.NextLabel
+	section := func(title string) {
+		ui.Text(title).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+	}
+	state.drawPage(canvas, theme, size, 584, state.Text("轮播 · 产品导览", "Carousel · Product tour"), func() {
+		section(state.Text("水平", "Horizontal"))
+		carousel.View(state.Text("轮播", "Carousel"), &demo.view).FillWidth().Height(200).MarginX(32)
+		section(state.Text("垂直", "Vertical"))
+		carousel.View(state.Text("轮播 · 垂直", "Carousel · vertical"), &demo.view2).FillWidth().Height(180).MarginY(44).MarginX(32)
+	})
+	if demo.view.Clicked(carouselPrevious) || demo.view2.Clicked(carouselPrevious2) {
+		if state.values[0] > 0 {
+			state.values[0]--
+		}
+	} else if demo.view.Clicked(carouselNext) || demo.view2.Clicked(carouselNext2) {
+		if state.values[0] < int32(demo.view.ItemCount-1) {
+			state.values[0]++
+		}
+	}
 }

@@ -32,6 +32,22 @@ func paintScrollbars(f *Frame, n *Node, s *ScrollState) {
 	if size <= 0 && f.GetPage() != nil {
 		size = f.GetPage().GetConfig().ScrollbarSize
 	}
+	barStyle := s.GetBarStyle()
+	if f.GetPage() != nil {
+		defaults := f.GetPage().GetConfig().BarStyle
+		if barStyle.Size == 0 {
+			barStyle.Size = defaults.Size
+		}
+		if barStyle.HoverSize == 0 {
+			barStyle.HoverSize = defaults.HoverSize
+		}
+		if barStyle.Inset == 0 {
+			barStyle.Inset = defaults.Inset
+		}
+		if barStyle.MinThumb == 0 {
+			barStyle.MinThumb = defaults.MinThumb
+		}
+	}
 	// A scroll area without a Page has no pointer to rest on it: a view's bars
 	// stay revealed, as they did before pages tracked the pointer. With one, the
 	// bars are revealed while the pointer is over the area or a bar is dragged,
@@ -39,7 +55,6 @@ func paintScrollbars(f *Frame, n *Node, s *ScrollState) {
 	// fading out as they go.
 	theme, revealed := f.Palette, float32(1)
 	if f.GetPage() != nil {
-		now := f.Surface.Now()
 		if !s.GetBarSeen() {
 			// An area first painted with an offset already set is not moving:
 			// only a change seen across two paints lights the bars.
@@ -47,7 +62,10 @@ func paintScrollbars(f *Frame, n *Node, s *ScrollState) {
 			s.SetBarOffset(s.Offset)
 			s.SetBarOffsetXValue(s.OffsetX)
 		}
+		// The clock is read only while a view moves or a bar lingers: an area at
+		// rest paints the same at any time, and a scope that holds it is cached.
 		if s.Offset != s.GetBarOffset() || s.OffsetX != s.GetBarOffsetX() {
+			now := f.Surface.Now()
 			s.SetBarOffset(s.Offset)
 			s.SetBarOffsetXValue(s.OffsetX)
 			s.SetBarSinceTime(now)
@@ -58,7 +76,7 @@ func paintScrollbars(f *Frame, n *Node, s *ScrollState) {
 		case s.GetBarsAlways() || s.GetDragging() || f.GetPage().PointerOver(n.Rect):
 			target = 1
 		case s.GetBarLit():
-			if remaining := ScrollbarLinger - (now - s.GetBarSince()); remaining > 0 {
+			if remaining := ScrollbarLinger - (f.Surface.Now() - s.GetBarSince()); remaining > 0 {
 				target = 1
 				f.Surface.RequestFrameIn(remaining)
 			} else {
@@ -76,6 +94,7 @@ func paintScrollbars(f *Frame, n *Node, s *ScrollState) {
 	}
 	area := components.BeginScrollArea(f.Surface, theme, n.Rect, content).
 		Offset(s.OffsetX, s.Offset).
+		Bars(barStyle).
 		ScrollbarSize(size).
 		HoverScrollbars(revealed > 0.001).
 		VerticalScrollbar(vertical, verticalLabel, s.GetVerticalValue()).

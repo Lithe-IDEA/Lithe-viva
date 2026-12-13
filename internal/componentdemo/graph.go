@@ -30,11 +30,11 @@ if clicked, ok := graph.layout.Clicked(); ok {
 			PageSnippet: `// m.graph is the page's graph: the simulation, its nodes and
 // a GraphState the page keeps. m.graph.draw paints it on the page canvas.
 m.graph.sim.Step(1.0 / 120.0)
-ui.Box(c).Draw(m.graph.draw)`,
+ui.Box().Draw(m.graph.draw)`,
 			PageSnippetZh: `// m.graph 是本页的图谱：模拟、节点与页面持有的 GraphState。
 // m.graph.draw 在页面画布上绘制它。
 m.graph.sim.Step(1.0 / 120.0)
-ui.Box(c).Draw(m.graph.draw)`,
+ui.Box().Draw(m.graph.draw)`,
 		},
 		{
 			ID: "local", Title: "局部图谱",
@@ -47,18 +47,21 @@ components.PaintGraph(canvas, theme, bounds, local.sim, local.nodes,
     local.view, components.GraphOptions{Nodes: graphNodeList})`,
 			PageSnippet: `// m.graph.local is the page's smaller simulation for the note it shows.
 m.graph.local.Step(1.0 / 120.0)
-ui.Box(c).Draw(m.graph.draw)`,
+ui.Box().Draw(m.graph.draw)`,
 			PageSnippetZh: `// m.graph.local 是页面为当前笔记保存的较小子图模拟。
 m.graph.local.Step(1.0 / 120.0)
-ui.Box(c).Draw(m.graph.draw)`,
+ui.Box().Draw(m.graph.draw)`,
 		},
+		{ID: "overview", Title: "总览", Description: "全局图谱与局部邻域切换查看。", Height: 430},
 	},
 }
 
 var (
-	graphUI       = tree.Feature("graph")
-	graphSurface  = graphUI.ID(tree.Name("surface"))
-	graphNodeList = tree.Sub(graphUI, tree.Name("node"))
+	graphUI          = tree.Feature("graph")
+	graphSurface     = graphUI.ID(tree.Name("surface"))
+	graphToggleVault = graphUI.ID(tree.Name("toggle-vault"))
+	graphToggleLocal = graphUI.ID(tree.Name("toggle-local"))
+	graphNodeList    = tree.Sub(graphUI, tree.Name("node"))
 )
 
 // graphDemoState is the caller-owned state of the graph examples: the
@@ -74,6 +77,8 @@ type graphDemoState struct {
 	lastX   float32
 	lastY   float32
 	opened  string
+	alt     *graphDemoState
+	title   string
 }
 
 // graphVaultLabels names the demo vault's notes in both preview languages.
@@ -118,6 +123,20 @@ func graphVaultLinks() []components.GraphLink {
 // initializeGraph builds the demo vault, whole for the vault example and as
 // the two-hop neighborhood of the 索引 note's 概念 head for the local one.
 func (state *State) initializeGraph() {
+	if state.exampleID == "overview" {
+		vault := state.newGraphDemo("vault")
+		local := state.newGraphDemo("local")
+		vault.alt = local
+		local.alt = vault
+		state.graph = vault
+		return
+	}
+	state.graph = state.newGraphDemo(state.exampleID)
+}
+
+// newGraphDemo builds the demo vault, whole for the vault example and as the
+// two-hop neighborhood of the 索引 note's 概念 head for the local one.
+func (state *State) newGraphDemo(exampleID string) *graphDemoState {
 	english := state.english
 	labels := graphVaultLabels(english)
 	links := graphVaultLinks()
@@ -129,7 +148,7 @@ func (state *State) initializeGraph() {
 	for index := range demo.nodes {
 		demo.nodes[index] = components.GraphNode{Label: labels[index], Group: graphVaultGroup(index), Resolved: index < 22}
 	}
-	if state.exampleID == "local" {
+	if exampleID == "local" {
 		keep := graphNeighborhood(len(labels), links, 1, 2)
 		remap := make([]int, len(labels))
 		for index := range remap {
@@ -152,7 +171,7 @@ func (state *State) initializeGraph() {
 		demo.nodes, links = nodes, local
 	}
 	demo.sim = components.NewGraphSim(len(demo.nodes), links)
-	state.graph = demo
+	return demo
 }
 
 // graphNeighborhood reports which of count nodes lie within depth hops of
@@ -198,15 +217,37 @@ func graphVaultGroup(index int) int {
 }
 
 func (state *State) paintGraph(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
-	graph := state.graph
+	state.paintGraphBody(canvas, theme, size, state.graph, state.exampleID == "overview")
+}
+
+// paintGraphBody draws the graph card and, for the overview, the toggle that
+// switches between the whole vault and the local neighborhood.
+func (state *State) paintGraphBody(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, graph *graphDemoState, toggle bool) {
 	var card ui.Box
 	var opened ui.Box
-	state.drawPage(canvas, theme, size, 680, state.Text("Graph · 双向链接图谱", "Graph · Backlink graph"), func(c ui.C) {
-		card = ui.Slot(c).FillWidth().Height(320)
-		caption(c, state.Text("悬停高亮邻居；拖动节点或背景；滚轮缩放；方向键在邻居间移动。",
+	state.drawPage(canvas, theme, size, 680, state.Text("Graph · 双向链接图谱", "Graph · Backlink graph"), func() {
+		if toggle {
+			ui.Row().Gap(8).Children(func() {
+				if ui.Button(state.Text("全局", "Vault")).Small().Hit(graphToggleVault, "Vault").Clicked() && state.values[1] != 0 {
+					state.values[1] = 0
+					other := graph.alt
+					graph.alt = state.graph
+					state.graph = other
+				}
+				if ui.Button(state.Text("局部", "Local")).Small().Hit(graphToggleLocal, "Local").Clicked() && state.values[1] != 1 {
+					state.values[1] = 1
+					other := graph.alt
+					graph.alt = state.graph
+					state.graph = other
+				}
+			})
+		}
+		card = ui.Slot().FillWidth().Height(320)
+		caption(state.Text("悬停高亮邻居；拖动节点或背景；滚轮缩放；方向键在邻居间移动。",
 			"Hover highlights neighbors; drag a node or the background; scroll zooms; arrows step neighbors."))
-		opened = ui.Slot(c).FillWidth().Height(18)
+		opened = ui.Slot().FillWidth().Height(18)
 	})
+	graph = state.graph
 	bounds := card.Rect()
 	components.PaintCard(canvas, theme, bounds, components.CardOptions{})
 	inner := gfx.Rect{X: bounds.X + 8, Y: bounds.Y + 8, Width: bounds.Width - 16, Height: bounds.Height - 16}
@@ -214,7 +255,7 @@ func (state *State) paintGraph(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Siz
 		Nodes:     graphNodeList,
 		SurfaceID: graphSurface,
 	})
-	if clicked, ok := graph.layout.Clicked(); ok {
+	if clicked, ok := graph.layout.Clicked(); ok && clicked >= 0 && clicked < len(graph.nodes) {
 		graph.opened = graph.nodes[clicked].Label
 	}
 	if graph.opened != "" {

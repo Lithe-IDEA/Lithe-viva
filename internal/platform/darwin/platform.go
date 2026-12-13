@@ -127,6 +127,32 @@ func (window *nativeWindow) SetTitle(title string) error {
 	return nil
 }
 
+func (window *nativeWindow) Minimize() error {
+	if window == nil || window.closed.Load() {
+		return fmt.Errorf("darwin: window is closed")
+	}
+	status := C.viva_application_minimize_window(window.token)
+	if status < 0 {
+		return fmt.Errorf("darwin: window cannot be minimized")
+	}
+	if status == 0 {
+		return fmt.Errorf("darwin: window is unavailable")
+	}
+	return nil
+}
+
+func (window *nativeWindow) SetDocumentIdentity(path string, edited bool) error {
+	if window == nil || window.closed.Load() {
+		return fmt.Errorf("darwin: window is closed")
+	}
+	value := C.CString(path)
+	defer C.free(unsafe.Pointer(value))
+	if C.viva_application_set_document_identity(window.token, value, C.int(boolInt(edited))) == 0 {
+		return fmt.Errorf("darwin: window is unavailable")
+	}
+	return nil
+}
+
 func (window *nativeWindow) Fullscreen() bool {
 	return window != nil && !window.closed.Load() && C.viva_application_fullscreen(window.token) != 0
 }
@@ -193,6 +219,12 @@ type runState struct {
 	scrollHandler   ScrollHandler
 	dropHandler     FileDropHandler
 	redrawHandler   platform.RedrawHandler
+	// textRedrawHandler repaints after a native text event, without running the
+	// application's OnWake; see platform.Config.OnTextRedraw.
+	textRedrawHandler platform.RedrawHandler
+	// appRedrawHandler repaints after an application callback the adapter ran
+	// without a wake of its own; see platform.Config.OnAppRedraw.
+	appRedrawHandler platform.RedrawHandler
 	// framePresented tells the runtime a frame it handed over is on the screen,
 	// so a present-paced frame clock asks for the next one only then.
 	framePresented    func()
@@ -343,11 +375,15 @@ func (state *runState) textInputKeepsComposition(next *TextInput) bool {
 func sameTextInputPresentation(left, right TextInput) bool {
 	return left.Target == right.Target && left.X == right.X && left.Y == right.Y &&
 		left.Width == right.Width && left.Height == right.Height &&
-		left.FontSize == right.FontSize && left.FontGeneration == right.FontGeneration &&
+		left.FontSize == right.FontSize && left.Weight == right.Weight && left.Face == right.Face && left.FontGeneration == right.FontGeneration &&
 		left.Alignment == right.Alignment && left.Layer == right.Layer && left.Multiline == right.Multiline && left.Secure == right.Secure &&
-		left.Terminal == right.Terminal && left.PointerPlacement == right.PointerPlacement &&
-		left.MonoFace == right.MonoFace && left.AltSendsEscape == right.AltSendsEscape && left.KeyReleases == right.KeyReleases && left.DisableIME == right.DisableIME && left.Color == right.Color &&
-		left.CopyOverride == right.CopyOverride &&
+		left.Terminal == right.Terminal && left.Placed == right.Placed && left.PointerPlacement == right.PointerPlacement &&
+		left.HideNativeOverlays == right.HideNativeOverlays &&
+		left.CaretX == right.CaretX && left.CaretY == right.CaretY && left.CaretWidth == right.CaretWidth && left.CaretHeight == right.CaretHeight &&
+		left.MonoFace == right.MonoFace && left.CellWidth == right.CellWidth && left.Baseline == right.Baseline &&
+		left.AltSendsEscape == right.AltSendsEscape && left.KeyReleases == right.KeyReleases && left.DisableIME == right.DisableIME &&
+		left.NavigationKeys == right.NavigationKeys && left.Color == right.Color &&
+		left.CopyOverride == right.CopyOverride && left.CopyRectangular == right.CopyRectangular &&
 		left.State == right.State
 }
 
@@ -433,6 +469,8 @@ func (application *nativeApplication) OpenWindow(config Config) (platform.Window
 	state.scrollHandler = config.OnScroll
 	state.dropHandler = config.OnFileDrop
 	state.redrawHandler = config.OnRedraw
+	state.textRedrawHandler = config.TextRedraw()
+	state.appRedrawHandler = config.AppRedraw()
 	state.framePresented = config.FramePresented
 	if config.TextInput != nil {
 		state.setTextInput(config.TextInput)
@@ -612,15 +650,33 @@ func makeNativeAccessibility(nodes []AccessibilityNode) (unsafe.Pointer, []unsaf
 		panic("darwin: failed to allocate accessibility staging memory")
 	}
 	native := unsafe.Slice((*C.viva_accessibility_node)(memory), len(nodes))
-	strings := make([]unsafe.Pointer, 0, len(nodes))
+	allocations := make([]unsafe.Pointer, 0, len(nodes)*2)
 	for index, node := range nodes {
 		label := C.CString(node.Label)
 		value := C.CString(node.Value)
 		hintText := darwinAccessibilityHint(node)
 		hint := C.CString(hintText)
 		description := C.CString(node.Description)
-		strings = append(strings, unsafe.Pointer(label), unsafe.Pointer(value), unsafe.Pointer(hint), unsafe.Pointer(description))
+		allocations = append(allocations, unsafe.Pointer(label), unsafe.Pointer(value), unsafe.Pointer(hint), unsafe.Pointer(description))
 		selectionStart, selectionEnd, textLength := nativeSelection(node)
+		var selectionBounds *C.viva_accessibility_rect
+		selectionBoundsCount := 0
+		if node.TextSelection != nil && len(node.TextSelection.Bounds) > 0 {
+			boundsMemory := C.malloc(C.size_t(len(node.TextSelection.Bounds)) * C.size_t(unsafe.Sizeof(C.viva_accessibility_rect{})))
+			if boundsMemory == nil {
+				freeAccessibility(memory, allocations)
+				panic("darwin: failed to allocate accessibility selection bounds")
+			}
+			bounds := unsafe.Slice((*C.viva_accessibility_rect)(boundsMemory), len(node.TextSelection.Bounds))
+			for row, rect := range node.TextSelection.Bounds {
+				bounds[row] = C.viva_accessibility_rect{
+					x: C.float(rect.X), y: C.float(rect.Y), width: C.float(rect.Width), height: C.float(rect.Height),
+				}
+			}
+			selectionBounds = (*C.viva_accessibility_rect)(boundsMemory)
+			selectionBoundsCount = len(node.TextSelection.Bounds)
+			allocations = append(allocations, boundsMemory)
+		}
 		native[index] = C.viva_accessibility_node{
 			role:         C.uint8_t(node.Role),
 			x:            C.float(node.X),
@@ -643,30 +699,32 @@ func makeNativeAccessibility(nodes []AccessibilityNode) (unsafe.Pointer, []unsaf
 			read_only:    C.int(boolInt(node.ReadOnly)),
 			secure:       C.int(boolInt(node.Secure)),
 
-			id:                 C.uint64_t(node.ID.Bits()),
-			focusable:          C.int(boolInt(node.Focusable)),
-			expandable:         C.int(boolInt(node.Expandable)),
-			description:        description,
-			description_length: C.size_t(len(node.Description)),
-			level:              C.int(node.Level),
-			pos_in_set:         C.int(node.PosInSet),
-			set_size:           C.int(node.SetSize),
-			live:               C.int(node.Live),
-			range_set:          C.int(boolInt(node.Range.Set)),
-			range_now:          C.double(node.Range.Now),
-			range_min:          C.double(node.Range.Min),
-			range_max:          C.double(node.Range.Max),
-			range_step:         C.double(node.Range.Step),
-			selection_valid:    C.int(boolInt(node.Selection.Valid)),
-			selection_start:    C.int(selectionStart),
-			selection_end:      C.int(selectionEnd),
-			text_length:        C.int(textLength),
-			sort_direction:     C.int(node.Sort),
+			id:                     C.uint64_t(node.ID.Bits()),
+			focusable:              C.int(boolInt(node.Focusable)),
+			expandable:             C.int(boolInt(node.Expandable)),
+			description:            description,
+			description_length:     C.size_t(len(node.Description)),
+			level:                  C.int(node.Level),
+			pos_in_set:             C.int(node.PosInSet),
+			set_size:               C.int(node.SetSize),
+			live:                   C.int(node.Live),
+			range_set:              C.int(boolInt(node.Range.Set)),
+			range_now:              C.double(node.Range.Now),
+			range_min:              C.double(node.Range.Min),
+			range_max:              C.double(node.Range.Max),
+			range_step:             C.double(node.Range.Step),
+			selection_valid:        C.int(boolInt(node.Selection.Valid)),
+			selection_start:        C.int(selectionStart),
+			selection_end:          C.int(selectionEnd),
+			text_length:            C.int(textLength),
+			selection_bounds:       selectionBounds,
+			selection_bounds_count: C.size_t(selectionBoundsCount),
+			sort_direction:         C.int(node.Sort),
 		}
 	}
-	// The native side copies labels into NSString during the update call, so
-	// callers free these strings once that call has returned.
-	return memory, strings
+	// The native side copies strings and selection rectangles during the update
+	// call, so callers free the staging allocations once it returns.
+	return memory, allocations
 }
 
 // darwinAccessibilityHint is the help text AppKit announces for a node. AppKit
@@ -691,8 +749,8 @@ func nativeSelection(node AccessibilityNode) (start, end, length int) {
 	return platform.UTF16Offset(node.Value, int(node.Selection.Start)), platform.UTF16Offset(node.Value, int(node.Selection.End)), platform.UTF16Offset(node.Value, -1)
 }
 
-func freeAccessibility(memory unsafe.Pointer, strings []unsafe.Pointer) {
-	for _, value := range strings {
+func freeAccessibility(memory unsafe.Pointer, allocations []unsafe.Pointer) {
+	for _, value := range allocations {
 		C.free(value)
 	}
 	C.free(memory)
@@ -891,6 +949,7 @@ func makeNativeTextLabels(labels []TextLabel) (labelStaging, error) {
 			alpha:           C.float(label.Color.Alpha),
 			layer:           C.uint16_t(label.Layer),
 			mono_face:       C.uint16_t(label.MonoFace),
+			face:            C.uint16_t(label.Face),
 			runs:            runs,
 			run_count:       C.size_t(len(label.Runs)),
 			cell_width:      C.float(label.CellWidth),
@@ -1007,6 +1066,7 @@ func makeNativeTextInput(input TextInput, value unsafe.Pointer) C.viva_text_inpu
 		hide_native_overlays:  C.int(boolInt(input.HideNativeOverlays)),
 		pointer_placement:     C.int(boolInt(input.PointerPlacement)),
 		mono_face:             C.int(input.MonoFace),
+		face:                  C.int(input.Face),
 		cell_width:            C.float(input.CellWidth),
 		baseline:              C.float(input.Baseline),
 		alt_sends_escape:      C.int(boolInt(input.AltSendsEscape)),

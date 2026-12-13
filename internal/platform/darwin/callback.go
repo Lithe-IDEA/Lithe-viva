@@ -51,11 +51,16 @@ func vivaShapedLine(utf8 *C.uchar, length C.size_t, size, weight C.double) *C.vi
 
 //export vivaShapedLineStyle
 func vivaShapedLineStyle(utf8 *C.uchar, length C.size_t, size, weight C.double, italic C.int) *C.viva_text_line {
+	return vivaShapedLineFace(utf8, length, size, weight, italic, 0)
+}
+
+//export vivaShapedLineFace
+func vivaShapedLineFace(utf8 *C.uchar, length C.size_t, size, weight C.double, italic, face C.int) *C.viva_text_line {
 	value := ""
 	if length > 0 {
 		value = unsafe.String((*byte)(unsafe.Pointer(utf8)), int(length))
 	}
-	return sharedTextEngine().retainedLineStyle(value, float32(size), float32(weight), italic != 0)
+	return sharedTextEngine().retainedLineFace(value, float32(size), float32(weight), italic != 0, gfx.FontFace(face))
 }
 
 //export vivaOpenFile
@@ -290,8 +295,17 @@ func vivaWindowFullscreen(handle C.uintptr_t, view unsafe.Pointer, fullscreen C.
 	if state.fullscreenHandler != nil {
 		state.fullscreenHandler(state.fullscreen)
 	}
-	if state.redrawHandler != nil {
-		vivaRedrawRequested(handle, view)
+	// The application ran: the redraw is its own, not one a wake on its way
+	// asked for.
+	if state.appRedrawHandler != nil {
+		frame, err := state.appRedrawHandler()
+		if err == nil {
+			err = presentFrame(state, view, frame, false)
+		}
+		if err != nil {
+			state.err = err
+			C.viva_view_close(view)
+		}
 	}
 }
 
@@ -1124,7 +1138,7 @@ func deliverTextInputEvent(state *runState, view unsafe.Pointer, event TextEvent
 		if composition != nil {
 			composition.depth++
 		}
-		err = updateText(view, next, endsComposition, !redraw || state.redrawHandler == nil)
+		err = updateText(view, next, endsComposition, !redraw || state.textRedrawHandler == nil)
 		if composition != nil {
 			composition.depth--
 		}
@@ -1141,7 +1155,7 @@ func deliverTextInputEvent(state *runState, view unsafe.Pointer, event TextEvent
 				if composition != nil {
 					composition.depth++
 				}
-				err = updateText(view, next, endsComposition, !redraw || state.redrawHandler == nil)
+				err = updateText(view, next, endsComposition, !redraw || state.textRedrawHandler == nil)
 				if composition != nil {
 					composition.depth--
 				}
@@ -1172,9 +1186,9 @@ func deliverTextInputEvent(state *runState, view unsafe.Pointer, event TextEvent
 	if !next.TentativeComposition {
 		state.textComposition = nil
 	}
-	if redraw && state.redrawHandler != nil && plan.render {
+	if redraw && state.textRedrawHandler != nil && plan.render {
 		state.textEventRedraw = plan.render
-		frame, redrawErr := state.redrawHandler()
+		frame, redrawErr := state.textRedrawHandler()
 		if redrawErr == nil {
 			redrawErr = presentFrame(state, view, frame, false)
 		}

@@ -60,7 +60,7 @@ m.command.Item("Open workspace", "⌘O")
 m.command.Item("Create window", "⌘N")
 m.command.Separator()
 m.command.Item("Pin current view", "")
-command.View(c, "Command", &m.command).FillWidth().Height(180)`,
+command.View("Command", &m.command).FillWidth().Height(180)`,
 			PageSnippetZh: `m.command.Filter = func(query string) {
     // 在这里按 query 重新过滤 m.results，并重建 m.command.Results。
 }
@@ -76,7 +76,7 @@ m.command.Item("打开工作区", "⌘O")
 m.command.Item("新建窗口", "⌘N")
 m.command.Separator()
 m.command.Item("固定当前视图", "")
-command.View(c, "命令", &m.command).FillWidth().Height(180)`},
+command.View("命令", &m.command).FillWidth().Height(180)`},
 		{ID: "dialog", Title: "对话框尺寸", Description: "更宽松的命令面板行高和已选状态。", Height: 320, Snippet: `results := tree.Sub(page, tree.Name("item"))
 command := components.BeginCommand(canvas, theme, bounds, components.CommandOptions{
     InputID: inputID, Query: "open", Placeholder: "Type a command…",
@@ -99,7 +99,7 @@ m.command.Item("Create window", "⌘N")
 m.command.Separator()
 m.command.Item("Pin current view", "")
 // A Result appended with Disabled: true is painted inert.
-command.View(c, "Command", &m.command).FillWidth().Height(220)`,
+command.View("Command", &m.command).FillWidth().Height(220)`,
 			PageSnippetZh: `m.command.Options = m.command.Options.Dialog()
 m.command.Query = "open"
 m.command.Selected = 0
@@ -110,7 +110,7 @@ m.command.Item("新建窗口", "⌘N")
 m.command.Separator()
 m.command.Item("固定当前视图", "")
 // 追加 Disabled: true 的 Result 会绘制为不可用行。
-command.View(c, "命令", &m.command).FillWidth().Height(220)`},
+command.View("命令", &m.command).FillWidth().Height(220)`},
 		{ID: "empty", Title: "空结果", Description: "使用生产空结果行而不伪造列表。", Height: 210, Snippet: `command := components.BeginCommand(canvas, theme, bounds, components.CommandOptions{
     InputID: inputID, Query: query, Placeholder: "Type a command…", Layer: 1,
 })
@@ -120,12 +120,13 @@ command.End()`,
 m.command.Selected = 0
 m.command.Clear()
 m.command.Empty("No commands found")
-command.View(c, "Command", &m.command).FillWidth().Height(112)`,
+command.View("Command", &m.command).FillWidth().Height(112)`,
 			PageSnippetZh: `m.command.Query = ""
 m.command.Selected = 0
 m.command.Clear()
 m.command.Empty("没有找到命令")
-command.View(c, "命令", &m.command).FillWidth().Height(112)`},
+command.View("命令", &m.command).FillWidth().Height(112)`},
+		{ID: "overview", Title: "总览", Description: "命令搜索、对话框尺寸与空结果切换查看。", Height: 320},
 	},
 }
 
@@ -170,20 +171,64 @@ func commandDemoFor(state *State) *commandDemo {
 	return demo
 }
 
-func (state *State) paintCommand(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
-	demo := commandDemoFor(state)
-	// Input row, group label, three result rows, separator, and bottom padding.
-	height := float32(36 + 28 + 3*32 + 9 + 4)
-	switch state.exampleID {
-	case "dialog":
-		height = 48 + 28 + 3*44 + 9 + 4
-	case "empty":
-		height = 36 + 68 + 4
+var commandMode = tree.Sub(tree.Feature("command"), tree.Name("mode"))
+
+var commandModes = [3]string{"default", "dialog", "empty"}
+
+func commandModeAt(value int32) string {
+	index := int(value)
+	if index < 0 || index >= len(commandModes) {
+		return commandModes[0]
 	}
-	state.drawPage(canvas, theme, size, 520, state.Text("Command · 快速操作", "Command · Quick actions"), func(c ui.C) {
+	return commandModes[index]
+}
+
+func (state *State) paintCommandControls() {
+	labels := [3][2]string{{"命令搜索", "Search"}, {"对话框", "Dialog"}, {"空结果", "Empty"}}
+	ui.Flow().Gap(6).Children(func() {
+		for index, mode := range commandModes {
+			label := state.Text(labels[index][0], labels[index][1])
+			button := ui.Button(label).Small().Hit(commandMode.At(index), label)
+			if commandModeAt(state.values[1]) == mode {
+				button = button.Secondary()
+			} else {
+				button = button.Ghost()
+			}
+			if button.Clicked() {
+				state.values[1] = int32(index)
+			}
+		}
+	})
+}
+
+func commandHeight(mode string) float32 {
+	switch mode {
+	case "dialog":
+		return 48 + 28 + 3*44 + 9 + 4
+	case "empty":
+		return 36 + 68 + 4
+	}
+	// Input row, group label, three result rows, separator, and bottom padding.
+	return 36 + 28 + 3*32 + 9 + 4
+}
+
+func (state *State) paintCommand(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
+	overview := state.exampleID == "overview"
+	mode := state.exampleID
+	if overview {
+		mode = commandModeAt(state.values[1])
+	}
+	demo := commandDemoFor(state)
+	height := commandHeight(mode)
+	state.drawPage(canvas, theme, size, 520, state.Text("Command · 快速操作", "Command · Quick actions"), func() {
+		if overview {
+			state.paintCommandControls()
+			mode = commandModeAt(state.values[1])
+			height = commandHeight(mode)
+		}
 		panel := &demo.command
 		panel.Clear()
-		if state.exampleID == "empty" {
+		if mode == "empty" {
 			panel.Empty(state.Text("没有找到命令", "No commands found"))
 		} else {
 			panel.Group(state.Text("建议", "Suggestions"))
@@ -198,10 +243,10 @@ func (state *State) paintCommand(canvas *gfx.Canvas, theme gfx.Theme, size gfx.S
 				ID:       commandItem.At(2),
 				Label:    state.Text("固定当前视图", "Pin current view"),
 				Checked:  panel.Selected == 2,
-				Disabled: state.exampleID == "dialog",
+				Disabled: mode == "dialog",
 			})
 		}
-		command.View(c, state.Text("命令", "Command"), panel).
+		command.View(state.Text("命令", "Command"), panel).
 			FillWidth().Height(min(height, max(size.Height-84, 120)))
 		if state.editing {
 			// The query row is a part of the control; the demo's fixed-field text

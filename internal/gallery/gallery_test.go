@@ -519,8 +519,10 @@ func TestPageScrollbarTrackPressCentersThumb(t *testing.T) {
 
 func TestShortPageHasNoScrollbar(t *testing.T) {
 	state := New()
+	// Anchor has one example and its overview: a single row of the grid, so
+	// the page is shorter than the default window and must not scroll.
 	for index := range catalog {
-		if catalog[index].ID == "separator" {
+		if catalog[index].ID == "anchor" {
 			state.openPage(index + 1)
 		}
 	}

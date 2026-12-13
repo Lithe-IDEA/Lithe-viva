@@ -120,6 +120,20 @@ func (m Metrics) WithDensity(density Density) Metrics {
 }
 
 // Theme contains semantic design tokens rather than runtime CSS.
+// TooltipStyle overrides the surface of a tooltip. Zero fields keep Viva's own surface,
+// so an application changes only what it needs: IDEA draws its hover tips with a four
+// point radius, a one point border and its own two colours.
+type TooltipStyle struct {
+	Radius     float32
+	PadX, PadY float32
+	FontSize   float32
+	Background Color
+	Text       Color
+	Border     Color
+	BorderSize float32
+}
+
+// Theme is the resolved palette and metrics a declaration is painted with.
 type Theme struct {
 	Background        Color
 	Foreground        Color
@@ -152,11 +166,15 @@ type Theme struct {
 	// the warning status of an alert, a tag or a field. A hand-built theme that
 	// leaves it zero paints a warning in Danger instead (see WarningColor).
 	Warning Color
+	// Info is a neutral-informational color (not a warning).
+	Info    Color
 	Chart   [5]Color
 	Metrics Metrics
 	// Transition is the default state-change motion for controls. A zero
 	// value disables animation for hand-built themes.
 	Transition Motion
+	// Tooltip overrides the tooltip surface; zero fields keep Viva's own.
+	Tooltip TooltipStyle
 	// TooltipDelay is how long the pointer rests on a control before a hover
 	// tooltip appears. Zero shows it with the pointer, which is Viva's pinned
 	// behaviour; a desktop feel is closer to half a second.
@@ -170,6 +188,14 @@ func (theme Theme) WarningColor() Color {
 		return theme.Danger
 	}
 	return theme.Warning
+}
+
+// InfoColor is Info, or Primary for a theme that does not set one.
+func (theme Theme) InfoColor() Color {
+	if theme.Info == (Color{}) {
+		return theme.Primary
+	}
+	return theme.Info
 }
 
 // WithRadius is the theme with another corner radius for its controls
@@ -217,7 +243,7 @@ func (theme Theme) WithFontSize(size float32) Theme {
 // alone. Use Metrics.ScaledText for explicit sizes, including line heights:
 //
 //	look := gfx.LightTheme().WithTextScale(1.5)
-//	ui.Text(c, title).FontSize(look.Metrics.ScaledText(20)).LineHeight(look.Metrics.ScaledText(28))
+//	ui.Text(title).FontSize(look.Metrics.ScaledText(20)).LineHeight(look.Metrics.ScaledText(28))
 //
 // Passing one restores the original scale. It ignores non-positive or
 // non-finite scales and scales that would overflow a font size or round a
@@ -263,7 +289,7 @@ func (theme Theme) WithOpacity(opacity float32) Theme {
 		&theme.Popover, &theme.PopoverForeground, &theme.Muted, &theme.MutedForeground, &theme.Border,
 		&theme.Hover, &theme.Input, &theme.Primary, &theme.PrimaryForeground, &theme.Selection,
 		&theme.SelectionForeground, &theme.Secondary, &theme.SecondaryForeground, &theme.Accent,
-		&theme.AccentForeground, &theme.Ring, &theme.Success, &theme.Danger, &theme.DangerForeground, &theme.Warning,
+		&theme.AccentForeground, &theme.Ring, &theme.Success, &theme.Danger, &theme.DangerForeground, &theme.Warning, &theme.Info,
 	} {
 		color.Alpha *= opacity
 	}
@@ -273,7 +299,9 @@ func (theme Theme) WithOpacity(opacity float32) Theme {
 	return theme
 }
 
-// DarkTheme returns the Vega Neutral + Blue preset in dark appearance.
+// DarkTheme returns the shadcn neutral preset in dark appearance: the primary
+// action is near-white, as the reference site's default theme has it, so a
+// framework default carries no brand hue. DarkThemeBlue keeps the former blue.
 // Colors are precomputed from preset b1Z5baiCO's OKLCH tokens so native
 // applications do not link a runtime color parser.
 func DarkTheme() Theme {
@@ -290,8 +318,8 @@ func DarkTheme() Theme {
 		Border:              RGBA(255, 255, 255, 0.10),
 		Hover:               RGB(31, 31, 31),
 		Input:               RGBA(255, 255, 255, 0.15),
-		Primary:             RGB(25, 60, 184),
-		PrimaryForeground:   RGB(239, 246, 255),
+		Primary:             RGB(250, 250, 250),
+		PrimaryForeground:   RGB(23, 23, 23),
 		Selection:           RGB(38, 79, 120),
 		SelectionForeground: RGB(239, 246, 255),
 		Secondary:           RGB(39, 39, 42),
@@ -303,6 +331,7 @@ func DarkTheme() Theme {
 		Danger:              RGB(255, 100, 103),
 		DangerForeground:    RGB(255, 255, 255),
 		Warning:             RGB(245, 158, 11),
+		Info:                RGB(56, 189, 248),
 		Chart: [5]Color{
 			RGB(142, 197, 255), RGB(43, 127, 255), RGB(21, 93, 252),
 			RGB(20, 71, 230), RGB(25, 60, 184),
@@ -312,7 +341,9 @@ func DarkTheme() Theme {
 	}
 }
 
-// LightTheme returns the Vega Neutral + Blue preset in light appearance.
+// LightTheme returns the shadcn neutral preset in light appearance: the primary
+// action is near-black, as the reference site's default theme has it, so a
+// framework default carries no brand hue. LightThemeBlue keeps the former blue.
 func LightTheme() Theme {
 	return Theme{
 		Background:          RGB(255, 255, 255),
@@ -327,8 +358,8 @@ func LightTheme() Theme {
 		Border:              RGB(229, 229, 229),
 		Hover:               RGB(250, 250, 250),
 		Input:               RGB(229, 229, 229),
-		Primary:             RGB(20, 71, 230),
-		PrimaryForeground:   RGB(239, 246, 255),
+		Primary:             RGB(23, 23, 23),
+		PrimaryForeground:   RGB(250, 250, 250),
 		Selection:           RGB(181, 211, 255),
 		SelectionForeground: RGB(17, 24, 39),
 		Secondary:           RGB(244, 244, 245),
@@ -340,6 +371,7 @@ func LightTheme() Theme {
 		Danger:              RGB(231, 0, 11),
 		DangerForeground:    RGB(255, 255, 255),
 		Warning:             RGB(217, 119, 6),
+		Info:                RGB(2, 132, 199),
 		Chart: [5]Color{
 			RGB(142, 197, 255), RGB(43, 127, 255), RGB(21, 93, 252),
 			RGB(20, 71, 230), RGB(25, 60, 184),
@@ -347,6 +379,25 @@ func LightTheme() Theme {
 		Metrics:    DefaultMetrics(),
 		Transition: DefaultMotion(),
 	}
+}
+
+// WithPrimary is the theme with another primary action color and its label
+// color, for a product that carries a brand hue of its own.
+func (theme Theme) WithPrimary(primary, foreground Color) Theme {
+	theme.Primary = primary
+	theme.PrimaryForeground = foreground
+	return theme
+}
+
+// LightThemeBlue is LightTheme with the former Vega blue primary, for a product
+// that wants a colored action instead of the neutral default.
+func LightThemeBlue() Theme {
+	return LightTheme().WithPrimary(RGB(20, 71, 230), RGB(239, 246, 255))
+}
+
+// DarkThemeBlue is DarkTheme with the former Vega blue primary.
+func DarkThemeBlue() Theme {
+	return DarkTheme().WithPrimary(RGB(25, 60, 184), RGB(239, 246, 255))
 }
 
 // RGB is an opaque color from its 8-bit channels.

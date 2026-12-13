@@ -138,13 +138,16 @@ func TestButtonExamplesCarryUsageSnippets(t *testing.T) {
 		t.Fatal("button page missing")
 	}
 	for _, example := range button.Examples {
+		if example.ID == "overview" {
+			continue // the single preview story has no code section
+		}
 		if !strings.Contains(example.Snippet, "ui.Button(") {
 			t.Errorf("button/%s has no call-site snippet: %q", example.ID, example.Snippet)
 		}
 		if example.ID != "variants" && example.ID != "disabled" {
 			continue
 		}
-		for _, label := range []string{"Default", "Destructive", "Outline", "Secondary", "Ghost", "Link"} {
+		for _, label := range []string{"Default", "Primary", "Secondary", "Danger", "Warning", "Success", "Info", "Ghost", "Link", "Text"} {
 			if !strings.Contains(example.Snippet, `"`+label+`"`) {
 				t.Errorf("button/%s snippet omits the %s variant", example.ID, label)
 			}
@@ -166,6 +169,9 @@ func TestEveryExampleCarriesUsageSnippet(t *testing.T) {
 	}
 	for _, page := range pages {
 		for _, example := range page.Examples {
+			if example.ID == "overview" {
+				continue // the single preview story has no code section
+			}
 			if strings.TrimSpace(example.Snippet) == "" {
 				t.Errorf("%s/%s has no usage snippet", page.ID, example.ID)
 			}
@@ -418,6 +424,9 @@ func TestPageSnippetsArePageLevel(t *testing.T) {
 func TestEveryExampleCarriesLocalizedPageSnippet(t *testing.T) {
 	for _, component := range componentdemo.Catalog() {
 		for _, example := range component.Examples {
+			if example.ID == "overview" {
+				continue // the single preview story has no code section
+			}
 			if strings.TrimSpace(example.PageSnippet) == "" {
 				t.Errorf("%s/%s has no page snippet", component.ID, example.ID)
 			}
@@ -439,7 +448,7 @@ func TestPageUsageIsPageLevel(t *testing.T) {
 		if strings.Contains(usage, "components.") || strings.Contains(usage, "Begin") || strings.Contains(usage, "Paint(") {
 			t.Errorf("%s PageUsage uses the canvas API: %q", component.ID, usage)
 		}
-		source := "package snippet\nfunc example(c ui.C, m model) {\n" + usage + "\n}\n"
+		source := "package snippet\nfunc example(m model) {\n" + usage + "\n}\n"
 		if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", source, 0); err != nil {
 			t.Errorf("%s PageUsage does not parse: %v\n%s", component.ID, err, usage)
 		}
@@ -524,7 +533,7 @@ func TestPageSnippetsHaveNoUndeclaredNames(t *testing.T) {
 				if snippet == "" {
 					continue
 				}
-				source := "package snippet\nfunc example(c ui.C, m model) {\n" + snippet + "\n}\n"
+				source := "package snippet\nfunc example(m model) {\n" + snippet + "\n}\n"
 				file, err := parser.ParseFile(token.NewFileSet(), "snippet.go", source, 0)
 				if err != nil {
 					continue // the parse test reports it
@@ -543,7 +552,7 @@ func TestPageSnippetsHaveNoUndeclaredNames(t *testing.T) {
 // TestPageSnippetsUseCallerNames rejects a snippet that reads a canvas-side
 // local: the snippet is shown inside a page function, where `theme`, `canvas`,
 // `bounds`, `stage`, `page` and `tree` are not defined. A page reads its theme
-// through c.Theme().
+// through ui.PageTheme().
 func TestPageSnippetsUseCallerNames(t *testing.T) {
 	forbidden := map[string]bool{"theme": true, "canvas": true, "bounds": true, "stage": true, "page": true, "tree": true}
 	for _, component := range componentdemo.Catalog() {
@@ -705,7 +714,7 @@ func TestModelFreePageSnippetsCompile(t *testing.T) {
 			if snippet == "" || wordM.MatchString(snippet) {
 				continue
 			}
-			snippets = append(snippets, fmt.Sprintf("// %s/%s\nfunc snippet%d(c ui.C) {\n%s\n}", component.ID, example.ID, len(snippets), snippet))
+			snippets = append(snippets, fmt.Sprintf("// %s/%s\nfunc snippet%d() {\n%s\n}", component.ID, example.ID, len(snippets), snippet))
 			for name := range packages {
 				if regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\.`).MatchString(snippet) {
 					used[name] = true

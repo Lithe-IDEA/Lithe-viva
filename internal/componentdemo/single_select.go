@@ -17,38 +17,66 @@ selection.SetOptions([]components.SingleSelectOption{
 // Bind native input to &selection.Query and keys to selection.Key(event).
 // Route clicks to selection.Choose(index) and selection.Clear().
 components.PaintSingleSelect(canvas, theme, bounds, &selection, options)`, PageSnippet: `group := "Development"
-ui.Select(c, &group, []string{"Development", "Testing", "Production"}, nil).
+ui.Select(&group, []string{"Development", "Testing", "Production"}, nil).
     Label("Group").Placeholder("Select or create a group")`, PageSnippetZh: `group := "开发环境"
-ui.Select(c, &group, []string{"开发环境", "测试环境", "生产环境"}, nil).
+ui.Select(&group, []string{"开发环境", "测试环境", "生产环境"}, nil).
     Label("分组").Placeholder("选择或创建分组")`},
 		{ID: "disabled", Title: "禁用", Description: "保留当前值，禁止输入和选择。", Height: 280, Snippet: `options.Disabled = true
 components.PaintSingleSelect(canvas, theme, bounds, &selection, options)`, PageSnippet: `group := "Development"
-ui.Select(c, &group, []string{"Development", "Testing", "Production"}, nil).
+ui.Select(&group, []string{"Development", "Testing", "Production"}, nil).
     Label("Group").Disabled(true)`, PageSnippetZh: `group := "开发环境"
-ui.Select(c, &group, []string{"开发环境", "测试环境", "生产环境"}, nil).
+ui.Select(&group, []string{"开发环境", "测试环境", "生产环境"}, nil).
     Label("分组").Disabled(true)`},
+		{ID: "overview", Title: "总览", Description: "单选与创建、禁用在一个窗口里。", Height: 520},
 	},
 }
 
 // singleSelectDemo is the caller-owned value of the page-first Select.
 type singleSelectDemo struct {
-	group string
-	ready bool
+	group  string
+	locked string
+	ready  bool
 }
 
 func (state *State) paintSingleSelect(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
 	groups := []string{state.Text("开发环境", "Development"), state.Text("测试环境", "Testing"), state.Text("生产环境", "Production")}
-	state.drawPage(canvas, theme, size, 420, state.Text("Single Select · 单选分组", "Single Select · Groups"), func(c ui.C) {
-		ui.Text(c, state.Text("选择一个分组；应用持有当前值。", "Choose a group; the application owns the value.")).Muted().FontSize(theme.Metrics.FontSizeS)
-		demo := ui.State[singleSelectDemo](c, "single-select-demo")
+	if state.exampleID == "overview" {
+		state.paintSingleSelectOverview(canvas, theme, size, groups)
+		return
+	}
+	state.drawPage(canvas, theme, size, 420, state.Text("Single Select · 单选分组", "Single Select · Groups"), func() {
+		ui.Text(state.Text("选择一个分组；应用持有当前值。", "Choose a group; the application owns the value.")).Muted().FontSize(theme.Metrics.FontSizeS)
+		demo := ui.State[singleSelectDemo]("single-select-demo")
 		if !demo.ready {
 			demo.ready, demo.group = true, groups[0]
 		}
-		field := ui.Select(c, &demo.group, groups, nil).
+		field := ui.Select(&demo.group, groups, nil).
 			Label(state.Text("分组", "Group")).Placeholder(state.Text("选择或创建分组", "Select or create a group")).
 			FillWidth()
 		if state.exampleID == "disabled" {
 			field.Disabled(true)
 		}
+	})
+}
+
+// paintSingleSelectOverview draws the select with create and the disabled
+// select in one window; each keeps its own value.
+func (state *State) paintSingleSelectOverview(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, groups []string) {
+	section := func(title string) {
+		ui.Text(title).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+	}
+	state.drawPage(canvas, theme, size, 420, state.Text("Single Select · 单选分组", "Single Select · Groups"), func() {
+		demo := ui.State[singleSelectDemo]("single-select-overview")
+		if !demo.ready {
+			demo.ready, demo.group, demo.locked = true, groups[0], groups[1]
+		}
+		section(state.Text("单选与创建", "Select and create"))
+		ui.Select(&demo.group, groups, nil).
+			Label(state.Text("分组", "Group")).Placeholder(state.Text("选择或创建分组", "Select or create a group")).
+			FillWidth()
+		section(state.Text("禁用", "Disabled"))
+		ui.Select(&demo.locked, groups, nil).
+			Label(state.Text("分组", "Group")).Placeholder(state.Text("选择或创建分组", "Select or create a group")).
+			Disabled(true).FillWidth()
 	})
 }

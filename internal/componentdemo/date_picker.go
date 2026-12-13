@@ -14,17 +14,17 @@ var datePickerComponent = Component{
 	Examples: []Example{
 		{ID: "default", Title: "选择日期", Description: "月历打开在已选日期（没有时是今天）；方向键移动，PageUp/PageDown 换月，回车选择。", Snippet: `m.due = datepicker.New().Placeholder("Pick a date")
 // in the page:
-m.due.View(c, "Due date", &m.dueDate).Width(220)
+m.due.View("Due date", &m.dueDate).Width(220)
 if m.due.Changed() {
     // m.dueDate holds the chosen day
 }`, PageSnippet: `m.due = datepicker.New().Placeholder("Pick a date")
 // in the page:
-m.due.View(c, "Due date", &m.dueDate).Width(220)
+m.due.View("Due date", &m.dueDate).Width(220)
 if m.due.Changed() {
     // m.dueDate holds the chosen day
 }`, PageSnippetZh: `m.due = datepicker.New().Placeholder("Pick a date")
 // 在页面中：
-m.due.View(c, "Due date", &m.dueDate).Width(220)
+m.due.View("Due date", &m.dueDate).Width(220)
 if m.due.Changed() {
     // m.dueDate 是选中的日期
 }`},
@@ -38,6 +38,7 @@ if m.due.Changed() {
     Min(time.Now()).
     Max(time.Now().AddDate(0, 1, 0)).
     FirstWeekday(time.Monday)`},
+		{ID: "overview", Title: "总览", Description: "选择日期与限制范围在一个窗口里。", Height: 400},
 	},
 }
 
@@ -76,11 +77,20 @@ func datePickerDemoFor(state *State) *datePickerDemo {
 
 func (state *State) paintDatePicker(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
 	demo := datePickerDemoFor(state)
-	state.drawPage(canvas, theme, size, 360, state.Text("Date Picker · 日期", "Date Picker"), func(c ui.C) {
+	if state.exampleID == "overview" {
+		state.drawPage(canvas, theme, size, 360, state.Text("Date Picker · 日期", "Date Picker"), func() {
+			ui.Text(state.Text("选择日期", "Choose a date")).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+			demo.due.View(state.Text("截止日期", "Due date"), &demo.a).Width(220)
+			ui.Text(state.Text("限制范围", "Limited range")).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+			demo.window.View(state.Text("开始日期", "Start date"), &demo.b).Width(220)
+		})
+		return
+	}
+	state.drawPage(canvas, theme, size, 360, state.Text("Date Picker · 日期", "Date Picker"), func() {
 		if state.exampleID == "range" {
-			demo.window.View(c, state.Text("开始日期", "Start date"), &demo.b).Width(220)
+			demo.window.View(state.Text("开始日期", "Start date"), &demo.b).Width(220)
 			return
 		}
-		demo.due.View(c, state.Text("截止日期", "Due date"), &demo.a).Width(220)
+		demo.due.View(state.Text("截止日期", "Due date"), &demo.a).Width(220)
 	})
 }

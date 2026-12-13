@@ -33,7 +33,7 @@ func TestButtonIconAndTextFitTogether(t *testing.T) {
 	if len(canvas.Triangles()) == 0 || len(canvas.Texts()) != 1 || canvas.Texts()[0].Value != "Save" {
 		t.Fatal("leading icon button must retain its visible text")
 	}
-	_, padding, _, _ := style.ButtonGeometry(gfx.LightTheme().Metrics, style.SizeDefault)
+	_, padding, _, _ := style.ButtonGeometry(gfx.LightTheme().Metrics, style.SizeMedium)
 	want := canvas.TextWidthWeight("Save", gfx.LightTheme().Metrics.FontSizeM, gfx.WeightMedium) + 2*padding + 16 + 8
 	if button.BoundsWidth() != want {
 		t.Fatalf("icon and label fitted width = %v, want %v", button.BoundsWidth(), want)
@@ -65,13 +65,12 @@ func TestButtonOfficialVariants(t *testing.T) {
 		foreground gfx.Color
 		rectangles int
 	}{
-		{ButtonDefault, theme.Primary, theme.PrimaryForeground, 1},
-		{ButtonDestructive, withAlpha(theme.Danger, 0.10), theme.Danger, 1},
+		{ButtonPrimary, theme.Primary, theme.PrimaryForeground, 1},
+		{ButtonDanger, withAlpha(theme.Danger, 0.10), theme.Danger, 1},
 		{ButtonSecondary, theme.Secondary, theme.SecondaryForeground, 1},
-		{ButtonOutline, theme.Background, theme.Foreground, 2},
+		{ButtonDefault, theme.Background, theme.Foreground, 2},
 		{ButtonGhost, gfx.Color{}, theme.Foreground, 0},
 		{ButtonLink, gfx.Color{}, theme.Primary, 0},
-		{ButtonDestructiveOutline, theme.Background, theme.Danger, 2},
 	}
 	for _, test := range tests {
 		var canvas gfx.Canvas
@@ -92,6 +91,28 @@ func TestButtonOfficialVariants(t *testing.T) {
 	}
 }
 
+func TestButtonTextModifierPaintsNoSurface(t *testing.T) {
+	theme := gfx.LightTheme()
+	var plain gfx.Canvas
+	BeginButton(&plain, theme, gfx.Item(1), gfx.Rect{Width: 100}).Text().Default("Plain")
+	if got := len(plain.Rectangles()); got != 0 {
+		t.Fatalf("text button painted %d fills or borders, want none", got)
+	}
+	if got := plain.Texts()[0].Style.Color; got != theme.Foreground {
+		t.Fatalf("text button ink = %+v, want the neutral foreground %+v", got, theme.Foreground)
+	}
+
+	// Text combines with a variant: the ink follows it, the surface does not.
+	var primary gfx.Canvas
+	BeginButton(&primary, theme, gfx.Item(2), gfx.Rect{Width: 100}).Text().Primary("Go")
+	if got := len(primary.Rectangles()); got != 0 {
+		t.Fatalf("text primary painted %d fills or borders, want none", got)
+	}
+	if got := primary.Texts()[0].Style.Color; got != theme.Primary {
+		t.Fatalf("text primary ink = %+v, want the primary color %+v", got, theme.Primary)
+	}
+}
+
 func TestButtonOfficialSizes(t *testing.T) {
 	theme := gfx.DarkTheme()
 	tests := [...]struct {
@@ -99,7 +120,7 @@ func TestButtonOfficialSizes(t *testing.T) {
 		height float32
 		icon   bool
 	}{
-		{ButtonSizeDefault, 32, false},
+		{ButtonSizeMedium, 32, false},
 		{ButtonSizeXSmall, 24, false},
 		{ButtonSizeSmall, 28, false},
 		{ButtonSizeLarge, 36, false},
@@ -138,7 +159,7 @@ func TestButtonTypedHitAndZeroIDPreview(t *testing.T) {
 func TestButtonDisabledKeepsTypedSemanticsAtHalfOpacity(t *testing.T) {
 	theme := gfx.DarkTheme()
 	var canvas gfx.Canvas
-	BeginButton(&canvas, theme, gfx.Item(9), gfx.Rect{Width: 100}).Disabled().Default("Unavailable")
+	BeginButton(&canvas, theme, gfx.Item(9), gfx.Rect{Width: 100}).Disabled().Primary("Unavailable")
 	if len(canvas.Hits()) != 1 || !canvas.Hits()[0].Disabled || canvas.Hits()[0].Focusable {
 		t.Fatalf("disabled hit = %+v", canvas.Hits())
 	}
@@ -153,8 +174,8 @@ func TestButtonFocusAndInvalidRingsUseOfficialTokensInDark(t *testing.T) {
 	theme := gfx.DarkTheme()
 	var focused, invalid gfx.Canvas
 	focused.SetInteraction(gfx.ID{}, gfx.ID{}, gfx.Item(1), true)
-	BeginButton(&focused, theme, gfx.Item(1), gfx.Rect{X: 4, Y: 4, Width: 100}).Default("Save")
-	BeginButton(&invalid, theme, gfx.Item(2), gfx.Rect{X: 4, Y: 4, Width: 100}).Invalid().Outline("Save")
+	BeginButton(&focused, theme, gfx.Item(1), gfx.Rect{X: 4, Y: 4, Width: 100}).Primary("Save")
+	BeginButton(&invalid, theme, gfx.Item(2), gfx.Rect{X: 4, Y: 4, Width: 100}).Invalid().Default("Save")
 
 	focusRing := focused.Rectangles()[0]
 	wantFocus := theme.Ring
@@ -181,7 +202,7 @@ func TestButtonSizeToFitUsesSelectedPadding(t *testing.T) {
 	var canvas gfx.Canvas
 	defaultButton := BeginButton(&canvas, theme, gfx.ID{}, gfx.Rect{}).SizeToFit("Download")
 	xsmallButton := BeginButton(&canvas, theme, gfx.ID{}, gfx.Rect{}).XSmall().SizeToFit("Download")
-	_, defaultPadding, _, _ := style.ButtonGeometry(theme.Metrics, style.SizeDefault)
+	_, defaultPadding, _, _ := style.ButtonGeometry(theme.Metrics, style.SizeMedium)
 	_, xsmallPadding, _, _ := style.ButtonGeometry(theme.Metrics, style.SizeXSmall)
 	wantDefault := canvas.TextWidthWeight("Download", theme.Metrics.FontSizeM, gfx.WeightMedium) + 2*defaultPadding
 	wantXSmall := canvas.TextWidthWeight("Download", theme.Metrics.FontSizeS, gfx.WeightMedium) + 2*xsmallPadding
@@ -347,5 +368,47 @@ func TestFocusedButtonRingDoesNotFillAnUnpaintedSurface(t *testing.T) {
 				t.Fatalf("%v: the ring fills the button's middle: %+v", variant, rectangle)
 			}
 		}
+	}
+}
+
+// testBitmapIcon is a raster-only icon: a Bitmap and no vector Commands.
+func testBitmapIcon() gfx.Icon {
+	bitmap := gfx.Bitmap{Width: 2, Height: 2, Stride: 8, Pix: []byte{
+		255, 0, 0, 255, 0, 255, 0, 255,
+		0, 0, 255, 255, 255, 255, 255, 255,
+	}, ID: 1, Version: 1}
+	return gfx.Icon{ViewBox: 2, Bitmap: &bitmap}
+}
+
+// A button whose icon is only a bitmap paints it and makes room for it exactly
+// as it does for a vector icon.
+func TestButtonPaintsABitmapOnlyIcon(t *testing.T) {
+	theme := gfx.LightTheme()
+	var vector, raster gfx.Canvas
+	want := BeginButton(&vector, theme, gfx.Item(1), gfx.Rect{X: 10}).WithIcon(checkIcon).SizeToFit("Save")
+	got := BeginButton(&raster, theme, gfx.Item(1), gfx.Rect{X: 10}).WithIcon(testBitmapIcon()).SizeToFit("Save")
+	if got.BoundsWidth() != want.BoundsWidth() {
+		t.Fatalf("bitmap icon button is %v wide, vector icon button %v", got.BoundsWidth(), want.BoundsWidth())
+	}
+	want.Default("Save")
+	got.Default("Save")
+	images := raster.Images()
+	if len(images) != 1 {
+		t.Fatalf("bitmap icon button painted %d images, want 1", len(images))
+	}
+	if len(raster.Texts()) != 1 || len(vector.Texts()) != 1 || raster.Texts()[0].Bounds.X != vector.Texts()[0].Bounds.X {
+		t.Fatalf("label of the bitmap icon button is not where the vector icon button puts it: %+v, %+v", raster.Texts(), vector.Texts())
+	}
+	if label := raster.Texts()[0].Bounds; images[0].Bounds.X+images[0].Bounds.Width > label.X {
+		t.Fatalf("bitmap icon %+v overlaps the label %+v", images[0].Bounds, label)
+	}
+
+	var iconOnly gfx.Canvas
+	BeginButton(&iconOnly, theme, gfx.Item(1), gfx.Rect{Width: 80}).WithIcon(testBitmapIcon()).Icon().Ghost("Edit panel")
+	if len(iconOnly.Images()) != 1 || len(iconOnly.Texts()) != 0 {
+		t.Fatalf("icon-only bitmap button painted %d images and %d texts, want the icon alone", len(iconOnly.Images()), len(iconOnly.Texts()))
+	}
+	if hit := iconOnly.Hits()[0]; hit.Label != "Edit panel" || hit.Bounds.Width != 32 {
+		t.Fatalf("icon-only bitmap button semantics: %+v", hit)
 	}
 }

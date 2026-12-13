@@ -12,11 +12,11 @@ export interface Figure {
 }
 
 export const figures: Figure[] = [
-  { id: 'binary', document: 'benchmarks/m0-darwin-arm64.md', evidence: '1,697,506 bytes', miss: false },
+  { id: 'binary', document: 'benchmarks/2026-12-12-release-sizes-darwin-arm64.md', evidence: '5,992,546 bytes', miss: true },
   { id: 'idle', document: 'benchmarks/m0-darwin-arm64.md', evidence: '0 after initial present', miss: false },
   { id: 'unchanged', document: 'benchmarks/m1-retained-scene-darwin-arm64.md', evidence: '2.012 ns/op', miss: false },
   { id: 'update', document: 'benchmarks/m1-retained-scene-darwin-arm64.md', evidence: '12.39 ns/op', miss: false },
-  { id: 'showcase', document: 'benchmarks/m3-gallery-style-darwin-arm64.md', evidence: '1,972,834 B', miss: false },
+  { id: 'showcase', document: 'benchmarks/2026-12-12-release-sizes-darwin-arm64.md', evidence: '10,076,706 bytes', miss: true },
   { id: 'footprint', document: 'benchmarks/m0-darwin-arm64.md', evidence: '26.3–26.8 MiB', miss: false },
   { id: 'firstFrame', document: 'benchmarks/m0-darwin-arm64.md', evidence: '123.075–373.643 ms', miss: false },
 ];
@@ -34,10 +34,10 @@ export interface Tile {
 }
 
 export const tiles: Tile[] = [
-  { id: 'binary', figures: ['binary'], miss: false, homepage: true },
+  { id: 'binary', figures: ['binary'], miss: true, homepage: false },
   { id: 'idle', figures: ['idle'], miss: false, homepage: true },
   { id: 'scene', figures: ['unchanged', 'update'], miss: false, homepage: true },
-  { id: 'showcase', figures: ['showcase'], miss: false, homepage: true },
+  { id: 'showcase', figures: ['showcase'], miss: true, homepage: false },
   { id: 'footprint', figures: ['footprint'], miss: false, homepage: false },
   { id: 'firstFrame', figures: ['firstFrame'], miss: false, homepage: false },
 ];

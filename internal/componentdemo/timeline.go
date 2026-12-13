@@ -11,28 +11,29 @@ var timelineComponent = Component{
 	Source: "ui/timeline/timeline.go", paint: (*State).paintTimeline,
 	Examples: []Example{
 		{ID: "default", Title: "事件时间线", Description: "圆点颜色表达事件结果；Pending 在末尾补一个空心点表示待办。", Snippet: `// m.events is a []timeline.Item kept in the model.
-timeline.View(c, "History", timeline.Spec{
+timeline.View("History", timeline.Spec{
     Items:   m.events,
     Pending: "Waiting for review",
 })`, PageSnippet: `// m.events is a []timeline.Item kept in the model.
-timeline.View(c, "History", timeline.Spec{
+timeline.View("History", timeline.Spec{
     Items:   m.events,
     Pending: "Waiting for review",
 })`, PageSnippetZh: `// m.events 是保存在模型里的 []timeline.Item。
-timeline.View(c, "History", timeline.Spec{
+timeline.View("History", timeline.Spec{
     Items:   m.events,
     Pending: "Waiting for review",
 })`},
-		{ID: "labels", Title: "时间列", Description: "LabelWidth 把时间对齐成一列。", Snippet: `timeline.View(c, "History", timeline.Spec{
+		{ID: "labels", Title: "时间列", Description: "LabelWidth 把时间对齐成一列。", Snippet: `timeline.View("History", timeline.Spec{
     Items:      m.events,
     LabelWidth: 48,
-})`, PageSnippet: `timeline.View(c, "History", timeline.Spec{
+})`, PageSnippet: `timeline.View("History", timeline.Spec{
     Items:      m.events,
     LabelWidth: 48,
-})`, PageSnippetZh: `timeline.View(c, "History", timeline.Spec{
+})`, PageSnippetZh: `timeline.View("History", timeline.Spec{
     Items:      m.events,
     LabelWidth: 48,
 })`},
+		{ID: "overview", Title: "总览", Description: "事件时间线与时间列在一个窗口里。", Height: 520},
 	},
 }
 
@@ -59,11 +60,18 @@ func timelineDemoFor(state *State) *timelineDemo {
 
 func (state *State) paintTimeline(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
 	demo := timelineDemoFor(state)
-	state.drawPage(canvas, theme, size, 420, state.Text("Timeline · 时间线", "Timeline · History"), func(c ui.C) {
+	state.drawPage(canvas, theme, size, 420, state.Text("Timeline · 时间线", "Timeline · History"), func() {
+		if state.exampleID == "overview" {
+			ui.Text(state.Text("事件时间线", "Events")).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+			timeline.View(state.Text("历史", "History"), timeline.Spec{Items: demo.events, Pending: demo.pending}).FillWidth()
+			ui.Text(state.Text("时间列", "Label column")).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+			timeline.View(state.Text("历史 · 时间列", "History · labels"), timeline.Spec{Items: demo.events, LabelWidth: 48}).FillWidth()
+			return
+		}
 		spec := timeline.Spec{Items: demo.events, Pending: demo.pending}
 		if state.exampleID == "labels" {
 			spec = timeline.Spec{Items: demo.events, LabelWidth: 48}
 		}
-		timeline.View(c, state.Text("历史", "History"), spec).FillWidth()
+		timeline.View(state.Text("历史", "History"), spec).FillWidth()
 	})
 }

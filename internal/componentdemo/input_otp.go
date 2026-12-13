@@ -26,13 +26,13 @@ code := inputotp.New().
     Slots(6).
     GroupSize(3).
     Filter(inputotp.Digits)
-code.View(c, "Verification code")`, PageSnippetZh: `// m.codeEditor 初始为 "482"；m.codeField 已绑定到它。
+code.View("Verification code")`, PageSnippetZh: `// m.codeEditor 初始为 "482"；m.codeField 已绑定到它。
 code := inputotp.New().
     Bind(&m.codeField, m.codeEditor).
     Slots(6).
     GroupSize(3).
     Filter(inputotp.Digits)
-code.View(c, "Verification code")`},
+code.View("Verification code")`},
 		{ID: "states", Title: "验证码状态", Description: "选择、输入法组合与错误状态。", Snippet: `components.PaintInputOTP(canvas, theme, bounds, components.InputOTPSnapshot{
     ID: tree.ID(page, "code"), Label: "Verification code", Value: "482901",
     Slots: 6, GroupSize: 3, Invalid: true, Focused: true, ShowCaret: true,
@@ -46,14 +46,15 @@ code := inputotp.New().
     Slots(6).
     GroupSize(3).
     Invalid()
-code.View(c, "Verification code")`, PageSnippetZh: `// m.codeEditor 初始为 "482901"，槽位 1–3 选中。
+code.View("Verification code")`, PageSnippetZh: `// m.codeEditor 初始为 "482901"，槽位 1–3 选中。
 m.codeEditor.SetSelection(text.Range{Start: 1, End: 3})
 code := inputotp.New().
     Bind(&m.codeField, m.codeEditor).
     Slots(6).
     GroupSize(3).
     Invalid()
-code.View(c, "Verification code")`},
+code.View("Verification code")`},
+		{ID: "overview", Title: "总览", Description: "六位验证码与验证码状态切换查看。", Height: 420},
 	},
 }
 
@@ -134,7 +135,48 @@ func (state *State) pointerInputOTP(event gfx.PointerEvent) gfx.EventResult {
 	return gfx.EventResult{}
 }
 
+var inputOTPMode = tree.Sub(tree.Feature("input-otp"), tree.Name("mode"))
+
+var inputOTPModes = [2]string{"default", "states"}
+
+func inputOTPModeAt(value int32) string {
+	index := int(value)
+	if index < 0 || index >= len(inputOTPModes) {
+		return inputOTPModes[0]
+	}
+	return inputOTPModes[index]
+}
+
+// paintInputOTPControls draws the mode buttons of the overview.
+func (state *State) paintInputOTPControls() {
+	labels := [2][2]string{{"六位验证码", "Six digits"}, {"验证码状态", "States"}}
+	ui.Flow().Gap(6).Children(func() {
+		for index, mode := range inputOTPModes {
+			label := state.Text(labels[index][0], labels[index][1])
+			button := ui.Button(label).Small().Hit(inputOTPMode.At(index), label)
+			if inputOTPModeAt(state.values[1]) == mode {
+				button = button.Secondary()
+			} else {
+				button = button.Ghost()
+			}
+			if button.Clicked() {
+				state.values[1] = int32(index)
+			}
+		}
+	})
+}
+
 func (state *State) paintInputOTP(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
+	if state.exampleID == "overview" {
+		state.paintInputOTPMode(canvas, theme, size, "default", true)
+		return
+	}
+	state.paintInputOTPMode(canvas, theme, size, state.exampleID, false)
+}
+
+// paintInputOTPMode paints one verification-code example, and the mode buttons
+// when withControls is set.
+func (state *State) paintInputOTPMode(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, mode string, withControls bool) {
 	demo := inputOTPDemoFor(state)
 	if state.editing && state.editor != nil && !demo.bound {
 		demo.field.Bind(state.editor)
@@ -146,27 +188,28 @@ func (state *State) paintInputOTP(canvas *gfx.Canvas, theme gfx.Theme, size gfx.
 	} else {
 		demo.view.ReadOnly()
 	}
-	if !state.editing {
-		switch state.exampleID {
-		case "default":
-			demo.view.Value(inputOTPInitial("default")).Focused().ShowCaret().
-				ActiveSlot(int(state.values[0]))
-		case "states":
-			demo.view.Value(inputOTPInitial("states")).Invalid().Focused().
-				ActiveSlot(0).Select(1, 3).Composition(3, 5)
+	state.drawPage(canvas, theme, size, 600, state.Text("Input OTP · 验证码", "Input OTP · Verification code"), func() {
+		if withControls {
+			state.paintInputOTPControls()
+			mode = inputOTPModeAt(state.values[1])
 		}
-	}
-	state.drawPage(canvas, theme, size, 600, state.Text("Input OTP · 验证码", "Input OTP · Verification code"), func(c ui.C) {
-		demo.view.View(c, "Verification code")
+		if !state.editing {
+			switch mode {
+			case "states":
+				demo.view.Value(inputOTPInitial("states")).Invalid().Focused().
+					ActiveSlot(0).Select(1, 3).Composition(3, 5)
+			default:
+				demo.view.Value(inputOTPInitial("default")).Focused().ShowCaret().
+					ActiveSlot(int(state.values[0]))
+			}
+		}
+		demo.view.View("Verification code")
 		caption := "Slots: 6 · Groups: 3 + 3"
 		if state.editing {
 			caption = state.Text("只接受数字，最多 6 位 · 输入后自动前进 · 退格删除 · ← → 移动", "Digits only, up to 6 · advance as you type · backspace deletes · ← → moves")
 		}
-		ui.Paragraph(c, caption, 3).FontSize(theme.Metrics.FontSizeS).Muted()
+		ui.Paragraph(caption, 3).FontSize(theme.Metrics.FontSizeS).Muted()
 	})
-	// Without editing the code is a static snapshot: a click moves its active
-	// slot along. With editing the editor owns the position (typing, arrows, a
-	// click on a slot: see pointerInputOTP).
 	if !state.editing && canvas.Clicked(inputOTPField) {
 		state.values[0] = (state.values[0] + 1) % inputOTPSlots
 	}
