@@ -406,7 +406,6 @@ const (
 	viewAddScriptOnCreate     = 27
 	viewExecuteScript         = 29
 	viewReload                = 31
-	viewPostWebMessageAsJSON  = 32
 	viewAddMessageReceived    = 34
 	viewGoBack                = 40
 	viewGoForward             = 41

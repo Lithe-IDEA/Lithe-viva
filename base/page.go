@@ -231,10 +231,6 @@ type PageConfig struct {
 	// keeps the thin hover default. It is the page's one place for the weight its
 	// bars share.
 	ScrollbarSize float32
-	// BarStyle is the geometry of the scrollbars every scroll area of this page draws, so
-	// lists, trees and tables share one look without repeating Bars on each. Zero fields
-	// keep Viva's defaults; a ScrollbarSize on the page or on one bar still wins.
-	BarStyle ScrollBarStyle
 	// EllipsisTooltips shows the complete value of text shortened with an
 	// ellipsis in a tooltip while the pointer rests on it: a Text cut by Ellipsis
 	// or MaxLines, and the labels components shorten themselves, such as Table
@@ -825,10 +821,6 @@ func (p *Page) Paint(Surface *gfx.Canvas, Size Size) {
 		return
 	}
 	p.Draw(Surface, bounds, p.config.View)
-	if Surface != nil && Surface.Delivering() {
-		p.kept.ok = false
-		return
-	}
 	p.keep(Surface, bounds)
 }
 

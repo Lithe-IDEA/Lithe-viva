@@ -32,10 +32,6 @@ func paintScrollbars(f *Frame, n *Node, s *ScrollState) {
 	if size <= 0 && f.GetPage() != nil {
 		size = f.GetPage().GetConfig().ScrollbarSize
 	}
-	barStyle := s.GetBarStyle()
-	if barStyle == (components.ScrollBarStyle{}) && f.GetPage() != nil {
-		barStyle = f.GetPage().GetConfig().BarStyle
-	}
 	// A scroll area without a Page has no pointer to rest on it: a view's bars
 	// stay revealed, as they did before pages tracked the pointer. With one, the
 	// bars are revealed while the pointer is over the area or a bar is dragged,
@@ -80,7 +76,6 @@ func paintScrollbars(f *Frame, n *Node, s *ScrollState) {
 	}
 	area := components.BeginScrollArea(f.Surface, theme, n.Rect, content).
 		Offset(s.OffsetX, s.Offset).
-		Bars(barStyle).
 		ScrollbarSize(size).
 		HoverScrollbars(revealed > 0.001).
 		VerticalScrollbar(vertical, verticalLabel, s.GetVerticalValue()).
