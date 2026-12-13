@@ -137,12 +137,12 @@ func measureTestText(value string, size, weight float32) float32 {
 
 func TestCatalogAndSelection(t *testing.T) {
 	coreExamples := map[string][]string{
-		"button":   {"default", "variants", "disabled"},
-		"badge":    {"default", "variants", "long-text"},
-		"checkbox": {"default", "selection", "states"},
-		"switch":   {"default", "sizes", "states", "types"},
-		"input":    {"default", "placeholder", "invalid", "states", "custom"},
-		"dialog":   {"default", "confirm", "destructive"},
+		"button":   {"default", "variants", "modifiers", "sizes", "icons", "loading", "disabled", "overview"},
+		"badge":    {"default", "variants", "long-text", "overview"},
+		"checkbox": {"default", "selection", "states", "overview"},
+		"switch":   {"default", "sizes", "states", "types", "overview"},
+		"input":    {"default", "placeholder", "invalid", "states", "custom", "overview"},
+		"dialog":   {"default", "confirm", "destructive", "overview"},
 	}
 	if len(Catalog()) == 0 || &Catalog()[0] != &Catalog()[0] {
 		t.Fatal("catalog must return one fixed nonempty slice")

@@ -144,6 +144,49 @@ func TestTreeSelectedRowColourIsTheTrees(t *testing.T) {
 	}
 }
 
+// SelectedForeground inks the selected row's disclosure instead of the theme's
+// muted one, for a selected fill too light to read that ink on. A zero color
+// keeps the theme's, and a row that is not selected keeps it either way.
+func TestTreeSelectedRowInksItsDisclosure(t *testing.T) {
+	theme := gfx.LightTheme()
+	ink := gfx.Color{Red: 0.2, Green: 0.4, Blue: 0.6, Alpha: 1}
+	count := func(foreground gfx.Color, selected bool) (muted, chosen int) {
+		var canvas gfx.Canvas
+		tree := BeginTree(&canvas, theme, gfx.Rect{Width: 200, Height: 32}).SelectedForeground(foreground)
+		tree.Item(TreeItem{ID: gfx.Item(1), Label: "Group", Branch: true, Selected: selected})
+		for _, triangle := range canvas.Triangles() {
+			switch triangle.Color {
+			case theme.MutedForeground:
+				muted++
+			case ink:
+				chosen++
+			}
+		}
+		return muted, chosen
+	}
+	for _, test := range []struct {
+		name       string
+		foreground gfx.Color
+		selected   bool
+		muted      bool
+		chosen     bool
+	}{
+		{"zero keeps the muted ink", gfx.Color{}, true, true, false},
+		{"row not selected keeps the muted ink", ink, false, true, false},
+		{"selected row takes the tree's ink", ink, true, false, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			muted, chosen := count(test.foreground, test.selected)
+			if test.muted != (muted > 0) {
+				t.Fatalf("muted ink painted %d triangles, want any %v", muted, test.muted)
+			}
+			if test.chosen != (chosen > 0) {
+				t.Fatalf("the tree's ink painted %d triangles, want any %v", chosen, test.chosen)
+			}
+		})
+	}
+}
+
 // Background paints a full-width, square-cornered wash behind the entire row
 // before any selection highlight so consecutive tinted rows form one continuous band.
 func TestTreeItemBackgroundPaintsFullWidthUnderSelection(t *testing.T) {

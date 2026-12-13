@@ -180,6 +180,8 @@ func (win *window) markPanel(config platform.Config, x, y int16) error {
 func (state *linuxWindowState) command(command uint32, data []byte) error {
 	win := state.win
 	switch command {
+	case commandMinimize:
+		win.minimize()
 	case commandSetTitle:
 		win.applyPendingTitle()
 	case commandSetIcon:
@@ -231,6 +233,22 @@ func (state *linuxWindowState) command(command uint32, data []byte) error {
 		}
 		win.api.configureWindow(win.connection, win.id,
 			xcbConfigWindowWidth|xcbConfigWindowHeight, &size[0])
+		win.api.flush(win.connection)
+	case commandSetPosition:
+		if len(data) < 12 || win.frame.maximized || win.minimized || win.fullscreen.Load() {
+			return nil
+		}
+		x := int(int32(binary.LittleEndian.Uint32(data[4:8])))
+		y := int(int32(binary.LittleEndian.Uint32(data[8:12])))
+		scale := win.positionScale(x, y)
+		margin := 0
+		if win.margin > 0 {
+			margin = int(windowframe.Margin(scale))
+		}
+		px, py := positionCoordinates(x, y, scale, margin, state.positionFrameExtents())
+		position := [2]uint32{uint32(int32(px)), uint32(int32(py))}
+		win.api.configureWindow(win.connection, win.id,
+			xcbConfigWindowX|xcbConfigWindowY, &position[0])
 		win.api.flush(win.connection)
 	case commandEnterFullscreen:
 		win.enterFullscreen(false)

@@ -18,7 +18,7 @@ const english = {
   lead: 'Viva is a Go framework for native desktop applications. It draws windows, text and components straight through each operating system\'s own APIs and the GPU: there is no WebView, no browser engine and no bundled runtime, and an idle application does no work at all.',
   start: 'Get started', browse: 'Browse components',
   heroStats: [
-    { value: '1.6 MiB', label: 'stripped executable' },
+    { value: '5.7 MiB', label: 'stripped hello, macOS' },
     { value: '0', label: 'GPU submissions while idle' },
     { value: '0.0%', label: 'idle CPU' },
   ],
@@ -36,10 +36,10 @@ const english = {
   measuredIntro: 'Every number is quoted from a benchmark report in the repository, on the machine and build named there — you can rerun them yourself.',
   measuredLink: 'Full benchmarks',
   measures: {
-    binary: { label: 'Stripped executable', value: '1.6 MiB', detail: '1,697,506 bytes, a minimal macOS window with a Metal pipeline (M0, Apple silicon).' },
+    binary: { label: 'Stripped hello', value: '5.7 MiB', detail: '5,992,546 bytes: one ui page with one button on macOS (Apple M2 Pro). 6.2 MiB on Windows, 6.6 MiB on Linux.' },
     idle: { label: 'GPU submissions while idle', value: '0', detail: 'After the first present an unchanged window submits nothing, and settled CPU reads 0.0% (M0).' },
     scene: { label: 'Retained scene, 10,000 nodes', value: '2.0 ns · 12.4 ns', detail: 'Draining an unchanged scene, then updating one node. Both take zero allocations (M1).' },
-    showcase: { label: 'The component showcase', value: '1.9 MiB', detail: '1,972,834 bytes stripped: the native showcase application with its previews and icons (Apple M2 Pro).' },
+    showcase: { label: 'The component showcase', value: '9.6 MiB', detail: '10,076,706 bytes stripped: the native showcase with every component and preview linked in (Apple M2 Pro).' },
     footprint: { label: 'Memory after the first present', value: '26.3–26.8 MiB', detail: 'The budget is 32 MiB and the goal is 15 MiB. The gap comes from the fixed AppKit and Metal cost, which has not been separated from Viva\'s own yet.' },
     firstFrame: { label: 'Time to first frame', value: '123–374 ms', detail: 'The budget is 400 ms warm and the goal is 50 ms. The measurement includes loading the Metal library and building the pipeline.' },
   } satisfies Record<string, Measure>,
@@ -63,7 +63,7 @@ const chinese: typeof english = {
   lead: 'Viva 是面向原生桌面应用的 Go 框架。它直接通过各操作系统自己的接口和 GPU 绘制窗口、文字与组件：没有 WebView，没有浏览器引擎，也没有捆绑的运行时；应用空闲时完全不做事。',
   start: '开始使用', browse: '浏览组件',
   heroStats: [
-    { value: '1.6 MiB', label: '剥离后的可执行文件' },
+    { value: '5.7 MiB', label: '剥离后的 hello（macOS）' },
     { value: '0', label: '空闲时的 GPU 提交' },
     { value: '0.0%', label: '空闲 CPU' },
   ],
@@ -81,10 +81,10 @@ const chinese: typeof english = {
   measuredIntro: '每个数字都引自仓库里的基准报告，写明了机器和构建方式——你可以自己重新跑一遍。',
   measuredLink: '完整基准',
   measures: {
-    binary: { label: '剥离后的可执行文件', value: '1.6 MiB', detail: '1,697,506 字节，带 Metal 管线的最小 macOS 窗口（M0，Apple 芯片）。' },
+    binary: { label: '剥离后的 hello', value: '5.7 MiB', detail: '5,992,546 字节：macOS 上只有一个按钮的 ui 页面（Apple M2 Pro）。Windows 6.2 MiB，Linux 6.6 MiB。' },
     idle: { label: '空闲时的 GPU 提交', value: '0', detail: '首次呈现之后，未变化的窗口不提交任何东西，稳定后 CPU 读数为 0.0%（M0）。' },
     scene: { label: '保留式场景，10,000 个节点', value: '2.0 ns · 12.4 ns', detail: '先是清空一个未变化的场景，再是更新其中一个节点，两者都是零分配（M1）。' },
-    showcase: { label: '组件展示应用', value: '1.9 MiB', detail: '剥离后 1,972,834 字节：带预览与图标的原生展示应用（Apple M2 Pro）。' },
+    showcase: { label: '组件展示应用', value: '9.6 MiB', detail: '剥离后 10,076,706 字节：链接了全部组件与预览的原生展示应用（Apple M2 Pro）。' },
     footprint: { label: '首次呈现后的内存', value: '26.3–26.8 MiB', detail: '预算 32 MiB，目标 15 MiB；差距来自 AppKit 与 Metal 的固定开销，它还没有和 Viva 自身的部分分开。' },
     firstFrame: { label: '首帧用时', value: '123–374 ms', detail: '预算 400 ms（预热），目标 50 ms；其中包含加载 Metal 库与创建管线。' },
   },

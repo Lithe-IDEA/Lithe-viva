@@ -8,9 +8,10 @@ import (
 var dockComponent = Component{
 	ID: "dock", Title: "Dock", Category: "Layout", Summary: "在内容区域周围布置侧边与底部面板。",
 	paint: (*State).paintDock,
-	Examples: []Example{{
-		ID: "default", Title: "工作区", Description: "侧边栏、属性面板和底部输出区围绕主内容排列。",
-		Snippet: `panels := [...]components.DockPanel{
+	Examples: []Example{
+		{
+			ID: "default", Title: "工作区", Description: "侧边栏、属性面板和底部输出区围绕主内容排列。",
+			Snippet: `panels := [...]components.DockPanel{
     {Edge: components.DockLeft, Extent: 72, Min: 56},
     {Edge: components.DockRight, Extent: 72, Min: 56, Rank: 1},
     {Edge: components.DockBottom, Extent: 56, Span: 80},
@@ -23,47 +24,49 @@ for _, panel := range placed {
     }
 }
 canvas.RoundedBorder(content, 6, 1, theme.Border, theme.CardElevated)`,
-		PageSnippet: `ui.Column(c).Height(200).Gap(8).Children(func() {
-    ui.Row(c).Grow(1).Gap(8).Children(func() {
-        ui.Column(c).Width(64).Background(c.Theme().Muted).Children(func() {
-            ui.Text(c, "Navigator")
+			PageSnippet: `ui.Column().Height(200).Gap(8).Children(func() {
+    ui.Row().Grow(1).Gap(8).Children(func() {
+        ui.Column().Width(64).Background(ui.PageTheme().Muted).Children(func() {
+            ui.Text("Navigator")
         })
-        ui.Column(c).Grow(1).Basis(0).Gap(8).Children(func() {
-            ui.Row(c).Grow(1).Gap(8).Children(func() {
-                ui.Column(c).Grow(1).Basis(0).Background(c.Theme().CardElevated).Children(func() {
-                    ui.Text(c, "Content")
+        ui.Column().Grow(1).Basis(0).Gap(8).Children(func() {
+            ui.Row().Grow(1).Gap(8).Children(func() {
+                ui.Column().Grow(1).Basis(0).Background(ui.PageTheme().CardElevated).Children(func() {
+                    ui.Text("Content")
                 })
-                ui.Column(c).Width(64).Background(c.Theme().Muted).Children(func() {
-                    ui.Text(c, "Properties")
+                ui.Column().Width(64).Background(ui.PageTheme().Muted).Children(func() {
+                    ui.Text("Properties")
                 })
             })
-            ui.Row(c).Height(52).Background(c.Theme().Muted).Children(func() {
-                ui.Text(c, "Output")
-            })
-        })
-    })
-})`,
-		PageSnippetZh: `ui.Column(c).Height(200).Gap(8).Children(func() {
-    ui.Row(c).Grow(1).Gap(8).Children(func() {
-        ui.Column(c).Width(64).Background(c.Theme().Muted).Children(func() {
-            ui.Text(c, "导航")
-        })
-        ui.Column(c).Grow(1).Basis(0).Gap(8).Children(func() {
-            ui.Row(c).Grow(1).Gap(8).Children(func() {
-                ui.Column(c).Grow(1).Basis(0).Background(c.Theme().CardElevated).Children(func() {
-                    ui.Text(c, "内容")
-                })
-                ui.Column(c).Width(64).Background(c.Theme().Muted).Children(func() {
-                    ui.Text(c, "属性")
-                })
-            })
-            ui.Row(c).Height(52).Background(c.Theme().Muted).Children(func() {
-                ui.Text(c, "输出")
+            ui.Row().Height(52).Background(ui.PageTheme().Muted).Children(func() {
+                ui.Text("Output")
             })
         })
     })
 })`,
-	}},
+			PageSnippetZh: `ui.Column().Height(200).Gap(8).Children(func() {
+    ui.Row().Grow(1).Gap(8).Children(func() {
+        ui.Column().Width(64).Background(ui.PageTheme().Muted).Children(func() {
+            ui.Text("导航")
+        })
+        ui.Column().Grow(1).Basis(0).Gap(8).Children(func() {
+            ui.Row().Grow(1).Gap(8).Children(func() {
+                ui.Column().Grow(1).Basis(0).Background(ui.PageTheme().CardElevated).Children(func() {
+                    ui.Text("内容")
+                })
+                ui.Column().Width(64).Background(ui.PageTheme().Muted).Children(func() {
+                    ui.Text("属性")
+                })
+            })
+            ui.Row().Height(52).Background(ui.PageTheme().Muted).Children(func() {
+                ui.Text("输出")
+            })
+        })
+    })
+})`,
+		},
+		{ID: "overview", Title: "总览", Description: "停靠面板布局。", Height: 360},
+	},
 }
 
 func (state *State) paintDock(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {

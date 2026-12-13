@@ -93,6 +93,7 @@ typedef struct {
     // The application places the caret from the painted text geometry.
     int pointer_placement;
 	int mono_face;
+    int face;
     // The width of one terminal cell, which a terminal's preedit text is laid on.
     float cell_width;
     // The row of a terminal's field, counted from its top, on which the preedit's glyphs
@@ -228,6 +229,7 @@ typedef struct {
     uint32_t texture_version;
     uint32_t texture_width;
     uint32_t texture_height;
+    uint16_t face;
 } viva_text_label;
 
 // viva_label_texture_rebuild_count counts label textures drawn since launch.
@@ -265,6 +267,13 @@ enum {
     VIVA_COMPOSITE_RECTANGLES = 0,
     VIVA_COMPOSITE_TEXT = 1,
 };
+
+typedef struct {
+    float x;
+    float y;
+    float width;
+    float height;
+} viva_accessibility_rect;
 
 typedef struct {
     uint8_t role;
@@ -308,6 +317,8 @@ typedef struct {
     int selection_start;
     int selection_end;
     int text_length;
+    const viva_accessibility_rect *selection_bounds;
+    size_t selection_bounds_count;
     // A column header's sort: 0 none, 1 ascending, 2 descending (gfx.SortDirection).
     int sort_direction;
 } viva_accessibility_node;
@@ -425,6 +436,10 @@ void *viva_application_window_view(void *window);
 int viva_application_set_window_blur(void *window, int radius);
 /* Reports whether the window server's blur symbols can be resolved. */
 int viva_window_blur_available(void);
+/* Keeps the window's rounded corner mask clipping the window server's blur,
+ * which a fully clear background disables: while radius is positive a
+ * near-transparent background replaces the clear one, and zero restores it. */
+void viva_window_blur_apply_background(void *window, int radius);
 void *viva_application_open_window(viva_window_config config);
 /* Writes x, y, width, height of the window's content area in top-left screen
  * coordinates and returns 1, or returns 0 when there is no such window. Safe from
@@ -434,6 +449,8 @@ int viva_application_window_frame(void *window, double *out);
 void viva_application_move_window(void *window, double x, double y);
 /* Posts a content resize to the AppKit event loop. */
 void viva_application_set_window_size(void *window, double width, double height);
+/* Posts a content origin move to the AppKit event loop. */
+void viva_application_set_window_position(void *window, double x, double y);
 int viva_application_set_fullscreen(void *window, int fullscreen);
 /* Makes the window fullscreen over every screen. Returns 1 when accepted, 0 when
  * there is no such window, -1 for a panel and -2 when the screens are separate
@@ -453,10 +470,15 @@ typedef struct {
  * are. Safe from any thread; off the main thread it waits for it. */
 int viva_monitors(viva_monitor *out, int capacity);
 int viva_application_set_title(void *window, const char *title);
+int viva_application_minimize_window(void *window);
+int viva_application_set_document_identity(void *window, const char *path, int edited);
 int viva_application_fullscreen(void *window);
 int viva_application_set_always_on_top(void *window, int enabled);
 int viva_application_change_decoration(void *window, int decorated);
 int viva_application_run(void);
+/* viva_set_idle_trim sets how long a window goes without drawing before its
+ * layer gives back the drawable only a burst of frames needs. */
+void viva_set_idle_trim(double seconds);
 void viva_application_close_all(void);
 void viva_application_close_window(void *window);
 void viva_application_hide_window(void *window);
@@ -582,6 +604,7 @@ int viva_text_input_bitmap_c(
     int terminal,
     int hide_native_overlays,
     int mono_face,
+    int face,
     double cell_width,
     double cell_baseline,
     int alignment,
@@ -693,6 +716,7 @@ int viva_text_system_thickening(void);
 
 viva_text_line *viva_text_line_create(const unsigned char *utf8, size_t length, double font_size, double font_weight);
 viva_text_line *viva_text_line_create_style(const unsigned char *utf8, size_t length, double font_size, double font_weight, int italic);
+viva_text_line *viva_text_line_create_face(const unsigned char *utf8, size_t length, double font_size, double font_weight, int italic, int face);
 void viva_text_line_retain(viva_text_line *line);
 void viva_text_line_release(viva_text_line *line);
 // Offsets are UTF-16 units of the string, as CoreText counts them; an offset inside a

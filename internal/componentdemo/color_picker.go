@@ -13,18 +13,19 @@ var colorPickerComponent = Component{
 		p.saved = p.color
 		s.picker = p
 	},
-	Examples: []Example{{ID: "default", Title: "选择颜色", Description: "拖动色相与饱和度/亮度，或输入 HEX。确认后应用，取消保留原色。", Height: 460, Snippet: `layout := components.BeginColorPicker(canvas, theme, trigger, components.ColorPickerOptions{
+	Examples: []Example{
+		{ID: "default", Title: "选择颜色", Description: "拖动色相与饱和度/亮度，或输入 HEX。确认后应用，取消保留原色。", Height: 460, Snippet: `layout := components.BeginColorPicker(canvas, theme, trigger, components.ColorPickerOptions{
     IDs: ids, Value: draft, Hex: inputSnapshot, Open: open,
     Viewport: viewport, Layer: 3, Scope: scope,
 }).Paint()
 // Route pointer/key events to layout.Pointer / layout.Key.
 // Resolve ids.Hex to your text.Editor and commit draft on ids.Apply.`,
-		PageSnippet: `// m.color starts as #3B82F6.
-ui.ColorPicker(c, &m.picker, &m.color, "Custom color")
+			PageSnippet: `// m.color starts as #3B82F6.
+ui.ColorPicker(&m.picker, &m.color, "Custom color")
 if m.picker.Applied() {
     m.saved = m.color
 }`, PageSnippetZh: `// m.color starts as #3B82F6.
-ui.ColorPicker(c, &m.picker, &m.color, "自定义颜色")
+ui.ColorPicker(&m.picker, &m.color, "自定义颜色")
 if m.picker.Applied() {
     m.saved = m.color
 }`},
@@ -33,14 +34,16 @@ if m.picker.Applied() {
 color, valid := components.ParseColorHex(hex, true)
 if valid { draft = draft.WithColor(color) }
 layout := components.BeginColorPicker(canvas, theme, bounds, options).Paint()`, PageSnippet: `// m.color starts as #3B82F6; ShowAlpha stages and applies #RRGGBBAA.
-ui.ColorPicker(c, &m.picker, &m.color, "Custom color").ShowAlpha(true)
+ui.ColorPicker(&m.picker, &m.color, "Custom color").ShowAlpha(true)
 if m.picker.Applied() {
     m.saved = m.color
 }`, PageSnippetZh: `// m.color 初始为 #3B82F6；ShowAlpha 用 #RRGGBBAA 暂存并应用颜色。
-ui.ColorPicker(c, &m.picker, &m.color, "自定义颜色").ShowAlpha(true)
+ui.ColorPicker(&m.picker, &m.color, "自定义颜色").ShowAlpha(true)
 if m.picker.Applied() {
     m.saved = m.color
-}`}},
+}`},
+		{ID: "overview", Title: "总览", Description: "颜色选择与透明度切换查看。", Height: 480},
+	},
 }
 
 // colorPickerDemoState is the page-first picker and the colors it writes.
@@ -50,18 +53,58 @@ type colorPickerDemoState struct {
 	saved  ui.Color
 }
 
+var colorPickerMode = tree.Sub(tree.Feature("color-picker"), tree.Name("mode"))
+
+var colorPickerModes = [2]string{"default", "alpha"}
+
+func colorPickerModeAt(value int32) string {
+	index := int(value)
+	if index < 0 || index >= len(colorPickerModes) {
+		return colorPickerModes[0]
+	}
+	return colorPickerModes[index]
+}
+
+func (s *State) paintColorPickerControls() {
+	labels := [2][2]string{{"颜色", "Color"}, {"透明度", "Alpha"}}
+	ui.Flow().Gap(6).Children(func() {
+		for index, mode := range colorPickerModes {
+			label := s.Text(labels[index][0], labels[index][1])
+			button := ui.Button(label).Small().Hit(colorPickerMode.At(index), label)
+			if colorPickerModeAt(s.values[0]) == mode {
+				button = button.Secondary()
+			} else {
+				button = button.Ghost()
+			}
+			if button.Clicked() {
+				s.values[0] = int32(index)
+			}
+		}
+	})
+}
+
 func (s *State) paintColorPicker(c *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
-	alpha := s.exampleID == "alpha"
+	overview := s.exampleID == "overview"
+	mode := s.exampleID
+	if overview {
+		mode = colorPickerModeAt(s.values[0])
+	}
+	alpha := mode == "alpha"
 	title := s.Text("Color Picker · 自定义颜色", "Color Picker · Custom color")
 	caption := s.Text("拖动色相与饱和度/亮度，输入 HEX；确认后应用，取消保留原色。", "Drag the hue and saturation/brightness, or type a HEX value. Apply commits it; Cancel keeps the original.")
 	if alpha {
 		caption = s.Text("拖动透明度条，或输入 #RRGGBBAA；棋盘格显示透明部分。", "Drag the opacity bar, or type #RRGGBBAA. The checkerboard shows the transparent part.")
 	}
 	p := s.picker
-	s.drawPage(c, theme, size, 460, title, func(page ui.C) {
-		ui.Column(page).Gap(8).Children(func() {
-			ui.ColorPicker(page, &p.picker, &p.color, s.Text("自定义颜色", "Custom color")).ShowAlpha(alpha)
-			ui.Text(page, caption).FontSize(theme.Metrics.FontSizeS).Muted()
+	s.drawPage(c, theme, size, 460, title, func() {
+		if overview {
+			s.paintColorPickerControls()
+			mode = colorPickerModeAt(s.values[0])
+			alpha = mode == "alpha"
+		}
+		ui.Column().Gap(8).Children(func() {
+			ui.ColorPicker(&p.picker, &p.color, s.Text("自定义颜色", "Custom color")).ShowAlpha(alpha)
+			ui.Text(caption).FontSize(theme.Metrics.FontSizeS).Muted()
 		})
 		if p.picker.Applied() {
 			p.saved = p.color

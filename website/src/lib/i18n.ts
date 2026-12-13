@@ -1,4 +1,5 @@
 import type { Page, Section } from './types';
+import { withBase } from './base.ts';
 
 export const locales = ['zh', 'en'] as const;
 export type Locale = typeof locales[number];
@@ -10,11 +11,11 @@ export function isLocale(value: unknown): value is Locale {
 }
 
 export function componentsPath(locale: Locale): string {
-  return `/${locale}/components/`;
+  return withBase(`/${locale}/components/`);
 }
 
 export function componentPath(locale: Locale, component?: string): string {
-  return component ? `/${locale}/ui/${component}/` : componentsPath(locale);
+  return component ? withBase(`/${locale}/ui/${component}/`) : componentsPath(locale);
 }
 
 export function languagePath(locale: Locale, currentID: string): string {
@@ -42,6 +43,8 @@ const english = {
   installation: 'Installation', installHint: 'Copy the recipe into your own project.', installUnavailable: 'The installer does not package this recipe yet. Use the source link above and keep its package dependencies together.',
   installCommand: 'Install command', repositoryCommand: 'Repository command',
   viewSource: 'View source',
+  versions: 'Documentation version',
+  previewSize: 'Size', previewOptions: 'Options', previewDisabled: 'Disabled', previewLoading: 'Loading',
   toc: 'On this page', keyboard: 'Keyboard', keyboardIntro: 'Use Tab to move between controls and Ctrl/⌘ K to search the catalog. Inside a preview, the Go runtime handles keyboard input.',
 };
 
@@ -66,6 +69,8 @@ const chinese: typeof english = {
   installation: '安装', installHint: '将组件源码复制到自己的项目，直接修改。', installUnavailable: '安装器尚未打包此配方。请使用标题旁的源码链接，并一并保留它依赖的同包组件。',
   installCommand: '安装命令', repositoryCommand: '仓库命令',
   viewSource: '查看源码',
+  versions: '文档版本',
+  previewSize: '尺寸', previewOptions: '选项', previewDisabled: '禁用', previewLoading: '加载中',
   toc: '本页内容', keyboard: '键盘操作', keyboardIntro: 'Tab 在控件间移动；Ctrl/⌘ K 搜索组件。进入预览后，键盘事件由 Go 运行时处理。',
 };
 
@@ -210,175 +215,606 @@ export function componentLabel(locale: Locale, id: string, fallback: string): st
 
 const englishComponents: Record<string, { summary: string; examples: Record<string, [string, string]> }> = {
   list: { summary: 'A virtualized page list with multi-selection, pinned section headings, drag-to-reorder rows and sideways scrolling.', examples: {
+    overview: ['Overview', 'The file list with selection, pinned groups and reordering.'],
     selection: ['File list', 'Icons, names, sizes and dates lie side by side; the heading of the section at the top stays there, and the list itself handles the selection and the drag.'],
   } },
   'tree-navigation': { summary: 'Keyboard navigation for a tree whose visible rows and expansion state are owned by the application.', examples: {
+    overview: ['Overview', 'Moving, expanding and collapsing with the arrow keys.'],
     default: ['Keyboard navigation', 'Focus Production. Press Right Arrow to expand it or move to its first child, and Left Arrow to return to its parent or collapse it.'],
   } },
-  button: { summary: 'Button variants, disabled states and caller-owned click counts.', examples: {
+  'button-group': { summary: 'Related actions that share one border, horizontally or vertically.', examples: {
+    overview: ['Overview', 'Horizontal, vertical, disabled and mixed-variant groups in one window.'],
+  } },
+  select: { summary: 'A native menu whose value and open state belong to the application.', examples: {
+    overview: ['Overview', 'Choosing a value, the required one and the disabled one in one window.'],
+  } },
+  'radio-group': { summary: 'A single choice the caller keeps, laid out vertically or horizontally.', examples: {
+    overview: ['Overview', 'Vertical, horizontal, invalid and disabled groups in one window.'],
+  } },
+  'toggle-group': { summary: 'Stable groups with single or multiple selection.', examples: {
+    overview: ['Overview', 'Single, multiple and vertical disabled groups in one window.'],
+  } },
+  toggle: { summary: 'Compact two-state actions whose active bits the caller keeps.', examples: {
+    overview: ['Overview', 'Format bits, sizes, validation and disabled states in one window.'],
+  } },
+  'icon-hover': { summary: 'A gesture played once after a dwell, without moving layout or hits.', examples: {
+    overview: ['Overview', 'The glyph lifts and settles after the pointer rests on it.'],
+  } },
+  button: { summary: 'Button variants, modifiers, sizes, icons, loading and disabled states.', examples: {
+    overview: ['Overview', 'Every variant, modifier, icon, size, loading and disabled state in one window.'],
     default: ['Click counter', 'Click or use the keyboard to update an application-owned counter.'],
-    variants: ['Six variants', 'Production button variants share the same click counter.'],
-    disabled: ['Disabled variants', 'Disabled controls keep their semantics and cannot activate.'],
+    variants: ['Variants', "Pick a variant by the action's priority; semantic colors carry the outcome, not emphasis."],
+    modifiers: ['Modifiers', "Outline keeps the variant's color on a rim and Text drops the surface; both combine with any variant."],
+    sizes: ['Sizes', 'XSmall, Small, Medium and Large; leaving the size unset uses Medium.'],
+    icons: ['Icons', 'An icon can lead a label or stand alone through IconOnly.'],
+    loading: ['Loading', "Loading replaces the icon with a spinner and keeps the button's width and hit area."],
+    disabled: ['Disabled', 'A disabled button keeps its label and accessibility semantics, is skipped by Tab and cannot activate.'],
+  } },
+  marker: { summary: 'Marker', examples: {
+    default: ['Default', 'The usual icon and label marker.'],
+    variants: ['Variants', 'Separator and border forms.'],
+    progress: ['Progress', 'The spinner marks work in progress.'],
+    overview: ['Overview', 'Metadata, the three forms and the progress marker in one window.'],
+  } },
+  markdown: { summary: 'Markdown', examples: {
+    answer: ['Answer', 'Headings, lists, quotes and links.'],
+    blocks: ['Blocks', 'Fenced code and a table.'],
+    unclosed: ['Unclosed', 'An unfinished stream keeps its markers.'],
+    overview: ['Overview', 'The answer, the blocks and the unfinished stream in one window.'],
+  } },
+  item: { summary: 'Interactive list rows with density and surface variants.', examples: {
+    overview: ['Overview', 'The selectable row, the surfaces and the disabled row in one window.'],
+    default: ['Selectable row', 'Clicking the row flips the line the caller keeps.'],
+    variants: ['Surface and density', 'Outline, muted and disabled rows in three densities.'],
+  } },
+  'metric-card': { summary: 'A dashboard card with a title, a value and a trend.', examples: {
+    overview: ['Overview', 'The single metric and the trend pair in one window.'],
+    default: ['Single metric', 'The value, the trend, the period and the icon.'],
+    trends: ['Trend comparison', 'An improving trend beside a regressing one.'],
+  } },
+  'chart-bar': { summary: 'Grouped and stacked bars that share the area chart’s axes and hover model.', examples: {
+    overview: ['Overview', 'Grouped and stacked bars in one window.'],
+    default: ['Grouped bars', 'One bar per series, side by side.'],
+    stacked: ['Stacked bars', 'The series sum into one column per category.'],
+  } },
+  'chart-downsample': { summary: 'Reduce a hundred thousand points to the pixel budget before drawing.', examples: {
+    overview: ['Overview', 'The reduced CPU history curve.'],
+    default: ['Largest-triangle reduction', 'Keep the bucket edges and the prominent points.'],
+  } },
+  'chart-area': { summary: 'Areas and lines from typed slices, with axes, grid, stacking and hover.', examples: {
+    overview: ['Overview', 'Gradient, line, step, stacked and percent-stacked areas in one window.'],
+    'area-style': ['Custom gradient', 'Fill opacity and gradient endpoints per series.'],
+    default: ['Gradient area', 'One series, a smooth curve fading from its colour.'],
+    linear: ['Line and dots', 'No fill, a dot per point and a grid on both axes.'],
+    step: ['Step curve', 'Each value holds until the next midpoint.'],
+    stacked: ['Stacked', 'Series sum from the bottom up; the axis follows the total.'],
+    expanded: ['Percent stacked', 'Every x normalises to 100%.'],
+    interactive: ['Hover and keyboard', 'Pointer or arrow keys move the hovered point; the tooltip flips at the edges.'],
+  } },
+  'carousel': { summary: 'A clipped viewport whose index and offset the application owns.', examples: {
+    overview: ['Overview', 'The horizontal and vertical carousels in one window.'],
+    horizontal: ['Horizontal carousel', 'Previous and next change the caller index.'],
+    vertical: ['Vertical carousel', 'The same geometry on a vertical axis.'],
+  } },
+  'calendar': { summary: 'A calendar whose month snapshots and selection the app owns: one or more months, the months of a year, or a page of years.', examples: {
+    overview: ['Overview', 'The single-day, the range, the blocked dates and the two-month calendar in one window.'],
+    month: ['Single day', 'Month navigation, today and the chosen day; press the month or the year for its view and choose from it.'],
+    views: ['Month and year views', 'Twenty years to a page; press the month for the twelve of that year. A choice returns to its days.'],
+    range: ['Date range', 'Click two days in turn: solid ends joined by a band.'],
+    disabled: ['Disabled dates', 'Weekends and the 22nd to the 26th cannot be chosen: no hover, no click, and the arrows step over them.'],
+    multiple: ['Multiple months', 'Two months side by side under one navigation, each captioned with its month and year; a choice can cross them.'],
+    sizes: ['Sizes', 'Small, Default and Large: the cells and their labels scale together.'],
+  } },
+  attachment: { summary: 'File and image attachments with size, orientation and transfer states.', examples: {
+    overview: ['Overview', 'Transfer states, sizes and the action group in one window.'],
+    default: ['Transfer states', 'Click the attachment to walk through complete, uploading, processing and failed.'],
+    variants: ['Sizes and orientation', 'A small file beside a vertical image cover.'],
+    actions: ['Actions and groups', 'Remove and retry actions, and a row of attachments.'],
+  } },
+  tree: { summary: 'A compact tree whose flat rows, expansion and selection the application owns.', examples: {
+    overview: ['Overview', 'Expandable, selectable and disabled trees in one window.'],
+    default: ['Host directory', 'Group disclosure and leaf content use separate stable ids.'],
+    selection: ['Selection', 'Clicking a host row flips the caller current item.'],
+    disabled: ['Disabled branch', 'The hierarchy stays, but no group opens and no row is chosen.'],
+  } },
+  graph: { summary: 'A backlink graph the application simulates, with hover, drag, pan and zoom.', examples: {
+    overview: ['Overview', 'Switch between the vault and the local neighborhood in one window.'],
+    vault: ['Vault', 'The whole vault in one force simulation.'],
+    local: ['Local neighborhood', 'The two-hop neighborhood of the current note.'],
+  } },
+  table: { summary: 'A compact, selectable native data table.', examples: {
+    overview: ['Overview', 'Default, selection, alignment, checked, filter and overflow behind one toggle row.'],
+    default: ['Bills', 'Header, three rows, a footer and a caption.'],
+    selection: ['Selection', 'Clicking a stable row id flips the caller selection bit.'],
+    alignment: ['Alignment', 'Three columns aligned left, center and right.'],
+    checked: ['Checkboxes', 'Selection with a checkbox column; the header selects all.'],
+    filter: ['Column filter', 'A funnel button on the header reports which column was pressed.'],
+    overflow: ['Overflow', 'A narrow cell ends with an ellipsis; FitHeadings grows it to the heading.'],
+  } },
+  'progress': { summary: 'A determinate progress bar that clamps its boundaries.', examples: {
+    overview: ['Overview', 'Determinate progress and the queued/running/complete states in one window.'],
+    default: ['Upload progress', 'One caller-owned determinate value.'],
+    states: ['States', 'Empty, running and complete together.'],
+  } },
+  'separator': { summary: 'Horizontal and vertical rules that group content.', examples: {
+    overview: ['Overview', 'Horizontal and vertical rules in one window.'],
+    horizontal: ['Horizontal groups', 'A one-pixel rule between settings rows.'],
+    vertical: ['Vertical groups', 'A rule between compact metrics.'],
+  } },
+  'spinner': { summary: 'A light loading indicator whose phase the caller advances.', examples: {
+    overview: ['Overview', 'The loading row, all eight phases and the constrained sizes in one window.'],
+    default: ['Loading', 'One static phase beside the status text.'],
+    phases: ['Phases', 'All eight frames, chosen by the caller.'],
+    sizes: ['Sizes', 'The 16px glyph centred in 16, 32 and 48px bounds.'],
+  } },
+  'skeleton': { summary: 'A static loading placeholder with no timer behind it.', examples: {
+    overview: ['Overview', 'The content placeholder, the profile card and the opacity rows in one window.'],
+    default: ['Content placeholder', 'A title block and three body lines.'],
+    profile: ['Profile card', 'A circle avatar with name and handle lines.'],
+    opacity: ['Explicit opacity', 'Four lines at different static opacities.'],
+  } },
+  'aspect-ratio': { summary: 'A stable content ratio across container widths.', examples: {
+    overview: ['Overview', 'The 16:9 preview and the 1:1 cover in one window.'],
+    default: ['16:9 preview', 'The box derives height from the width the layout gives it.'],
+    square: ['Square cover', 'The same API with a 1:1 ratio.'],
+  } },
+  'label': { summary: 'A field label with a required mark and a disabled state; clicking it focuses its control.', examples: {
+    overview: ['Overview', 'The field label and the three label states in one window.'],
+    default: ['Field label', 'The label focuses its field when clicked.'],
+    states: ['Label states', 'Normal, required and disabled labels.'],
+  } },
+  'collapsible': { summary: 'A single disclosure panel that expands to show its content.', examples: {
+    overview: ['Overview', 'The expandable and the disabled panel in one window.'],
+    default: ['Build output', 'The header toggles the caller state.'],
+    disabled: ['Disabled', 'A panel that never opens.'],
+  } },
+  accordion: { summary: 'Several disclosure sections whose open state the caller keeps.', examples: {
+    overview: ['Overview', 'The FAQ, the disabled list and the five panel looks behind one toggle row.'],
+    default: ['FAQ', 'Each header toggles independently.'],
+    disabled: ['Disabled', 'Content stays, but no header opens.'],
+    panel: ['Panel', 'A bordered panel with a disclosure triangle and tinted content.'],
+    'panel-borderless': ['Borderless', 'No frame and no radius.'],
+    'panel-nested': ['Nested panel', 'A panel inside the content of another.'],
+    'panel-icon-right': ['Icon right', 'The triangle sits at the end of the header row.'],
+    'panel-no-icon': ['No icon', 'A header without its triangle.'],
+  } },
+  tooltip: { summary: 'A synchronous overlay whose open policy and delay the caller owns.', examples: {
+    overview: ['Overview', 'The hover tip, the four sides and the clamped trigger in one window.'],
+    default: ['Hover tip','Hovering or clicking the trigger opens the tip above it.'],
+    sides: ['Four sides','Top, right, bottom and left in one window.'],
+    clamped: ['Viewport clamping','An edge trigger keeps its tip inside the window.'],
+  } },
+  'segmented-control': { summary: 'A compact switch with stable option order and a caller-owned single choice.', examples: {
+    overview: ['Overview', 'The plain control, the disabled option and the disabled control in one window.'],
+    default: ['View mode', 'Switch between list, board and timeline.'],
+    states: ['Disabled options', 'An unavailable option and a fully disabled control.'],
+  } },
+  'native-select': { summary: 'A select trigger whose popup lifecycle the operating system owns.', examples: {
+    overview: ['Overview', 'The system popup and the compact, invalid and disabled states in one window.'],
+    default: ['System popup', 'The platform adapter owns the popup.'],
+    states: ['Trigger states', 'Compact, invalid and disabled triggers.'],
+  } },
+  'input-otp': { summary: 'Grouped verification-code slots with selection, composition and a caret snapshot.', examples: {
+    overview: ['Overview', 'The six-digit code and the state snapshot behind one toggle row.'],
+    default: ['Six digits', 'Type to advance, backspace to delete.'],
+    states: ['Code states', 'Selection, IME composition and the invalid state.'],
+  } },
+  'single-select': { summary: 'A page select with a caller-owned value, optional creation and a disabled form.', examples: {
+    overview: ['Overview', 'The select with create and the disabled select in one window.'],
+    default: ['Select and create', 'Choose an entry or type a new name.'],
+    disabled: ['Disabled', 'Keeps its value and refuses edits.'],
+  } },
+  'color-swatch': { summary: 'A row of colour choices with a selected ring and a disabled option.', examples: {
+    overview: ['Overview', 'The palette with a disabled option.'],
+    palette: ['Palette', 'Choose a colour from the row; the page keeps the value.'],
+  } },
+  'reorder-list': { summary: 'A list the reader reorders by dragging a handle, or with the keyboard.', examples: {
+    overview: ['Overview', 'The reorderable list.'],
+    default: ['Reorder entries', 'The handle starts the drag; arrows move it too.'],
+  } },
+  'dock': { summary: 'A docked layout: side panel, main area and bottom strip in one frame.', examples: {
+    overview: ['Overview', 'The docked panes.'],
+    default: ['Dock layout', 'Panels share the frame with explicit widths.'],
+  } },
+  'reorder-grid': { summary: 'A card grid the reader reorders by dragging, or with the keyboard.', examples: {
+    overview: ['Overview', 'The draggable card grid.'],
+    default: ['Host order', 'Dragging a card swaps it with its target.'],
+  } },
+  'bubble': { summary: 'Chat messages from either side, with variants and a reaction line.', examples: {
+    overview: ['Overview', 'The conversation and the variant bubbles in one window.'],
+    default: ['Project discussion', 'Messages from both sides with a reaction line.'],
+    variants: ['Variants', 'Secondary, outline and destructive bubbles.'],
+  } },
+  'image-view': { summary: 'A decoded bitmap fitted to its viewport, shown at actual pixels, or zoomed and panned.', examples: {
+    overview: ['Overview', 'Fit, actual pixels and the zoomed view in one window.'],
+    fit: ['Fit preview', 'The whole image centred in the viewport.'],
+    actual: ['Actual pixels', 'One bitmap pixel per device pixel.'],
+    'zoom-pan': ['Zoom and pan', 'The page owns zoom and pan; the view clips.'],
+  } },
+  'message': { summary: 'A message row with avatar, metadata and a composable body slot.', examples: {
+    overview: ['Overview', 'Incoming, both directions and consecutive messages in one window.'],
+    default: ['Incoming message', 'Avatar, name, time, body and actions.'],
+    alignment: ['Both directions', 'End mirrors the row to the other side.'],
+    group: ['Consecutive messages', 'Repeated rows reserve the avatar column.'],
+  } },
+  'resizable': { summary: 'A splitter that returns the exact panel geometry for horizontal and vertical layouts.', examples: {
+    overview: ['Overview', 'Horizontal, vertical and disabled splitters behind one toggle row.'],
+    horizontal: ['Horizontal split', 'Drag the handle to move the boundary.'],
+    vertical: ['Vertical split', 'The same splitter in a column.'],
+    disabled: ['Disabled splitter', 'Geometry stays, interaction goes.'],
+  } },
+  'scroll-area': { summary: 'Clipped content with native scrollbar geometry and a caller-owned offset.', examples: {
+    overview: ['Overview', 'Vertical and two-axis scrolling behind one toggle row.'],
+    vertical: ['Vertical content', 'Scrolling updates the caller offset.'],
+    'both-axes': ['Two-axis content', 'Horizontal and vertical offsets and corners.'],
+  } },
+  'field': { summary: 'A structured field: label, description, error and a slot for the caller control.', examples: {
+    overview: ['Overview', 'The vertical, responsive and invalid field behind one toggle row.'],
+    default: ['Vertical field', 'The field returns the slot; the page fills it.'],
+    orientations: ['Responsive orientation', 'Label above in a narrow column, beside when wide.'],
+    invalid: ['Error states', 'Invalid, required and the error message agree.'],
+  } },
+  'form': { summary: 'Field layout and explicit control semantics without a registry.', examples: {
+    overview: ['Overview', 'Account, message and invalid form fields behind one toggle row.'],
+    default: ['Account fields', 'The layout and the page control.'],
+    message: ['Help message', 'A neutral note under the field.'],
+    invalid: ['Validation error', 'The error replaces the message and marks the control.'],
+  } },
+  'alert-dialog': { summary: 'A modal warning that needs an explicit confirm or cancel.', examples: {
+    overview: ['Overview', 'The delete confirmation and the media dialog behind one toggle row.'],
+    default: ['Delete confirmation', 'Both actions belong to the caller.'],
+    media: ['Media dialog', 'A small dialog with a media area.'],
+  } },
+  'sheet': { summary: 'A modal panel that enters from a desktop edge with focus trapping.', examples: {
+    overview: ['Overview', 'The right and the bottom panel behind one toggle row.'],
+    right: ['Right panel', 'Opens from the right with the standard close.'],
+    bottom: ['Bottom panel', 'The same API on the bottom edge.'],
+  } },
+  'drawer': { summary: 'A modal surface that enters from a viewport edge with explicit close semantics.', examples: {
+    overview: ['Overview', 'Bottom, side and disabled drawers behind one toggle row.'],
+    default: ['Bottom drawer', 'The body and footer slots.'],
+    sides: ['Side drawer', 'The same modal contract on the right edge.'],
+    disabled: ['Disabled drawer', 'Structure stays, interaction is off.'],
+  } },
+  'toast': { summary: 'A single notification snapshot with no hidden timer.', examples: {
+    overview: ['Overview', 'The success snapshot, the semantic types and the swipe snapshot behind one toggle row.'],
+    default: ['Project saved', 'A success notification with a stable action and close.'],
+    types: ['Semantic types', 'Info, warning and error through the action button.'],
+    swipe: ['Swipe snapshot', 'The offset comes from the caller.'],
+  } },
+  'sonner': { summary: 'A notification stack whose lifecycle the caller manages.', examples: {
+    overview: ['Overview', 'Single, folded and expanded stacks behind one toggle row.'],
+    default: ['Single notification', 'A real toast recipe with stable ids.'],
+    stack: ['Folded stack', 'Newest first, with a small offset.'],
+    expanded: ['Expanded stack', 'Explicitly open for a static page.'],
+  } },
+  'context-menu': { summary: 'A pointer-positioned menu with actions, shortcuts, submenus and checked items.', examples: {
+    overview: ['Overview', 'File actions and the item states behind one toggle row.'],
+    default: ['File actions', 'Actions, shortcuts and submenus.'],
+    states: ['Menu states', 'Checked, radio, disabled and destructive items.'],
+  } },
+  'dropdown-menu': { summary: 'An action menu positioned beside its trigger, with controlled selection.', examples: {
+    overview: ['Overview', 'The account menu and the selection states behind one toggle row.'],
+    default: ['Account menu', 'Actions, shortcuts and a separator.'],
+    states: ['Selection state', 'Checked, radio, submenu and disabled items.'],
+  } },
+  'menubar': { summary: 'A persistent menu bar with caller-built popup content.', examples: {
+    overview: ['Overview', 'The file menu and the item states behind one toggle row.'],
+    default: ['File menu', 'Click File to open the popup.'],
+    states: ['Item states', 'Checkbox, disabled and destructive items.'],
+  } },
+  'navigation-menu': { summary: 'Top-level navigation with caller-owned open state and overlay links.', examples: {
+    overview: ['Overview', 'Products and direct content behind one toggle row.'],
+    default: ['Product navigation', 'Click Products to open or close the panel.'],
+    'direct-content': ['Direct content', 'A panel with no trigger indicator.'],
+  } },
+  'popover': { summary: 'An anchored, dismissible panel that starts no background work.', examples: {
+    overview: ['Overview', 'The anchored panel and the custom content behind one toggle row.'],
+    default: ['Anchored panel', 'Clicking the trigger toggles the popover.'],
+    'custom-body': ['Custom content', 'A page body with its own state.'],
+  } },
+  'hover-card': { summary: 'A delayed preview that opens on hover and lets the pointer enter its content.', examples: {
+    overview: ['Overview', 'Bottom, right and the disabled trigger behind one toggle row.'],
+    default: ['Profile preview', 'The pointer stays on the anchor to open the card.'],
+    sides: ['Side placement', 'Opens to the right and clamps in a narrow viewport.'],
+    disabled: ['Disabled trigger', 'The card never opens.'],
+  } },
+  textarea: { summary: 'A multi-line text area whose editing state the caller keeps.', examples: {
+    overview: ['Overview', 'Default, auto grow, selection and the field states behind one toggle row.'],
+    default: ['Project description','A real multi-line value with a label and hint.'],
+    grow: ['Auto grow','The box grows to five rows, then scrolls.'],
+    selection: ['Selection and composition','A deterministic snapshot of selection, caret and IME.'],
+    states: ['Field states','Invalid, read-only and disabled.'],
+  } },
+  combobox: { summary: 'An editable picker whose query, open and selected state the caller keeps.', examples: {
+    overview: ['Overview', 'Framework, empty, invalid and the chips form behind one toggle row.'],
+    default: ['Framework picker','The input area, popup and options.'],
+    empty: ['Empty results','A stated message when nothing matches.'],
+    invalid: ['Invalid state','The field is marked while the options stay usable.'],
+    chips: ['Chips','Chosen values as removable chips that wrap.'],
+  } },
+  'input-group': { summary: 'An input snapshot combined with text, buttons, keycaps and other add-on slots.', examples: {
+    overview: ['Overview', 'Domain, add-ons, buttons and states behind one toggle row.'],
+    default: ['Domain input','Prefix text and a clear action.'],
+    addons: ['Block add-ons','A block label, a keycap and a taller field.'],
+    buttons: ['Buttons and loading','Reveal action and a spinner slot.'],
+    states: ['Input states','Invalid and disabled snapshots.'],
+  } },
+  'multi-select': { summary: 'A searchable multi-choice picker that can create entries and remove them one by one.', examples: {
+    overview: ['Overview', 'Select-and-create and the disabled form behind one toggle row.'],
+    default: ['Select and create', 'Choose options or type a new tag.'],
+    disabled: ['Disabled', 'Tags stay visible; editing is off.'],
+  } },
+  'tabs': { summary: 'Tab navigation whose selected index the caller keeps.', examples: {
+    overview: ['Overview', 'Segment, icons, line and vertical behind one toggle row.'],
+    icons: ['Icons', 'Icons and labels centre as one block.'],
+    default: ['Segmented tabs', 'Three stable ids drive the panel.'],
+    line: ['Line tabs', 'A transparent strip with a two-pixel indicator.'],
+    vertical: ['Vertical tabs', 'The strip stacks beside the content.'],
+  } },
+  'sidebar': { summary: 'Desktop application navigation, surface variants and an icon-only collapsed state.', examples: {
+    overview: ['Overview', 'Standard, floating and the icon collapse behind one toggle row.'],
+    default: ['Application navigation', 'Clicking an item changes the caller page.'],
+    floating: ['Floating variant', 'The official floating surface and outlined items.'],
+    collapsed: ['Icon collapse', 'The page keeps the collapsed flag.'],
+  } },
+  'slider': { summary: 'Single-value and range sliders whose values the caller keeps.', examples: {
+    overview: ['Overview', 'Volume, price range and direction/disabled behind one toggle row.'],
+    default: ['Volume', 'Dragging steps by ten; activating cycles the value.'],
+    range: ['Price range', 'Two stable thumb ids constrain low and high.'],
+    states: ['Direction and disabled', 'A vertical slider and a disabled one.'],
+  } },
+  'color-picker': { summary: 'An HSV color draft the application owns, with drag, arrow keys, HEX input and apply/cancel.', examples: {
+    overview: ['Overview', 'The colour picker and the alpha form behind one toggle row.'],
+    default: ['Choose a color', 'Drag the hue and saturation/brightness, or type HEX.'],
+    alpha: ['Alpha', 'An opacity bar and #RRGGBBAA input on a checkerboard.'],
+  } },
+  'avatar-editor': { summary: 'A circular or free-ratio crop surface with drag, zoom and a source rectangle.', examples: {
+    overview: ['Overview', 'The circular avatar crop and the custom aspect ratio behind one toggle row.'],
+    avatar: ['Circular crop', 'Drag to reposition; the wheel and buttons zoom.'],
+    cover: ['Custom aspect ratio', 'The same API at 16:9.'],
+  } },
+  'questionnaire': { summary: 'A question card whose answers and navigation the caller keeps.', examples: {
+    overview: ['Overview', 'The single and multiple choice questions behind one toggle row.'],
+    'single-choice': ['Single choice', 'Pick one rendering backend and continue.'],
+    'multiple-choice': ['Multiple choice', 'Toggles that never hide the answer state.'],
+  } },
+  'message-scroller': { summary: 'A message viewport with an externally controlled offset, a scrollbar and jump buttons.', examples: {
+    overview: ['Overview', 'The message stream and the near-the-end offset behind one toggle row.'],
+    default: ['Message stream', 'Earlier/later buttons and the wheel report a new offset.'],
+    end: ['Near the end', 'The viewport starts at offset 72; both buttons are usable.'],
+  } },
+  'code-editor': { summary: 'A monospace-grid code view with line numbers, bracket matching and find marks.', examples: {
+    overview: ['Overview', 'Edit, wrap, find and marks behind one toggle row.'],
+    default: ['Edit code', 'One cell per character; line numbers and brackets.'],
+    wrap: ['Soft wrap', 'Long lines fold at word boundaries.'],
+    find: ['Find and replace', 'The bar declares hits; the page drives the session.'],
+    marks: ['Marks and selection', 'Matches paint behind the text; the current one is brighter.'],
+  } },
+  'command': { summary: 'A controlled command palette with a query, grouped results and keyboard hints.', examples: {
+    overview: ['Overview', 'Search, dialog size and empty results behind one toggle row.'],
+    default: ['Command search', 'The page filters the caller results.'],
+    dialog: ['Dialog size', 'Roomy rows and a caller-owned selection.'],
+    empty: ['Empty results', 'A stated empty row, not a fake list.'],
+  } },
+  chart: { summary: 'A chart container, legend and tooltip around geometry the caller owns.', examples: {
+    overview: ['Overview', 'The bare bars and the same chart with its tooltip in one window.'],
+    bars: ['Commits', 'The container lays out the plot; the caller paints the bars.'],
+    tooltip: ['Tooltip', 'The same series metadata feeds a production tooltip.'],
+  } },
+  kbd: { summary: 'Keycaps and shortcut combinations that measure their own content.', examples: {
+    overview: ['Overview', 'The shortcut and the common keys in one window.'],
+    default: ['Shortcut', 'A production KbdGroup joins the keys of one platform shortcut.'],
+    keys: ['Common keys', 'Single keys and long labels size to their content.'],
+  } },
+  avatar: { summary: 'Profile pictures with initials as fallback, a status dot and overlapping groups.', examples: {
+    overview: ['Overview', 'Single, sizes with fallbacks and the group in one window.'],
+    default: ['Status avatar', 'Initials stand in when there is no picture.'],
+    sizes: ['Sizes, fallbacks and images', 'Small, default and large, with an image replacing the initials.'],
+    group: ['Avatar group', 'A fixed overlap keeps the group compact.'],
   } },
   badge: { summary: 'Status labels that size naturally to their content.', examples: {
+    overview: ['Overview', 'Content width, every variant and the long labels in one window.'],
     default: ['Content-sized', 'Short labels measure their own width instead of filling a column.'],
     variants: ['Six variants', 'Default, secondary, destructive, outline, ghost and link presentations.'],
     'long-text': ['Long labels', 'Mixed Chinese and English labels wrap to the next row when needed.'],
   } },
   checkbox: { summary: 'Controlled selections, grouping and disabled states.', examples: {
+    overview: ['Overview', 'Single, multiple, validation and disabled boxes in one window.'],
     default: ['Controlled checkbox', 'Click or press Space to change the application-owned selection.'],
     selection: ['Multiple selections', 'Each checkbox has a stable identity and an independent selected value.'],
     states: ['Validation and disabled states', 'The required selection shows validation feedback alongside disabled unchecked and checked controls.'],
   } },
   switch: { summary: 'Controlled settings with explicit state transitions.', examples: {
+    overview: ['Overview', 'Controlled, sizes, states and shapes in one window.'],
     default: ['Controlled switch', 'Toggle a setting without hidden component-owned state.'],
     sizes: ['Two sizes', 'Compare the default and compact switch geometry.'],
     states: ['Disabled states', 'Disabled switches stay visible but do not change state.'],
   } },
   input: { summary: 'Real native editing, with an explicitly visual-only Web preview.', examples: {
+    overview: ['Overview', 'Editing, placeholder, validation, disabled and read-only fields in one window.'],
     default: ['Native editing', 'The native provider connects an Editor for text, selection and IME.'],
     placeholder: ['Empty field', 'Empty values show a placeholder; native focus provides the caret.'],
     invalid: ['Validation state', 'Demo rule: any nonempty value containing @ clears the error.'],
     states: ['Disabled and read-only', 'Fixed examples never expose an editor to the native provider.'],
   } },
   dialog: { summary: 'Open, confirm and dismiss with a real modal focus scope.', examples: {
+    overview: ['Overview', 'Open, confirm and destructive dialogs behind one toggle row.'],
     default: ['Open a dialog', 'Open from the trigger; confirm, cancel, close or press Escape to dismiss.'],
     confirm: ['Confirmation', 'Starts open. Tab remains in the dialog; reopen it after closing.'],
     destructive: ['Destructive action', 'Only updates local demo state. No files or other data are deleted.'],
   } },
   'code-diff': { summary: 'An aligned two-pane comparison with native editing on the right.', examples: {
+    overview: ['Overview', 'The two aligned panes.'],
     default: ['Two-pane diff', 'Green marks local additions and red marks removed server content while both panes keep aligned line numbers.'],
   } },
   'code-merge': { summary: 'A three-pane comparison with an editable result and caller-owned merge actions.', examples: {
+    overview: ['Overview', 'The three panes and the editable result.'],
     default: ['Three-way alignment', 'Edit the center result; the source action reports a click without automatically merging file contents.'],
   } },
   'split-button': { summary: 'Independent primary and menu actions in one joined control.', examples: {
+    overview: ['Overview', 'The primary action and the menu target in one window.'],
     default: ['Save and more actions', 'The left target performs the primary action; the right target toggles the caller-owned menu state.'],
   } },
   'column-resize': { summary: 'A row of columns whose dividers drag to resize a neighbouring pair and double-click to fit the left column.', examples: {
+    overview: ['Overview', 'The resizable column row.'],
     'file-list': ['File list', 'Drag a divider to move it, or double-click it to fit the column to its content.'],
   } },
   comment: { summary: "One comment of a discussion: avatar, author and time, text, action buttons and nested replies.", examples: {
+    overview: ['Overview', 'One comment with a nested reply.'],
     default: ["Comment with a reply", "The actions are the page's own buttons and the replies are comments the page declares inside Replies, so a thread of any depth is one function."],
   } },
   descriptions: { summary: "Key-value pairs laid out in columns, with optional borders, vertical labels and a compact size.", examples: {
+    overview: ['Overview', 'Plain, bordered and vertical layouts in one window.'],
     default: ["Detail list", "Labels come first and values after, laid out in columns per row; an entry that spans columns takes several."],
     bordered: ["Bordered", "A table look with tinted label cells; Vertical puts each label above its value."],
   } },
   tag: { summary: "Short labels with status colors, an outline, three sizes, a close button and a toggle form.", examples: {
+    overview: ['Overview', 'Status, closable, checkable and the three sizes in one window.'],
     default: ["Status and outline", "Default, success, warning and danger share ui.Status; Outlined draws only the border."],
     interactive: ["Closable and checkable", "The close button removes a tag; a checkable tag is a switch whose state the page keeps."],
     sizes: ["Sizes", "Small, Default and Large; the icon and the close button scale with them."],
   } },
   timeline: { summary: "Events in the order they happened, with a dot whose color says how each went.", examples: {
+    overview: ['Overview', 'The event timeline and the label column in one window.'],
     default: ["Event timeline", "The dot's color expresses the outcome; Pending adds a hollow dot at the end for what is still to come."],
     labels: ["Time column", "LabelWidth lines the times up in one column."],
   } },
   'expandable-text': { summary: "Text clipped to a number of rows, with a button to expand it and one to copy it.", examples: {
+    overview: ['Overview', 'The collapsed text with expand and copy.'],
     default: ["Expand and copy", "Text over Rows rows ends in an ellipsis and Expandable adds an Expand button (Copyable also adds a button that puts the full text on the clipboard, not demonstrated here); whether it is clipped follows the width of the last paint."],
   } },
   typography: { summary: "Theme-driven roles for document text.", examples: {
+    overview: ['Overview', 'Hierarchy, content roles and muted emphasis in one window.'],
     hierarchy: ["Heading levels", "The sizes and weights of H1 to H4."],
     content: ["Body roles", "Paragraph, lead, large and small body text."],
     muted: ["Emphasis and muted", "Body text, emphasized text and muted notes."],
   } },
   alert: { summary: "A notice that stays in the page: a status icon, a title and a description, with an optional action and close button.", examples: {
+    overview: ['Overview', 'The four statuses, the action and the banner in one window.'],
     default: ["Description", "An ordinary notice with a supporting description."],
     variants: ["Statuses", "Default, success, warning and danger share ui.Status, with colors from the theme."],
     actions: ["Action, close and banner", "Action and Closable add buttons to the notice, and a closed notice stays closed; Banner drops the rounded corners and side rims for the top of a page."],
   } },
   empty: { summary: "A centered figure, title and description for when there is nothing to show.", examples: {
+    overview: ['Overview', 'The plain and the boxed empty state in one window.'],
     default: ["No projects", "The icon is drawn directly above the title, with room below for a button."],
     icon: ["Icon container", "Boxed puts the icon in a muted rounded square."],
   } },
   'progress-ring': { summary: "Circular progress: fills clockwise in proportion, can take a status color, or spin without end.", examples: {
+    overview: ['Overview', 'Ring, status, indeterminate and segments.'],
     default: ["Ring and status colors", "Segments splits a bar into parts, the first ones filled in proportion; Circle draws the bar as a ring, Status fills it in the success, warning or danger color; an Indeterminate ring turns continuously and stands still when the system asks for reduced motion."],
   } },
   result: { summary: "The outcome page of a task: a large status icon, a title, a description and what to do next.", examples: {
+    overview: ['Overview', 'The success and the failure result page in one window.'],
     default: ["Success", "The status decides the icon and the color; the action area holds the next step's buttons."],
     failure: ["Failure and warning", "Danger and warning follow the same ui.Status."],
   } },
   'date-picker': { summary: "Choose a date: a button shows it and opens a calendar, with a range limit and keyboard support.", examples: {
+    overview: ['Overview', 'A free date and the limited range in one window.'],
     default: ["Choose a date", "The calendar opens on the chosen date, or today; arrow keys move, PageUp and PageDown change the month, Enter chooses."],
     range: ["Limited range", "Dates outside Min and Max are dimmed and cannot be chosen; FirstWeekday sets the first day of the week."],
   } },
   'input-number': { summary: "Number entry with step buttons and arrow keys, and a configurable range and number of decimals.", examples: {
+    overview: ['Overview', 'The ranged number and the decimals with the read-only total behind one toggle row.'],
     default: ["Number with a range", "Enter applies a typed number, and so does leaving the field; a number out of range is clamped. Up and Down step, PageUp and PageDown by ten times."],
     decimals: ["Decimals and read only", "The decimals follow the step; ReadOnly only shows the number."],
   } },
   rate: { summary: "A star rating: click to choose, half stars and clearing are optional, and a read-only one only shows the score.", examples: {
+    overview: ['Overview', 'The plain rating, the half-star rating and the read-only average in one window.'],
     default: ["Star rating", "Click to choose and click the chosen star to clear it; hovering previews and the arrow keys adjust."],
     half: ["Half stars and read only", "AllowHalf takes half stars; ReadOnly only shows the score."],
   } },
   'select-groups': { summary: "Heading rows between the groups of a select's list.", examples: {
+    overview: ['Overview', 'The grouped option list.'],
     default: ["Grouped options", "SelectGroups adds a heading row before the first option of each group; a heading is not an option, so it cannot be focused, clicked or found by typing, and Picked, DisabledOptions and Icons still use the options' own indexes. Options must be sorted by group."],
   } },
   'slider-marks': { summary: "Ticks and text marks along a slider's track.", examples: {
+    overview: ['Overview', 'The slider with labelled stops.'],
     default: ["Slider with marks", "Marks draws a dot on the track for each value and puts its text below; a horizontal slider with text grows taller to make room."],
   } },
   'time-picker': { summary: "Choose a time: hour and minute columns, optionally seconds, taking effect at once on click or arrow keys.", examples: {
+    overview: ['Overview', 'Time and the seconds form in one window.'],
     default: ["Choose a time", "The wheel scrolls a column and a click chooses a number; Up and Down change the current column, Left and Right switch columns, Enter closes."],
     seconds: ["With seconds", "Seconds adds a column; SecondStep limits the step of the seconds."],
   } },
   transfer: { summary: "Move items between two lists, with select-all and disabled items.", examples: {
+    overview: ['Overview', 'The two lists and the move.'],
     default: ["Move between two lists", "Tick items and press the button between the lists to move them; the tick in a list's head ticks or clears all of it; disabled items are never ticked or moved."],
   } },
   'image-preview': { summary: "A dialog to look at a picture larger than its thumbnail: zoom, fit, actual size and drag to pan.", examples: {
+    overview: ['Overview', 'The thumbnail and the opened preview.'],
     default: ["Thumbnail and preview", "The thumbnail is the page's own control and calls Open when it is pressed; the wheel, + and - zoom, 0 fits again, a drag pans and Escape closes."],
   } },
   mentions: { summary: "A text field that offers people or tags after a trigger such as @, and writes the chosen one in place of what was typed.", examples: {
+    overview: ['Overview', 'The mention field and its options.'],
     default: ["Type @ to mention", "Type @ and a few letters at the start of a word and the list filters by what the labels contain; Up and Down move, Enter or Tab chooses, Escape closes, and pressing an option does not take the keyboard from the field."],
   } },
   tour: { summary: "A guided tour: a note beside one control of the page at a time, with the rest of the window dimmed around it.", examples: {
+    overview: ['Overview', 'The tour steps pointing at the page.'],
     default: ["Step by step", "The page names the control of each step with Target as it declares it and declares View last; only Finish counts as finishing, while Skip, Escape and a press outside just leave."],
   } },
   statistic: { summary: "One number as a reading: a muted title and a large value, with decimals, digit groups, a prefix and a suffix.", examples: {
+    overview: ['Overview', 'The values, status colours and the missing-data dash in one window.'],
     default: ["Number readings", "Only the number itself; Precision sets the decimals, Group adds digit groups, Status colors the value, and NaN or an infinity shows as a dash."],
   } },
   'input-tag': { summary: "Enter several short values as tags: Enter or a comma adds one, Backspace in the empty field removes the last.", examples: {
+    overview: ['Overview', 'The tag field with add and remove.'],
     default: ["Enter several values", "The control only reports what was added and removed and the page keeps the list; a duplicate, a blank or a value past the limit is refused and the field shows its invalid look."],
   } },
   autocomplete: { summary: "A text field that suggests completions while typing, with the value still free text.", examples: {
+    overview: ['Overview', 'The field and its suggestions.'],
     default: ["Suggestions and free text", "Up and Down move, Enter or Tab chooses, Escape closes; with nothing highlighted Enter is left to the page, and text outside the options is kept. Unlike a Combobox the value is not limited to the options."],
   } },
   indicator: { summary: "A count or a dot pinned to the corner of a control, such as an unread count.", examples: {
+    overview: ['Overview', 'Counts and status dots on icons and avatars.'],
     default: ["Count and dot", "A count above Max reads \"Max+\" and zero shows nothing unless ShowZero is set; Dot uses a small dot instead. The mark takes no room, so the control does not move."],
   } },
   'overflow-list': { summary: "A row of icon actions that shows as many as fit and puts the rest in a More menu.", examples: {
+    overview: ['Overview', 'The same actions at three widths.'],
     default: ["Folding with the width", "The same actions at three widths: those that fit stay in the row, the rest move from the end into the More menu with their disabled state kept; Min keeps at least that many in the row."],
   } },
   upload: { summary: "File upload: drop or choose files, with a list showing progress, retry on failure and removal.", examples: {
+    overview: ['Overview', 'The drop area with its files.'],
     default: ["Drop or choose files", "The control only chooses and shows; the page does the transfer and tells the control how far each file is through Status and Progress."],
   } },
   card: { summary: "A uniform surface and spacing around content the caller lays out.", examples: {
+    overview: ['Overview', 'The medium and the compact card in one window.'],
     default: ["Project summary", "The default card holds a title, a figure and a footer."],
     compact: ["Compact card", "Size: Small reduces the padding and spacing."],
   } },
   'labeled-divider': { summary: "A divider with one word on it, centered or near one end.", examples: {
+    overview: ['Overview', 'Centred and start-aligned labels.'],
     default: ["Divider with text", "A word in the middle of the line or near one end, such as the \"or\" between two ways to sign in."],
   } },
   anchor: { summary: "An in-page table of contents: a list of links to the sections of a long page, with a rail marking the one in view.", examples: {
+    overview: ['Overview', 'The page table of contents.'],
     default: ["Table of contents", "A click on a link makes the page scroll to its section and tell the control which one is current; Level indents nested headings."],
   } },
   breadcrumb: { summary: "Hierarchy navigation with links, a collapsed middle and the current place.", examples: {
+    overview: ['Overview', 'The full path and the collapsed path in one window.'],
     default: ["Project path", "The caller owns what a link does; the last item only marks where the user is."],
     overflow: ["Collapsed path", "Max puts the middle levels behind an ellipsis that opens a menu to choose from."],
   } },
   'editable-tabs': { summary: "A strip of tabs that can be closed, added and scrolled, like an editor's or a terminal's.", examples: {
+    overview: ['Overview', 'Close-and-add and the overflow strip behind one toggle row.'],
     default: ["Close and add", "A tab is as wide as its title; the \u00d7 or a middle click or Delete closes it and + adds one. The control only reports, and the page keeps the tabs; a pinned tab has no close button."],
     overflow: ["Overflow scrolling", "A strip longer than its room scrolls with the wheel and keeps the current tab in view."],
   } },
   pagination: { summary: "Compact paging in which the caller keeps the current page.", examples: {
+    overview: ['Overview', 'Pages, total and jump, per page and boundaries behind one toggle row.'],
     default: ["Page navigation", "Previous, the page numbers and Next update the current page together."],
     pager: ["Total and jump", "Total lays out the window of page numbers itself and keeps the page in range; typing a page number and pressing Enter jumps to it."],
     sizes: ["Rows per page", "Changing the rows per page keeps the first visible row in view."],
     boundaries: ["Boundary states", "On the first page Previous is disabled, and the ellipsis stays."],
   } },
   steps: { summary: "The stages of a task in order: finished, current, not yet started and failed.", examples: {
+    overview: ['Overview', 'Horizontal, compact and the vertical error bar in one window.'],
     default: ["Horizontal steps", "Finished steps are ticked and the current one is highlighted; a clickable strip changes the current step with a click or the keyboard."],
     vertical: ["Vertical, dots and error", "Laid out vertically with dot markers; a current step that failed is shown in the danger color."],
   } },
   popconfirm: { summary: "A light confirmation next to a button: a question, an optional explanation and two answers.", examples: {
+    overview: ['Overview', 'The trigger and the inline confirmation.'],
     default: ["Confirm a delete", "The button opens the question; confirming or canceling closes it, and Esc or a click outside closes it without answering. An irreversible consequence should still use AlertDialog."],
   } },
 };

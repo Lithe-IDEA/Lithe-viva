@@ -385,6 +385,15 @@ func (w *gtkWindow) SetTitle(title string) error {
 	return nil
 }
 
+func (w *gtkWindow) Minimize() error {
+	w.app.Post(func() {
+		if !w.closed {
+			w.g.windowIconify(w.toplevel)
+		}
+	})
+	return nil
+}
+
 func (w *gtkWindow) SetAlwaysOnTop(enabled bool) error {
 	if w == nil || w.app == nil {
 		return fmt.Errorf("linux: window is closed")
@@ -446,6 +455,17 @@ func (w *gtkWindow) redraw() {
 		return
 	}
 	frame, err := w.config.OnRedraw()
+	w.present(frame, err)
+}
+
+// appRedraw is a redraw that follows an application callback the adapter ran
+// without a wake of its own.
+func (w *gtkWindow) appRedraw() {
+	handler := w.config.AppRedraw()
+	if w.closed || handler == nil {
+		return
+	}
+	frame, err := handler()
 	w.present(frame, err)
 }
 

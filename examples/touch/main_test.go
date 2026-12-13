@@ -9,12 +9,13 @@ import (
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
 )
 
 func open(t *testing.T, m *model) *app.Driver {
 	t.Helper()
 	page := ui.NewPage(ui.PageConfig{View: m.page})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 420, Height: 760}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 420, Height: 760}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,8 +209,8 @@ func TestAFingerBesideASwitchTurnsItOn(t *testing.T) {
 	if b.Height >= 44 && b.Width >= 44 {
 		t.Skip("the switch is already as big as a fingertip")
 	}
-	// Just above the switch, outside what it is drawn as but within the 44 px a fingertip needs.
-	x, y := b.X+b.Width/2, b.Y-3
+	// Halfway into the extra reach above the switch, inside the 44 px fingertip target.
+	x, y := b.X+b.Width/2, b.Y-(44-b.Height)/4
 	if err := driver.TouchDown(1, x, y); err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +366,7 @@ func TestPinchingZoomsThePage(t *testing.T) {
 	skipWithoutTouchRuntime(t)
 	m := newModel()
 	page := ui.NewPage(ui.PageConfig{View: m.page})
-	driver, err := app.NewDriver(ui.Configure(page, app.Config{Width: 420, Height: 760, OnPinch: m.pinched}), nil)
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 420, Height: 760, OnPinch: m.pinched}), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

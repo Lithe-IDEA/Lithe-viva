@@ -1,5 +1,6 @@
 ---
 import { Code } from 'astro:components';
+import { getCollection, render } from 'astro:content';
 import type { GetStaticPaths } from 'astro';
 import DocsLayout from '../../../layouts/DocsLayout.astro';
 import Preview from '../../../components/Preview.svelte';
@@ -17,12 +18,26 @@ const catalog = readCatalog();
 const original = catalog.pages.find(entry => entry.ID === Astro.params.component)!;
 const page = localizePage(original, locale);
 const zhName = locale === 'zh' ? componentName(locale, page.ID, page.Title) : '';
+// A hand-written page, when one exists, replaces the generated sections: the
+// prose and the code belong to the page, the preview stays the one window.
+// A release build has no hand-written pages (see content.config.ts), so it
+// does not ask for them: an empty collection would warn on every page.
+const docEntry = process.env.VIVA_RELEASE_DOCS === '1'
+  ? undefined
+  : (await getCollection('docs')).find(entry => entry.id === `${locale}/${page.ID}`);
+const doc = docEntry ? await render(docEntry) : null;
 const text = messages[locale];
 const apiText = siteText(locale);
 const themes = { light: 'github-light', dark: 'github-dark' } as const;
 const sourceFile = `${page.ID.replaceAll('-', '_')}.go`;
 const sourcePath = page.PageUsage && page.PageSource ? page.PageSource : (page.Source || `components/${sourceFile}`);
-const sections = page.Sections.filter(section => section.ID !== 'source-ownership');
+// One source, two previews is a build note, not reader documentation; the
+// generic usage sentence repeats the code every section already shows.
+const sections = page.Sections.filter(section => section.ID !== 'source-ownership' && section.ID !== 'usage');
+// A component with an `overview` example shows one window for the whole story,
+// like the reference site; the other examples keep their code, without a
+// second window each.
+const overview = page.Examples.find(example => example.ID === 'overview');
 const apiSymbols = page.api ?? [];
 const optionalImports = {
   text: 'github.com/vivaui/viva/text',
@@ -69,11 +84,16 @@ const optionalImports = {
       </a>
     </div>
   </div>
+  {overview && <div class="doc-section component-overview" id="component-overview">
+    <Preview {locale} componentID={page.ID} title={page.Title} example={overview} revision={page.Revision} height={overview.Height} client:load />
+  </div>}
+  {doc && <div class="doc-section prose doc-content"><doc.Content /></div>}
+  {!doc && (<>
   <div class="doc-section">
-    {page.Examples.map(example => <section class="example-section" aria-labelledby={`example-${example.ID}`}>
+    {page.Examples.filter(example => example.ID !== 'overview').map(example => <section class="example-section" aria-labelledby={`example-${example.ID}`}>
       <h3 id={`example-${example.ID}`}>{example.Title}<a class="heading-anchor" href={`#example-${example.ID}`} aria-label={example.Title}>#</a></h3>
       <p class="example-summary">{example.Description}</p>
-      <Preview {locale} componentID={page.ID} title={page.Title} example={example.Snippet && /components\.|Begin/.test(example.Snippet) ? {...example, Snippet: undefined} : example} revision={page.Revision} height={example.Height} client:load />
+      {!overview && <Preview {locale} componentID={page.ID} title={page.Title} example={example.Snippet && /components\.|Begin/.test(example.Snippet) ? {...example, Snippet: undefined} : example} revision={page.Revision} height={example.Height} client:load />}
       {(() => {
         const own = example.Snippet && !/components\.|Begin/.test(example.Snippet);
         const localized = locale === 'zh' ? example.PageSnippetZh : example.PageSnippet;
@@ -90,14 +110,10 @@ const optionalImports = {
       })()}
     </section>)}
   </div>
-  <section class="doc-section" aria-labelledby="installation">
-    <h2 id="installation">{text.installation}</h2><p class="section-intro">{page.InstallCommand ? text.installHint : text.installUnavailable}</p>
-    {page.InstallCommand && <div class="code-block"><div class="code-toolbar"><span>{text.repositoryCommand}</span><CopyButton text={page.InstallCommand} label={text.copyInstall} {locale} client:load /></div><pre class="source-code command-code" tabindex="0" role="region" aria-label={text.installCommand}><code>{page.InstallCommand}</code></pre></div>}
-  </section>
   {sections.map(section => <section class="doc-section prose" aria-labelledby={`section-${section.ID}`}>
     <h2 id={`section-${section.ID}`}>{section.Title}<a class="heading-anchor" href={`#section-${section.ID}`} aria-label={section.Title}>#</a></h2><p>{section.Text}</p>{section.Items && section.Items.length > 0 && <ul>{section.Items.map(item => <li>{item}</li>)}</ul>}
   </section>)}
+  </>)}
   {apiSymbols.length > 0 && <ComponentAPI symbols={apiSymbols} {locale} />}
-  <section class="doc-section" aria-labelledby="page-keyboard"><h2 id="page-keyboard">{text.keyboard}</h2><p class="section-intro">{text.keyboardIntro}</p></section>
-  <nav slot="toc" aria-label={text.toc}><p class="toc-heading">{text.toc}</p>{page.Examples.map(example => <a class="toc-example" href={`#example-${example.ID}`}>{example.Title}</a>)}<a href="#installation">{text.installation}</a>{sections.map(section => <a href={`#section-${section.ID}`}>{section.Title}</a>)}{apiSymbols.length > 0 && <a href="#api">{apiText.apiTable}</a>}<a href="#page-keyboard">{text.keyboard}</a></nav>
+  <nav slot="toc" aria-label={text.toc}><p class="toc-heading">{text.toc}</p>{overview && <a href="#component-overview">{overview.Title}</a>}{doc ? doc.headings.filter(heading => heading.depth <= 3).map(heading => <a href={`#${heading.slug}`}>{heading.text}</a>) : <>{page.Examples.filter(example => example.ID !== 'overview').map(example => <a class="toc-example" href={`#example-${example.ID}`}>{example.Title}</a>)}{sections.map(section => <a href={`#section-${section.ID}`}>{section.Title}</a>)}</>}{apiSymbols.length > 0 && <a href="#api">{apiText.apiTable}</a>}</nav>
 </DocsLayout>

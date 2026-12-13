@@ -32,7 +32,7 @@ case 3:
     card.Failed()
 }
 card.OnClick(m.nextState)
-card.View(c, "product-demo.mov").FillWidth()`, PageSnippetZh: `// m.attachment* 在 model 中用 attachment.New() 创建。
+card.View("product-demo.mov").FillWidth()`, PageSnippetZh: `// m.attachment* 在 model 中用 attachment.New() 创建。
 card := m.attachment
 states := [...]string{"2.4 MB · 已完成", "正在上传 · 64%", "正在生成预览", "上传失败 · 点击重试"}
 card.Reset().ID(m.fileID).Title("product-demo.mov").Meta(states[m.fileState]).File()
@@ -45,7 +45,7 @@ case 3:
     card.Failed()
 }
 card.OnClick(m.nextState)
-card.View(c, "product-demo.mov").FillWidth()`},
+card.View("product-demo.mov").FillWidth()`},
 		{ID: "variants", Title: "尺寸与方向", Description: "展示小型文件与竖向图片附件。", Snippet: `components.BeginAttachment(canvas, theme, tree.ID(page, "notes"), bounds,
     components.AttachmentData{
         Name: "release-notes.md", Description: "18 KB · Markdown",
@@ -59,16 +59,16 @@ components.BeginAttachment(canvas, theme, tree.ID(page, "cover"), cover,
     }).Paint()`, PageSnippet: `// m.attachment* were made with attachment.New() in the model.
 file := m.smallAttachment
 file.Reset().ID(m.notesID).Title("release-notes.md").Meta("18 KB · Markdown").File().Small()
-file.View(c, "release-notes.md")
+file.View("release-notes.md")
 cover := m.coverAttachment
 cover.Reset().ID(m.coverID).Title("cover.png").Meta("1200 × 1200").Image().Idle().Vertical()
-cover.View(c, "cover.png")`, PageSnippetZh: `// m.attachment* 在 model 中用 attachment.New() 创建。
+cover.View("cover.png")`, PageSnippetZh: `// m.attachment* 在 model 中用 attachment.New() 创建。
 file := m.smallAttachment
 file.Reset().ID(m.notesID).Title("release-notes.md").Meta("18 KB · Markdown").File().Small()
-file.View(c, "release-notes.md")
+file.View("release-notes.md")
 cover := m.coverAttachment
 cover.Reset().ID(m.coverID).Title("cover.png").Meta("1200 × 1200").Image().Idle().Vertical()
-cover.View(c, "cover.png")`},
+cover.View("cover.png")`},
 		{ID: "actions", Title: "操作与分组", Description: "附件上的删除、重试按钮，以及一行并排的附件组。", Snippet: `group := components.BeginAttachmentGroup(theme, bounds)
 for index, data := range attachments {
     card := components.BeginAttachment(canvas, theme, items.At(index), gfx.Rect{}, data)
@@ -89,12 +89,12 @@ for index, name := range [...]string{"release-notes.md", "cover.png", "report.pd
     group.Add().ID(m.itemIDs[index]).ExtraSmall().Title(name).Meta("18 KB").
         Action(m.removeIDs[index], "Remove "+name, m.crossIcon, func() { m.remove(index) })
 }
-group.View(c, "Attachments")
+group.View("Attachments")
 failed := m.failedAttachment
 failed.Reset().ID(m.failedID).Title("cover.png").Meta("Upload failed").
     Image().Failed().Vertical().
     Action(m.retryID, "Retry", m.retryIcon, m.retry)
-failed.View(c, "cover.png")`, PageSnippetZh: `group := m.attachmentGroup
+failed.View("cover.png")`, PageSnippetZh: `group := m.attachmentGroup
 group.Reset().Gap(12)
 for index, name := range [...]string{"release-notes.md", "cover.png", "report.pdf"} {
     if m.removed(index) {
@@ -103,12 +103,13 @@ for index, name := range [...]string{"release-notes.md", "cover.png", "report.pd
     group.Add().ID(m.itemIDs[index]).ExtraSmall().Title(name).Meta("18 KB").
         Action(m.removeIDs[index], "删除 "+name, m.crossIcon, func() { m.remove(index) })
 }
-group.View(c, "附件")
+group.View("附件")
 failed := m.failedAttachment
 failed.Reset().ID(m.failedID).Title("cover.png").Meta("上传失败").
     Image().Failed().Vertical().
     Action(m.retryID, "重试", m.retryIcon, m.retry)
-failed.View(c, "cover.png")`},
+failed.View("cover.png")`},
+		{ID: "overview", Title: "总览", Description: "传输状态、尺寸方向与操作分组在一个窗口里。", Height: 760},
 	},
 }
 
@@ -186,14 +187,18 @@ func attachmentDemoFor(state *State) *attachmentDemo {
 
 func (state *State) paintAttachment(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
 	demo := attachmentDemoFor(state)
-	state.drawPage(canvas, theme, size, 560, state.Text("Attachment · 生产资源摘要", "Attachment · Production resource summary"), func(c ui.C) {
+	if state.exampleID == "overview" {
+		state.paintAttachmentOverview(canvas, theme, size, demo)
+		return
+	}
+	state.drawPage(canvas, theme, size, 560, state.Text("Attachment · 生产资源摘要", "Attachment · Production resource summary"), func() {
 		switch state.exampleID {
 		case "variants":
 			demo.small.Reset().ID(attachmentItem.At(0)).Title("release-notes.md").Meta("18 KB · Markdown").File().Small()
 			demo.cover.Reset().ID(attachmentItem.At(1)).Title("cover.png").Meta("1200 × 1200").Image().Idle().Vertical()
-			ui.Row(c).Gap(12).Items(ui.Start).Children(func() {
-				demo.small.View(c, "release-notes.md")
-				demo.cover.View(c, "cover.png")
+			ui.Row().Gap(12).Items(ui.Start).Children(func() {
+				demo.small.View("release-notes.md")
+				demo.cover.View("cover.png")
 			})
 		case "actions":
 			group := demo.group
@@ -208,9 +213,9 @@ func (state *State) paintAttachment(canvas *gfx.Canvas, theme gfx.Theme, size gf
 			demo.failed.Reset().ID(attachmentItem.At(3)).Title("cover.png").Meta(state.Text("上传失败", "Upload failed")).
 				Image().Failed().Vertical().
 				Action(attachmentRetry, demo.retryLabel, attachmentRetryIcon, demo.retry)
-			ui.Column(c).Gap(12).Items(ui.Start).Children(func() {
-				group.View(c, state.Text("附件", "Attachments"))
-				demo.failed.View(c, "cover.png")
+			ui.Column().Gap(12).Items(ui.Start).Children(func() {
+				group.View(state.Text("附件", "Attachments"))
+				demo.failed.View("cover.png")
 			})
 		default:
 			index := int(state.values[0])
@@ -231,7 +236,64 @@ func (state *State) paintAttachment(canvas *gfx.Canvas, theme gfx.Theme, size gf
 				card.Failed()
 			}
 			card.OnClick(demo.next)
-			card.View(c, "product-demo.mov").FillWidth()
+			card.View("product-demo.mov").FillWidth()
 		}
+	})
+}
+
+// paintAttachmentOverview draws the transfer states, the size and orientation
+// variants and the action group in one window. The sections use distinct item
+// ids so their hits never overlap.
+func (state *State) paintAttachmentOverview(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, demo *attachmentDemo) {
+	section := func(title string) {
+		ui.Text(title).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+	}
+	state.drawPage(canvas, theme, size, 560, state.Text("Attachment · 生产资源摘要", "Attachment · Production resource summary"), func() {
+		index := int(state.values[0])
+		descriptions := [...]string{
+			state.Text("2.4 MB · 已完成", "2.4 MB · Complete"),
+			state.Text("正在上传 · 64%", "Uploading · 64%"),
+			state.Text("正在生成预览", "Generating preview"),
+			state.Text("上传失败 · 点击重试", "Upload failed · Click to retry"),
+		}
+		section(state.Text("文件状态", "Transfer states"))
+		card := demo.card
+		card.Reset().ID(attachmentItem.At(9)).Title("product-demo.mov").Meta(descriptions[index]).File()
+		switch index {
+		case 1:
+			card.Uploading(0.64)
+		case 2:
+			card.Processing()
+		case 3:
+			card.Failed()
+		}
+		card.OnClick(demo.next)
+		card.View("product-demo.mov").FillWidth()
+
+		section(state.Text("尺寸与方向", "Sizes and orientation"))
+		demo.small.Reset().ID(attachmentItem.At(10)).Title("release-notes.md").Meta("18 KB · Markdown").File().Small()
+		demo.cover.Reset().ID(attachmentItem.At(11)).Title("cover.png").Meta("1200 × 1200").Image().Idle().Vertical()
+		ui.Row().Gap(12).Items(ui.Start).Children(func() {
+			demo.small.View("release-notes.md")
+			demo.cover.View("cover.png")
+		})
+
+		section(state.Text("操作与分组", "Actions and groups"))
+		group := demo.group
+		group.Reset().Gap(12)
+		for item, name := range attachmentNames {
+			if state.flags&(1<<item) != 0 {
+				continue
+			}
+			group.Add().ID(attachmentItem.At(item)).ExtraSmall().Title(name).Meta("18 KB").File().
+				Action(attachmentRemove.At(item), demo.removeLabels[item], attachmentCrossIcon, demo.remove[item])
+		}
+		demo.failed.Reset().ID(attachmentItem.At(3)).Title("cover.png").Meta(state.Text("上传失败", "Upload failed")).
+			Image().Failed().Vertical().
+			Action(attachmentRetry, demo.retryLabel, attachmentRetryIcon, demo.retry)
+		ui.Column().Gap(12).Items(ui.Start).Children(func() {
+			group.View(state.Text("附件", "Attachments"))
+			demo.failed.View("cover.png")
+		})
 	})
 }

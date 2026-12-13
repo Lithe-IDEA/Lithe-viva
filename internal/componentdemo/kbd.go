@@ -13,37 +13,42 @@ var kbdComponent = Component{
 		{ID: "default", Title: "快捷键", Description: "使用生产 KbdGroup 组合平台快捷键。", Snippet: `group := components.BeginKbdGroup(canvas, theme, bounds)
 group.Add("⌘")
 group.Add("⇧")
-group.Add("P")`, PageSnippet: `ui.Text(c, "Open the command palette").Muted()
-ui.Kbd(c, "⌘", "⇧", "P")`, PageSnippetZh: `ui.Text(c, "打开命令面板").Muted()
-ui.Kbd(c, "⌘", "⇧", "P")`},
+group.Add("P")`, PageSnippet: `ui.Text("Open the command palette").Muted()
+ui.Kbd("⌘", "⇧", "P")`, PageSnippetZh: `ui.Text("打开命令面板").Muted()
+ui.Kbd("⌘", "⇧", "P")`},
 		{ID: "keys", Title: "常用按键", Description: "单键和长标签均按内容自然伸展。", Snippet: `x := bounds.X
 for _, key := range []string{"Esc", "Enter", "Space", "⌥ Option"} {
     rect := gfx.Rect{X: x, Y: bounds.Y, Height: bounds.Height}
     keycap := components.Kbd(canvas, theme, rect, key)
     x += keycap.Width + 10
-}`, PageSnippet: `ui.Row(c).Gap(10).Children(func() {
-    ui.Kbd(c, "Esc")
-    ui.Kbd(c, "Enter")
-    ui.Kbd(c, "Space")
-    ui.Kbd(c, "⌥ Option")
-})`, PageSnippetZh: `ui.Row(c).Gap(10).Children(func() {
-    ui.Kbd(c, "Esc")
-    ui.Kbd(c, "Enter")
-    ui.Kbd(c, "Space")
-    ui.Kbd(c, "⌥ Option")
+}`, PageSnippet: `ui.Row().Gap(10).Children(func() {
+    ui.Kbd("Esc")
+    ui.Kbd("Enter")
+    ui.Kbd("Space")
+    ui.Kbd("⌥ Option")
+})`, PageSnippetZh: `ui.Row().Gap(10).Children(func() {
+    ui.Kbd("Esc")
+    ui.Kbd("Enter")
+    ui.Kbd("Space")
+    ui.Kbd("⌥ Option")
 })`},
+		{ID: "overview", Title: "总览", Description: "快捷键组合与常用按键在一个窗口里。", Height: 168},
 	},
 }
 
 func (state *State) paintKbd(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
+	if state.exampleID == "overview" {
+		state.paintKbdOverview(canvas, theme, size)
+		return
+	}
 	var row ui.Box
-	state.drawPage(canvas, theme, size, 560, state.Text("Kbd · 系统快捷键", "Kbd · System shortcuts"), func(c ui.C) {
+	state.drawPage(canvas, theme, size, 560, state.Text("Kbd · 系统快捷键", "Kbd · System shortcuts"), func() {
 		if state.exampleID == "default" {
-			row = ui.Slot(c).FillWidth().Height(theme.Metrics.FontSizeS + 9)
-			ui.Text(c, state.Text("打开命令面板", "Open the command palette")).FontSize(theme.Metrics.FontSizeS).Muted()
+			row = ui.Slot().FillWidth().Height(theme.Metrics.FontSizeS + 9)
+			ui.Text(state.Text("打开命令面板", "Open the command palette")).FontSize(theme.Metrics.FontSizeS).Muted()
 			return
 		}
-		row = ui.Slot(c).FillWidth().Height(theme.Metrics.FontSizeS + 9)
+		row = ui.Slot().FillWidth().Height(theme.Metrics.FontSizeS + 9)
 	})
 	bounds := row.Rect()
 	if state.exampleID == "default" {
@@ -58,4 +63,27 @@ func (state *State) paintKbd(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size)
 		keycap := components.Kbd(canvas, theme, gfx.Rect{X: x, Y: bounds.Y, Height: bounds.Height}, key)
 		x += keycap.Width + 10
 	}
+}
+
+// paintKbdOverview draws the shortcut combination and the common keys in one
+// window.
+func (state *State) paintKbdOverview(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
+	section := func(title string) {
+		ui.Text(title).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+	}
+	state.drawPage(canvas, theme, size, 560, state.Text("Kbd · 系统快捷键", "Kbd · System shortcuts"), func() {
+		section(state.Text("快捷键", "Shortcut"))
+		ui.Row().Gap(10).Items(ui.Center).Children(func() {
+			ui.Text(state.Text("打开命令面板", "Open the command palette")).FontSize(theme.Metrics.FontSizeS).Muted()
+			ui.Kbd("⌘", "⇧", "P")
+		})
+
+		section(state.Text("常用按键", "Common keys"))
+		ui.Flow().Gap(10).Children(func() {
+			ui.Kbd("Esc")
+			ui.Kbd("Enter")
+			ui.Kbd("Space")
+			ui.Kbd("⌥ Option")
+		})
+	})
 }

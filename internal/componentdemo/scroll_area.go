@@ -16,22 +16,22 @@ area := components.BeginScrollArea(canvas, theme, viewport, contentSize).
 geometry := area.BeginContent()
 canvas.Label("Window created", geometry.Content,
     gfx.TextStyle{Size: theme.Metrics.FontSizeM, Color: theme.Foreground})
-area.EndContent()`, PageSnippet: `ui.Scroll(c).Height(220).Scrollbars().Label("Scrollable activity").Children(func() {
+area.EndContent()`, PageSnippet: `ui.Scroll().Height(220).Scrollbars().Label("Scrollable activity").Children(func() {
     for _, label := range [...]string{
         "Window created", "Scene retained", "Layout cache hit", "Text shaped",
         "Input routed", "Frame submitted", "GPU idle", "Resources released",
     } {
-        ui.Row(c).Height(50).PadX(12).Items(ui.Center).Children(func() {
-            ui.Text(c, label)
+        ui.Row().Height(50).PadX(12).Items(ui.Center).Children(func() {
+            ui.Text(label)
         })
     }
-})`, PageSnippetZh: `ui.Scroll(c).Height(220).Scrollbars().Label("Scrollable activity").Children(func() {
+})`, PageSnippetZh: `ui.Scroll().Height(220).Scrollbars().Label("Scrollable activity").Children(func() {
     for _, label := range [...]string{
         "Window created", "Scene retained", "Layout cache hit", "Text shaped",
         "Input routed", "Frame submitted", "GPU idle", "Resources released",
     } {
-        ui.Row(c).Height(50).PadX(12).Items(ui.Center).Children(func() {
-            ui.Text(c, label)
+        ui.Row().Height(50).PadX(12).Items(ui.Center).Children(func() {
+            ui.Text(label)
         })
     }
 })`},
@@ -43,25 +43,26 @@ area := components.BeginScrollArea(canvas, theme, viewport, contentSize).
 geometry := area.BeginContent()
 canvas.Label("Window created", geometry.Content,
     gfx.TextStyle{Size: theme.Metrics.FontSizeM, Color: theme.Foreground})
-area.EndContent()`, PageSnippet: `ui.Scroll(c).Height(220).Sideways().Scrollbars().Label("Scrollable activity").Children(func() {
+area.EndContent()`, PageSnippet: `ui.Scroll().Height(220).Sideways().Scrollbars().Label("Scrollable activity").Children(func() {
     for _, label := range [...]string{
         "Window created", "Scene retained", "Layout cache hit", "Text shaped",
         "Input routed", "Frame submitted", "GPU idle", "Resources released",
     } {
-        ui.Row(c).Width(c.Bounds().Width + 180).Height(50).PadX(12).Items(ui.Center).Children(func() {
-            ui.Text(c, label)
+        ui.Row().Width(ui.PageBounds().Width + 180).Height(50).PadX(12).Items(ui.Center).Children(func() {
+            ui.Text(label)
         })
     }
-})`, PageSnippetZh: `ui.Scroll(c).Height(220).Sideways().Scrollbars().Label("Scrollable activity").Children(func() {
+})`, PageSnippetZh: `ui.Scroll().Height(220).Sideways().Scrollbars().Label("Scrollable activity").Children(func() {
     for _, label := range [...]string{
         "Window created", "Scene retained", "Layout cache hit", "Text shaped",
         "Input routed", "Frame submitted", "GPU idle", "Resources released",
     } {
-        ui.Row(c).Width(c.Bounds().Width + 180).Height(50).PadX(12).Items(ui.Center).Children(func() {
-            ui.Text(c, label)
+        ui.Row().Width(ui.PageBounds().Width + 180).Height(50).PadX(12).Items(ui.Center).Children(func() {
+            ui.Text(label)
         })
     }
 })`},
+		{ID: "overview", Title: "总览", Description: "纵向与双轴滚动切换查看。", Height: 320},
 	},
 }
 
@@ -90,16 +91,62 @@ func scrollAreaDemoFor(state *State) *scrollAreaDemo {
 	return demo
 }
 
+var scrollAreaMode = tree.Sub(tree.Feature("scroll-area"), tree.Name("mode"))
+
+var scrollAreaModes = [2]string{"vertical", "both-axes"}
+
+func scrollAreaModeAt(value int32) string {
+	index := int(value)
+	if index < 0 || index >= len(scrollAreaModes) {
+		return scrollAreaModes[0]
+	}
+	return scrollAreaModes[index]
+}
+
+// paintScrollAreaControls draws the mode buttons of the overview.
+func (state *State) paintScrollAreaControls() {
+	labels := [2][2]string{{"纵向", "Vertical"}, {"双轴", "Both axes"}}
+	ui.Flow().Gap(6).Children(func() {
+		for index, mode := range scrollAreaModes {
+			label := state.Text(labels[index][0], labels[index][1])
+			button := ui.Button(label).Small().Hit(scrollAreaMode.At(index), label)
+			if scrollAreaModeAt(state.values[1]) == mode {
+				button = button.Secondary()
+			} else {
+				button = button.Ghost()
+			}
+			if button.Clicked() {
+				state.values[1] = int32(index)
+			}
+		}
+	})
+}
+
 func (state *State) paintScrollArea(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
-	both := state.exampleID == "both-axes"
+	if state.exampleID == "overview" {
+		state.paintScrollAreaMode(canvas, theme, size, scrollAreaModeAt(state.values[1]), true)
+		return
+	}
+	state.paintScrollAreaMode(canvas, theme, size, state.exampleID, false)
+}
+
+// paintScrollAreaMode paints one scroll example, and the mode buttons when
+// withControls is set.
+func (state *State) paintScrollAreaMode(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, mode string, withControls bool) {
+	both := mode == "both-axes"
 	labels := [8]string{
 		"Window created", "Scene retained", "Layout cache hit", "Text shaped",
 		"Input routed", "Frame submitted", "GPU idle", "Resources released",
 	}
 	demo := scrollAreaDemoFor(state)
 	var area ui.Box
-	state.drawPage(canvas, theme, size, 560, "Recent activity", func(c ui.C) {
-		scroll := ui.Scroll(c).Height(220).Scrollbars().Hit(scrollAreaViewport, "Scrollable activity").ScrollbarIDs(scrollAreaVertical, scrollAreaHorizontal)
+	state.drawPage(canvas, theme, size, 560, "Recent activity", func() {
+		if withControls {
+			state.paintScrollAreaControls()
+			mode = scrollAreaModeAt(state.values[1])
+			both = mode == "both-axes"
+		}
+		scroll := ui.Scroll().Height(220).Scrollbars().Hit(scrollAreaViewport, "Scrollable activity").ScrollbarIDs(scrollAreaVertical, scrollAreaHorizontal)
 		if both {
 			scroll = scroll.Sideways()
 		}
@@ -107,12 +154,12 @@ func (state *State) paintScrollArea(canvas *gfx.Canvas, theme gfx.Theme, size gf
 		demo.scroller = scroll.ScrollState()
 		scroll.Children(func() {
 			for _, label := range labels {
-				row := ui.Row(c).Height(50).PadX(12).Items(ui.Center)
+				row := ui.Row().Height(50).PadX(12).Items(ui.Center)
 				if both {
-					row = row.Width(c.Bounds().Width + 180)
+					row = row.Width(ui.PageBounds().Width + 180)
 				}
 				row.Children(func() {
-					ui.Text(c, label)
+					ui.Text(label)
 				})
 			}
 		})

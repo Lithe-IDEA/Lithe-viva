@@ -121,7 +121,7 @@ func BeginTabs(canvas *gfx.Canvas, theme gfx.Theme, bounds gfx.Rect, options []T
 // index: selected is the number of the active tab, or -1. Paint reports the tab
 // that was clicked:
 //
-//	if index, ok := components.BeginTabList(c, theme, bounds, tabs, labels, current).Paint().Clicked(); ok {
+//	if index, ok := components.BeginTabList(theme, bounds, tabs, labels, current).Paint().Clicked(); ok {
 //		current = index
 //	}
 func BeginTabList(canvas *gfx.Canvas, theme gfx.Theme, bounds gfx.Rect, list gfx.Scope, labels []string, selected int) Tabs {
@@ -417,7 +417,7 @@ func (tabs Tabs) contentWidth(option TabOption) float32 {
 	if !option.IconOnly {
 		width = tabs.canvas.TextWidthWeight(option.Label, tabs.paint.fontSize, tabs.paint.weight)
 	}
-	if len(option.Icon.Commands) > 0 || len(option.Icon.Layers) > 0 {
+	if option.Icon.HasContent() {
 		width += tabs.paint.fontSize
 		if option.Label != "" && !option.IconOnly {
 			width += 6
@@ -433,7 +433,7 @@ func (tabs Tabs) paintContent(option TabOption, trigger gfx.Rect, style gfx.Text
 	b := gfx.Rect{X: trigger.X + tabs.paint.triggerPadding, Y: trigger.Y, Width: max(0, trigger.Width-tabs.paint.triggerPadding*2), Height: trigger.Height}
 	tabs.canvas.Clip(trigger)
 	defer tabs.canvas.Unclip()
-	if len(option.Icon.Commands) == 0 && len(option.Icon.Layers) == 0 {
+	if !option.Icon.HasContent() {
 		if tabs.direction == TabsVertical {
 			tabs.canvas.Label(option.Label, b, style)
 		} else {

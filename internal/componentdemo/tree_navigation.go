@@ -25,7 +25,7 @@ rows := 1
 if m.expanded {
     rows = 4
 }
-ui.Tree(c, &m.tree, rows, m.label, nil).TreeKeys(false)
+ui.Tree(&m.tree, rows, m.label, nil).TreeKeys(false)
 
 // m.key is the key event's key.
 items := []ui.TreeNavigationItem{
@@ -51,7 +51,7 @@ rows := 1
 if m.expanded {
     rows = 4
 }
-ui.Tree(c, &m.tree, rows, m.label, nil).TreeKeys(false)
+ui.Tree(&m.tree, rows, m.label, nil).TreeKeys(false)
 
 // m.key 是按键事件的键。
 items := []ui.TreeNavigationItem{
@@ -73,6 +73,7 @@ if handled {
     m.selected = next
     return gfx.EventResult{Focus: m.tree.RowID(next), FocusVisible: true, Handled: true, Repaint: true}
 }`},
+		{ID: "overview", Title: "总览", Description: "树的键盘导航：方向键展开、收起与移动。", Height: 168},
 	},
 }
 
@@ -100,6 +101,13 @@ func treeNavigationDemoFor(state *State) *treeNavigationDemo {
 	demo.label = demo.nameOf
 	demo.state.Node = demo.node
 	treeNavigationDemos[state] = demo
+	if state.exampleID == "overview" {
+		// The overview opens on the expanded branch, so the window shows the
+		// rows the arrow keys move through. The default example starts
+		// collapsed because it demonstrates the key that expands a branch.
+		state.flags |= 1
+		state.values[0] = 2
+	}
 	return demo
 }
 
@@ -138,11 +146,11 @@ func (state *State) paintTreeNavigation(canvas *gfx.Canvas, theme gfx.Theme, siz
 	if demo.expanded {
 		rows = 4
 	}
-	state.drawPage(canvas, theme, size, 440, state.Text("Tree Navigation · 键盘导航", "Tree Navigation · Keyboard"), func(c ui.C) {
-		ui.Tree(c, &demo.state, rows, demo.label, nil).
+	state.drawPage(canvas, theme, size, 440, state.Text("Tree Navigation · 键盘导航", "Tree Navigation · Keyboard"), func() {
+		ui.Tree(&demo.state, rows, demo.label, nil).
 			FillWidth().Height(float32(rows) * demo.height).
 			TreeKeys(false)
-		caption(c, state.Text("聚焦行后，使用方向键浏览、展开或收起。", "Focus a row and use the arrow keys to move, expand, or collapse."))
+		caption(state.Text("聚焦行后，使用方向键浏览、展开或收起。", "Focus a row and use the arrow keys to move, expand, or collapse."))
 	})
 	if i, ok := demo.state.Toggled(); ok && i == 0 {
 		state.flags ^= 1

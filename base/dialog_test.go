@@ -30,7 +30,7 @@ func TestDialogIsPaintedLikeTheComponent(t *testing.T) {
 			d.Body(func() { f.Text("Body text") })
 			d.Footer(func() {
 				f.Button(dlgNo, "Cancel").Outline()
-				f.Button(dlgYes, "Delete").Destructive()
+				f.Button(dlgYes, "Delete").Danger()
 			})
 		})
 
@@ -42,8 +42,8 @@ func TestDialogIsPaintedLikeTheComponent(t *testing.T) {
 		layout := dialog.Begin("Delete host?", description)
 		direct.Label("Body text", gfx.Rect{X: layout.Body.X, Y: layout.Body.Y, Width: layout.Body.Width, Height: theme.Metrics.FontSizeM + 7}, gfx.TextStyle{Size: theme.Metrics.FontSizeM, Color: theme.Foreground})
 		dialog.Actions(layout,
-			components.ButtonAction{ID: dlgNo, Label: "Cancel", Variant: components.ButtonOutline},
-			components.ButtonAction{ID: dlgYes, Label: "Delete", Variant: components.ButtonDestructive})
+			components.ButtonAction{ID: dlgNo, Label: "Cancel", Variant: components.ButtonDefault},
+			components.ButtonAction{ID: dlgYes, Label: "Delete", Variant: components.ButtonDanger})
 		dialog.End()
 
 		sameCanvas(t, "description "+description, flexed, direct)
@@ -116,7 +116,7 @@ func TestDialogReportsDismissalAndTheButtonsAreClicked(t *testing.T) {
 			d := f.Dialog(DialogSpec{Title: "Delete host?", Width: 400, Scope: dlgScope.ID(tree.Name("scope")), DismissID: dlgNo, CloseID: dlgClose})
 			d.Footer(func() {
 				f.Button(dlgNo, "Cancel").Outline()
-				deleted = f.Button(dlgYes, "Delete").Destructive().Clicked()
+				deleted = f.Button(dlgYes, "Delete").Danger().Clicked()
 			})
 			dismissed = d.Dismissed()
 		})
@@ -177,17 +177,24 @@ func TestDialogRaisesTheLayerOfWhatIsInsideIt(t *testing.T) {
 
 func TestDialogAllocatesNothingOnceWarm(t *testing.T) {
 	var view View
+	var frame *Frame
+	// The parts are kept for a later paint, as a Memo's function is: they are
+	// made once, as an application that wants a steady paint free of
+	// allocations makes them.
+	body := func() { frame.Text("Body") }
+	footer := func() {
+		frame.Button(dlgNo, "Cancel").Outline()
+		frame.Button(dlgYes, "Delete").Danger()
+	}
 	canvas := testCanvas()
 	theme := gfx.LightTheme()
 	run := func() {
 		canvas.Reset()
 		view.Draw(canvas, theme, gfx.Rect{Width: 640, Height: 400}, func(f *Frame) {
+			frame = f
 			d := f.Dialog(DialogSpec{Title: "Delete host?", Description: "Sure?", Width: 400, Scope: dlgScope.ID(tree.Name("scope")), DismissID: dlgNo, CloseID: dlgClose})
-			d.Body(func() { f.Text("Body") })
-			d.Footer(func() {
-				f.Button(dlgNo, "Cancel").Outline()
-				f.Button(dlgYes, "Delete").Destructive()
-			})
+			d.Body(body)
+			d.Footer(footer)
 		})
 	}
 	run()
@@ -208,7 +215,7 @@ func BenchmarkDialogPage(b *testing.B) {
 			d.Body(func() { f.Text("Body") })
 			d.Footer(func() {
 				f.Button(dlgNo, "Cancel").Outline()
-				f.Button(dlgYes, "Delete").Destructive()
+				f.Button(dlgYes, "Delete").Danger()
 			})
 		})
 	}

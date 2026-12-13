@@ -109,7 +109,12 @@ for (const locale of ['zh', 'en']) {
     const html = readPage(`${locale}/`);
     assert.ok(html.includes(`<html lang="${lang(locale)}"`));
     for (const language of ['zh', 'en']) assert.ok(html.includes(`href="/${language}/"`));
-    for (const text of ['1,697,506', 'macOS', 'Windows', 'Linux']) assert.ok(html.includes(text), `missing ${text}`);
+    // The stripped size and the byte count live in home.ts; the page must show the
+    // value it declares instead of a number typed a second time here.
+    const strippedSizes = [...readFileSync(new URL('./src/lib/home.ts', import.meta.url), 'utf8').matchAll(/binary: \{ label: '[^']*', value: '([^']+)'/g)].map(match => match[1]);
+    assert.ok(strippedSizes.length > 0, 'the home page declares no stripped size');
+    assert.ok(strippedSizes.some(size => html.includes(`<dd>${size}</dd>`)), 'the stripped size is missing');
+    for (const text of ['macOS', 'Windows', 'Linux']) assert.ok(html.includes(text), `missing ${text}`);
     assert.ok(html.includes(`href="/${locale}/docs/getting-started/"`));
     // The count is derived from the catalog, so a hardcoded number or a missing
     // stat fails here instead of drifting.
@@ -201,12 +206,29 @@ for (const locale of ['zh', 'en']) {
       assert.ok(html.includes(`<html lang="${locale === 'zh' ? 'zh-CN' : 'en'}"`));
       for (const language of ['zh', 'en']) assert.ok(html.includes(`href="/${language}/ui/${page.ID}/"`));
       assert.doesNotMatch(html, /<select\b/);
-      assert.equal([...html.matchAll(/class="example-section"/g)].length, page.Examples.length);
-      assert.equal([...html.matchAll(/class="example-demo"/g)].length, page.Examples.length);
-      assert.equal([...html.matchAll(/class="code-block usage-block"/g)].length, page.Examples.length);
-      for (const example of page.Examples) {
-        assert.ok(html.includes(`id="example-${example.ID}"`));
+      // A hand-written page owns its prose and code; other pages render one
+      // section per generated example. Either way the preview is one window.
+      const overview = page.Examples.some(example => example.ID === 'overview');
+      const handwritten = html.includes('doc-content');
+      if (handwritten) {
+        assert.equal([...html.matchAll(/class="example-section"/g)].length, 0);
+        assert.equal([...html.matchAll(/class="code-block usage-block"/g)].length, 0);
+        assert.equal([...html.matchAll(/class="example-demo"/g)].length, overview ? 1 : 0);
+      } else {
+        const sections = overview ? page.Examples.length - 1 : page.Examples.length;
+        assert.equal([...html.matchAll(/class="example-section"/g)].length, sections);
+        assert.equal([...html.matchAll(/class="example-demo"/g)].length, overview ? 1 : sections);
+        assert.equal([...html.matchAll(/class="code-block usage-block"/g)].length, sections);
+        for (const example of page.Examples) {
+          if (example.ID === 'overview') continue;
+          assert.ok(html.includes(`id="example-${example.ID}"`));
+        }
       }
+      if (overview) assert.ok(html.includes('id="component-overview"'));
+      // Every component page must present at least one live window: a
+      // hand-written page keeps its overview, a generated one keeps its
+      // example previews.
+      assert.ok(html.includes('class="example-demo"'), `${page.ID} shows no preview window`);
       const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
       assert.equal(new Set(ids).size, ids.length);
       for (const match of html.matchAll(/href="(\/[^"?#]+)"/g)) {
@@ -331,9 +353,27 @@ test('every page opts out of Cloudflare email obfuscation around its body', () =
     }
   }
   // The version is the one the README names as current, so a release changes it in one place.
-  const current = /The current release is `(v\d+\.\d+\.\d+)`/.exec(readFileSync(new URL('../README.md', import.meta.url), 'utf8'))?.[1];
+  const current = /the current (?:release|one) is `(v\d+\.\d+\.\d+)`/i.exec(readFileSync(new URL('../README.md', import.meta.url), 'utf8'))?.[1];
   assert.ok(current, 'the README names no current release');
   assert.ok(readPage('en/docs/getting-started/').includes(`viva@${current}`), 'the install command lost its version');
+});
+
+test('the versioned main site keeps a preview on every component page', () => {
+  // The main copy pairs the catalog of its own commit with the current
+  // hand-written pages. A catalog kept from an earlier commit has no overview
+  // for them, and every page then renders without a window. A plain local
+  // build has no version copies.
+  const main = new URL('versions/main/', output);
+  if (!existsSync(main)) return;
+  for (const locale of ['zh', 'en']) {
+    const pages = readdirSync(new URL(`${locale}/ui/`, main), { withFileTypes: true })
+      .filter(entry => entry.isDirectory()).map(entry => entry.name);
+    assert.ok(pages.length > 0, `the versioned main site has no ${locale} component pages`);
+    for (const id of pages) {
+      const html = readPage(`versions/main/${locale}/ui/${id}/`);
+      assert.ok(html.includes('class="example-demo"'), `${locale}/${id} shows no preview window in the versioned main site`);
+    }
+  }
 });
 
 test('the crawler files describe the site that was built', () => {

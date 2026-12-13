@@ -9,8 +9,7 @@ import (
 // TreeDisclosure replaces the chevrons a tree draws for its branches: the icon of a
 // closed and of an open branch, their size, and the width of the column they occupy
 // before the row's content. Zero fields keep Viva's own chevrons (16 points in a 24
-// point column), so an application that ships IDEA's arrows can use them without
-// moving the rows.
+// point column), so custom icons can be used without moving the rows.
 type TreeDisclosure = base.TreeDisclosure
 
 // Tree paints a compact vertical hierarchy. Applications own the hierarchy,
@@ -25,6 +24,9 @@ type Tree struct {
 	indent     float32
 	disclosure TreeDisclosure
 	selected   gfx.Color // zero is the theme's Accent
+	// selectedForeground is the selected row's disclosure ink; zero is the
+	// theme's MutedForeground.
+	selectedForeground gfx.Color
 }
 
 // TreeRow is the geometry reserved for caller-owned row content.
@@ -37,9 +39,8 @@ type TreeRow struct {
 // BeginTree starts a tree declaration. Keep item IDs and flattened order stable
 // between paints so retained commands, hover, and focus remain stable.
 //
-// shadcn has no tree; the reference is the file tree of AI Elements, whose rows are
-// small ghost buttons (one control tall) and whose children are indented 16px
-// (ml-4). RowHeight and Indent override both.
+// Rows default to one control tall and children are indented by half a control
+// height. RowHeight and Indent override those defaults.
 func BeginTree(canvas *gfx.Canvas, theme gfx.Theme, bounds gfx.Rect) Tree {
 	return Tree{
 		canvas: canvas, theme: theme, bounds: bounds, cursorY: bounds.Y,
@@ -88,6 +89,14 @@ func (tree Tree) SelectedColor(color gfx.Color) Tree {
 	return tree
 }
 
+// SelectedForeground inks the selected row's disclosure in color instead of the
+// theme's MutedForeground, for a selected fill too light to read that ink on. A
+// zero color keeps the theme's; rows that are not selected keep it either way.
+func (tree Tree) SelectedForeground(color gfx.Color) Tree {
+	tree.selectedForeground = color
+	return tree
+}
+
 // Item paints one visible row and returns its caller-owned content area. The
 // component never walks children or allocates a backing model.
 func (tree *Tree) Item(item TreeItem) TreeRow {
@@ -127,6 +136,9 @@ func (tree *Tree) Item(item TreeItem) TreeRow {
 	if item.Branch {
 		contentX += tree.disclosureSlot()
 		color := tree.theme.MutedForeground
+		if item.Selected && tree.selectedForeground != (gfx.Color{}) {
+			color = tree.selectedForeground
+		}
 		if item.Disabled {
 			color.Alpha *= 0.50
 		}
@@ -167,13 +179,18 @@ func (tree *Tree) paintDisclosure(bounds gfx.Rect, expanded bool, color gfx.Colo
 	if tree.disclosure.Size > 0 {
 		size = tree.disclosure.Size
 	}
-	if expanded && len(tree.disclosure.Expanded.Commands) > 0 {
+	if expanded && hasDisclosureIcon(tree.disclosure.Expanded) {
 		icon = &tree.disclosure.Expanded
 	}
-	if !expanded && len(tree.disclosure.Collapsed.Commands) > 0 {
+	if !expanded && hasDisclosureIcon(tree.disclosure.Collapsed) {
 		icon = &tree.disclosure.Collapsed
 	}
 	paintChevronSized(tree.canvas, icon, bounds, size, color)
+}
+
+func hasDisclosureIcon(icon gfx.Icon) bool {
+	return len(icon.Commands) > 0 || len(icon.Layers) > 0 ||
+		icon.Bitmap != nil && icon.Bitmap.Width > 0 && icon.Bitmap.Height > 0
 }
 
 func paintTreeChevron(canvas *gfx.Canvas, bounds gfx.Rect, expanded bool, color gfx.Color) {

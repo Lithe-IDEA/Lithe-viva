@@ -17,6 +17,10 @@
   const canvasHeight = $derived(Math.max(measuredHeight ?? 0, height && height > 0 ? height : 0) || 260);
   const text = $derived(messages[locale]);
   let theme = $state<Theme>('light');
+  // The story controls of an overview example, in the window's title bar.
+  let previewSize = $state('medium');
+  let previewDisabled = $state(false);
+  let previewLoading = $state(false);
   let mounted = $state(false);
   let activated = $state(false);
   let resetVersion = $state(0);
@@ -24,9 +28,15 @@
   let message = $state('');
   let container = $state<HTMLDivElement>();
   let frameMount = $state<HTMLDivElement>();
+  let sizeMenu = $state<HTMLDetailsElement>();
   let activeFrame: HTMLIFrameElement | null = null;
   let timeout: ReturnType<typeof setTimeout> | undefined;
-  const path = $derived(previewPath(componentID, example.ID, theme, revision, locale));
+  // Only a story that applies the knobs gets the controls; another overview
+  // would show switches that change nothing.
+  const knobs = $derived(componentID === 'button' && example.ID === 'overview');
+  const path = $derived(previewPath(componentID, example.ID, theme, revision, locale, knobs
+    ? { size: previewSize, disabled: previewDisabled, loading: previewLoading }
+    : null));
 
   onMount(() => {
     theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
@@ -61,10 +71,23 @@
     };
     window.addEventListener('viva-theme-change', receiveTheme);
     window.addEventListener('message', receiveMessage);
+    const closeMenus = (event: MouseEvent) => {
+      for (const menu of document.querySelectorAll<HTMLDetailsElement>('details.preview-menu, details.preview-size-menu')) {
+        if (menu.open && !menu.contains(event.target as Node)) menu.open = false;
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      for (const menu of document.querySelectorAll<HTMLDetailsElement>('details.preview-menu, details.preview-size-menu')) menu.open = false;
+    };
+    document.addEventListener('click', closeMenus);
+    document.addEventListener('keydown', closeOnEscape);
     return () => {
       observer.disconnect();
       window.removeEventListener('viva-theme-change', receiveTheme);
       window.removeEventListener('message', receiveMessage);
+      document.removeEventListener('click', closeMenus);
+      document.removeEventListener('keydown', closeOnEscape);
       clearTimeout(timeout);
     };
   });
@@ -96,9 +119,14 @@
     };
   });
 
+  const sizeName = (value: string) => ({ xsmall: 'XSmall', small: 'Small', medium: 'Medium', large: 'Large' } as Record<string, string>)[value] ?? value;
+
   function reset() {
     activated = true;
     resetVersion += 1;
+    previewSize = 'medium';
+    previewDisabled = false;
+    previewLoading = false;
   }
 
 </script>
@@ -106,8 +134,29 @@
 <div class="example-demo" bind:this={container}>
   <div class="example-toolbar">
     <div class="window-dots" aria-hidden="true"><span class="window-dot window-dot-close"></span><span class="window-dot window-dot-min"></span><span class="window-dot window-dot-max"></span></div>
-    <span class="window-title">{example.Title}</span>
+    <span class="window-title">{example.ID === 'overview' ? title : example.Title}</span>
     <div class="window-actions">
+      {#if knobs}
+        <div class="preview-options">
+          <details class="preview-size-menu" bind:this={sizeMenu}>
+            <summary aria-label={text.previewSize}>{text.previewSize}: {sizeName(previewSize)}</summary>
+            <div class="preview-menu-body">
+              {#each [['xsmall', 'XSmall'], ['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']] as [value, label]}
+                <button type="button" aria-current={previewSize === value ? 'true' : undefined} onclick={() => { previewSize = value; if (sizeMenu) sizeMenu.open = false; }}>
+                  <span class="preview-check">{#if previewSize === value}<Icon name="check" size={12} />{/if}</span>{label}
+                </button>
+              {/each}
+            </div>
+          </details>
+          <details class="preview-menu">
+            <summary>{text.previewOptions}</summary>
+            <div class="preview-menu-body">
+              <label><input type="checkbox" bind:checked={previewDisabled} /> {text.previewDisabled}</label>
+              <label><input type="checkbox" bind:checked={previewLoading} /> {text.previewLoading}</label>
+            </div>
+          </details>
+        </div>
+      {/if}
       <button type="button" class="window-action" onclick={reset} disabled={!mounted} aria-label={`${text.resetExample}: ${example.Title}`} title={text.reset}><Icon name="reset" size={14} /></button>
       <a class="window-action" href={path} target="_blank" rel="noopener noreferrer" aria-label={`${text.openPreview}: ${example.Title}`} title={text.openPreview}><Icon name="arrow" size={14} /></a>
     </div>

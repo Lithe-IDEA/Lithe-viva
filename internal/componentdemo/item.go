@@ -17,38 +17,44 @@ if selected {
 layout := components.BeginItem(canvas, theme, id, bounds).
     Variant(components.ItemOutline).LeadingSpace(28).
     Paint("Release notes", "Latest runtime changes.", trailing)
-canvas.Rounded(layout.Media, 6, theme.Primary)
+canvas.Rounded(layout.Media, 6, theme.Muted)
 if canvas.Clicked(id) {
     selected = !selected
-}`, PageSnippet: `look := c.Theme()
+}`, PageSnippet: `look := ui.PageTheme()
 trailing := "Open"
 if m.selected {
     trailing = "Selected"
 }
-row := ui.Row(c).FillWidth().Pad(12).Gap(12).Items(ui.Center).Hit(ui.ID(c), "Release notes")
+row := ui.Row().FillWidth().Pad(12).Gap(12).Items(ui.Center).Hit(ui.ID(), "Release notes")
+if m.selected {
+    row = row.Background(look.Hover)
+}
 row.Children(func() {
-    ui.Row(c).Size(24, 24).Radius(6).Background(look.Primary)
-    ui.Column(c).Grow(1).Gap(2).Children(func() {
-        ui.Text(c, "Release notes").Bold()
-        ui.Text(c, "Latest runtime changes.").Muted()
+    ui.Row().Size(24, 24).Radius(6).Background(look.Muted)
+    ui.Column().Grow(1).Gap(2).Children(func() {
+        ui.Text("Release notes").Bold()
+        ui.Text("Latest runtime changes.").Muted()
     })
-    ui.Text(c, trailing)
+    ui.Text(trailing)
 })
 if row.Clicked() {
     m.selected = !m.selected
-}`, PageSnippetZh: `look := c.Theme()
+}`, PageSnippetZh: `look := ui.PageTheme()
 trailing := "Open"
 if m.selected {
     trailing = "Selected"
 }
-row := ui.Row(c).FillWidth().Pad(12).Gap(12).Items(ui.Center).Hit(ui.ID(c), "Release notes")
+row := ui.Row().FillWidth().Pad(12).Gap(12).Items(ui.Center).Hit(ui.ID(), "Release notes")
+if m.selected {
+    row = row.Background(look.Hover)
+}
 row.Children(func() {
-    ui.Row(c).Size(24, 24).Radius(6).Background(look.Primary)
-    ui.Column(c).Grow(1).Gap(2).Children(func() {
-        ui.Text(c, "Release notes").Bold()
-        ui.Text(c, "Latest runtime changes.").Muted()
+    ui.Row().Size(24, 24).Radius(6).Background(look.Muted)
+    ui.Column().Grow(1).Gap(2).Children(func() {
+        ui.Text("Release notes").Bold()
+        ui.Text("Latest runtime changes.").Muted()
     })
-    ui.Text(c, trailing)
+    ui.Text(trailing)
 })
 if row.Clicked() {
     m.selected = !m.selected
@@ -60,45 +66,46 @@ components.BeginItem(canvas, theme, row.At(1), rowBounds[1]).
     Paint("Muted", "Small density", "⌘2")
 components.BeginItem(canvas, theme, row.At(2), rowBounds[2]).
     Size(components.ItemSizeExtraSmall).Disabled().
-    Paint("Disabled", "", "Unavailable")`, PageSnippet: `ui.Row(c).FillWidth().Pad(12).Gap(12).Items(ui.Center).Children(func() {
-    ui.Column(c).Grow(1).Children(func() {
-        ui.Text(c, "Outline")
-        ui.Text(c, "Default density").Muted()
+    Paint("Disabled", "", "Unavailable")`, PageSnippet: `ui.Row().FillWidth().Pad(12).Gap(12).Items(ui.Center).Children(func() {
+    ui.Column().Grow(1).Children(func() {
+        ui.Text("Outline")
+        ui.Text("Default density").Muted()
     })
-    ui.Text(c, "⌘1")
+    ui.Text("⌘1")
 })
-ui.Row(c).FillWidth().Pad(8).Gap(8).Items(ui.Center).Children(func() {
-    ui.Column(c).Grow(1).Children(func() {
-        ui.Text(c, "Muted")
-        ui.Text(c, "Small density").Muted()
+ui.Row().FillWidth().Pad(8).Gap(8).Items(ui.Center).Children(func() {
+    ui.Column().Grow(1).Children(func() {
+        ui.Text("Muted")
+        ui.Text("Small density").Muted()
     })
-    ui.Text(c, "⌘2")
+    ui.Text("⌘2")
 })
-ui.Row(c).FillWidth().Pad(6).Gap(6).Items(ui.Center).Disabled(true).Children(func() {
-    ui.Column(c).Grow(1).Children(func() {
-        ui.Text(c, "Disabled")
+ui.Row().FillWidth().Pad(6).Gap(6).Items(ui.Center).Disabled(true).Children(func() {
+    ui.Column().Grow(1).Children(func() {
+        ui.Text("Disabled")
     })
-    ui.Text(c, "Unavailable").Muted()
-})`, PageSnippetZh: `ui.Row(c).FillWidth().Pad(12).Gap(12).Items(ui.Center).Children(func() {
-    ui.Column(c).Grow(1).Children(func() {
-        ui.Text(c, "Outline")
-        ui.Text(c, "Default density").Muted()
+    ui.Text("Unavailable").Muted()
+})`, PageSnippetZh: `ui.Row().FillWidth().Pad(12).Gap(12).Items(ui.Center).Children(func() {
+    ui.Column().Grow(1).Children(func() {
+        ui.Text("Outline")
+        ui.Text("Default density").Muted()
     })
-    ui.Text(c, "⌘1")
+    ui.Text("⌘1")
 })
-ui.Row(c).FillWidth().Pad(8).Gap(8).Items(ui.Center).Children(func() {
-    ui.Column(c).Grow(1).Children(func() {
-        ui.Text(c, "Muted")
-        ui.Text(c, "Small density").Muted()
+ui.Row().FillWidth().Pad(8).Gap(8).Items(ui.Center).Children(func() {
+    ui.Column().Grow(1).Children(func() {
+        ui.Text("Muted")
+        ui.Text("Small density").Muted()
     })
-    ui.Text(c, "⌘2")
+    ui.Text("⌘2")
 })
-ui.Row(c).FillWidth().Pad(6).Gap(6).Items(ui.Center).Disabled(true).Children(func() {
-    ui.Column(c).Grow(1).Children(func() {
-        ui.Text(c, "Disabled")
+ui.Row().FillWidth().Pad(6).Gap(6).Items(ui.Center).Disabled(true).Children(func() {
+    ui.Column().Grow(1).Children(func() {
+        ui.Text("Disabled")
     })
-    ui.Text(c, "Unavailable").Muted()
+    ui.Text("Unavailable").Muted()
 })`},
+		{ID: "overview", Title: "总览", Description: "可选择行、表面与密度、禁用在一个窗口里。", Height: 337},
 	},
 }
 
@@ -109,46 +116,107 @@ var (
 )
 
 func (state *State) paintItem(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
+	if state.exampleID == "overview" {
+		state.paintItemOverview(canvas, theme, size)
+		return
+	}
 	selected := state.flags&1 != 0
 	trailing := "Open"
 	if selected {
 		trailing = "Selected"
 	}
-	state.drawPage(canvas, theme, size, 560, state.Text("Item · 生产列表行", "Item · Production list rows"), func(c ui.C) {
+	state.drawPage(canvas, theme, size, 560, state.Text("Item · 生产列表行", "Item · Production list rows"), func() {
 		if state.exampleID == "default" {
-			row := ui.Row(c).FillWidth().Pad(12).Gap(12).Items(ui.Center).Hit(itemRow.At(0), "Release notes")
+			row := ui.Row().FillWidth().Pad(12).Gap(12).Items(ui.Center).Hit(itemRow.At(0), "Release notes")
+			if selected {
+				row = row.Background(theme.Hover)
+			}
 			row.Children(func() {
-				ui.Row(c).Size(24, 24).Radius(6).Background(theme.Primary)
-				ui.Column(c).Grow(1).Gap(2).Children(func() {
-					ui.Text(c, "Release notes").Bold()
-					ui.Text(c, "Latest runtime changes.").Muted()
+				ui.Row().Size(24, 24).Radius(6).Background(theme.Muted)
+				ui.Column().Grow(1).Gap(2).Children(func() {
+					ui.Text("Release notes").Bold()
+					ui.Text("Latest runtime changes.").Muted()
 				})
-				ui.Text(c, trailing)
+				ui.Text(trailing)
 			})
 			if row.Clicked() {
 				state.flags ^= 1
 			}
 			return
 		}
-		ui.Row(c).FillWidth().Pad(12).Gap(12).Items(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).Children(func() {
-				ui.Text(c, "Outline")
-				ui.Text(c, "Default density").Muted()
+		ui.Row().FillWidth().Pad(12).Gap(12).Items(ui.Center).Children(func() {
+			ui.Column().Grow(1).Children(func() {
+				ui.Text("Outline")
+				ui.Text("Default density").Muted()
 			})
-			ui.Text(c, "⌘1")
+			ui.Text("⌘1")
 		})
-		ui.Row(c).FillWidth().Pad(8).Gap(8).Items(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).Children(func() {
-				ui.Text(c, "Muted")
-				ui.Text(c, "Small density").Muted()
+		ui.Row().FillWidth().Pad(8).Gap(8).Items(ui.Center).Children(func() {
+			ui.Column().Grow(1).Children(func() {
+				ui.Text("Muted")
+				ui.Text("Small density").Muted()
 			})
-			ui.Text(c, "⌘2")
+			ui.Text("⌘2")
 		})
-		ui.Row(c).FillWidth().Pad(6).Gap(6).Items(ui.Center).Disabled(true).Children(func() {
-			ui.Column(c).Grow(1).Children(func() {
-				ui.Text(c, "Disabled")
+		ui.Row().FillWidth().Pad(6).Gap(6).Items(ui.Center).Disabled(true).Children(func() {
+			ui.Column().Grow(1).Children(func() {
+				ui.Text("Disabled")
 			})
-			ui.Text(c, "Unavailable").Muted()
+			ui.Text("Unavailable").Muted()
+		})
+	})
+}
+
+// paintItemOverview draws the selectable row, the surface and density variants
+// and the disabled row in one window.
+func (state *State) paintItemOverview(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
+	section := func(title string) {
+		ui.Text(title).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+	}
+	state.drawPage(canvas, theme, size, 560, state.Text("Item · 生产列表行", "Item · Production list rows"), func() {
+		selected := state.flags&1 != 0
+		trailing := "Open"
+		if selected {
+			trailing = "Selected"
+		}
+
+		section(state.Text("可选择行", "Selectable row"))
+		row := ui.Row().FillWidth().Pad(12).Gap(12).Items(ui.Center).Hit(itemRow.At(0), "Release notes")
+		if selected {
+			row = row.Background(theme.Hover)
+		}
+		row.Children(func() {
+			ui.Row().Size(24, 24).Radius(6).Background(theme.Muted)
+			ui.Column().Grow(1).Gap(2).Children(func() {
+				ui.Text("Release notes").Bold()
+				ui.Text(state.Text("最新的运行时改动。", "Latest runtime changes.")).Muted()
+			})
+			ui.Text(trailing)
+		})
+		if row.Clicked() {
+			state.flags ^= 1
+		}
+
+		section(state.Text("表面与密度", "Surface and density"))
+		ui.Row().FillWidth().Pad(12).Gap(12).Items(ui.Center).Children(func() {
+			ui.Column().Grow(1).Children(func() {
+				ui.Text("Outline")
+				ui.Text(state.Text("默认密度", "Default density")).Muted()
+			})
+			ui.Text("⌘1")
+		})
+		ui.Row().FillWidth().Pad(8).Gap(8).Items(ui.Center).Children(func() {
+			ui.Column().Grow(1).Children(func() {
+				ui.Text("Muted")
+				ui.Text(state.Text("紧凑密度", "Small density")).Muted()
+			})
+			ui.Text("⌘2")
+		})
+		ui.Row().FillWidth().Pad(6).Gap(6).Items(ui.Center).Disabled(true).Children(func() {
+			ui.Column().Grow(1).Children(func() {
+				ui.Text("Disabled")
+			})
+			ui.Text(state.Text("不可用", "Unavailable")).Muted()
 		})
 	})
 }

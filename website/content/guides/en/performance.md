@@ -33,13 +33,24 @@ M0 is the minimal macOS window: a Metal clear and present with no components. Me
 
 | Metric | Result | Budget | Verdict |
 | --- | --- | --- | --- |
-| Stripped executable | 1,697,506 bytes | at most 4 MiB | pass |
+| Stripped executable (M0, no `ui`) | 1,697,506 bytes | at most 4 MiB | pass |
 | Settled CPU | 0.0% | effectively zero | pass |
 | Idle GPU submissions | 0 after initial present | zero | pass |
 | Physical footprint after a real Metal present | 26.3–26.8 MiB | at most 32 MiB | pass (goal 15 MiB missed) |
 | First scheduled frame | 123.075–373.643 ms | at most 400 ms warm | pass (goal 50 ms missed) |
 
 An earlier 15 MiB figure was taken before any Metal command was submitted, and was rejected as a baseline. The fixed cost of AppKit and Metal has not yet been separated from Viva's own, so the startup and memory budgets sit at the measured envelope: going over them is a regression. The 15 MiB and 50 ms goals stand, and the report records the gap to each. The full reports, with machine details and reproduction commands, are in the repository's `docs/benchmarks/`.
+
+Binary size has since grown past that baseline. A stripped `hello` built with `viva build` (one `ui` page, one button), measured 2026-12-12 on Apple M2 Pro at `087d332d`:
+
+| Program | Target | Size | Budget |
+| --- | --- | --- | --- |
+| `hello` | macOS arm64 | 5,992,546 bytes | above the 4 MiB budget |
+| `hello` | Windows amd64 | 6,504,448 bytes | above the 4 MiB budget |
+| `hello` | Linux amd64 | 6,889,701 bytes | above the 4 MiB budget |
+| component showcase | macOS arm64 | 10,076,706 bytes | above the 8 MiB review line |
+
+The hello figures are stable across runs; the showcase moves with every component commit. The report is `docs/benchmarks/2026-12-12-release-sizes-darwin-arm64.md`; the growth is attributed in `2026-11-12-size-attribution-darwin-arm64.md`.
 
 The retained scene (M1) drains an unchanged 10,000-node scene in 2.012 ns with no allocations, and updates one node of 10,000 in 12.39 ns with no allocations.
 

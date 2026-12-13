@@ -184,7 +184,9 @@
 //     trigger's look. `PopupRecipe` is the panel every floating list is
 //     painted on and `MenuItemRecipe` the highlight of its rows.
 //   - Single select: `PaintSingleSelect` combines one selected value, a native
-//     search editor and a filtered popup. `SingleSelectState` supports optional
+//     search editor and a filtered popup; `PaintSingleSelectField` paints the
+//     field without its list and `PaintSingleSelectList` the open list under
+//     it. `SingleSelectState` supports optional
 //     item creation, clearing, keyboard navigation and IME-safe confirmation.
 //     Setting the Separator field makes path values browsable level by level through
 //     fly-outs (hover or Right opens, Left closes); typing searches the flat
@@ -258,7 +260,7 @@
 //     dismiss handling; `Dialog.Actions` lays its footer buttons out.
 //   - Alert dialog: `BeginAlertDialog` paints the confirmation modal;
 //     `AlertDialogOptions.ActionVariant` styles the confirming button, e.g.
-//     `ButtonDestructive`.
+//     `ButtonDanger`.
 //   - Drawer: `BeginDrawer` paints a side-anchored overlay panel.
 //   - Sheet: `BeginSheet` paints the slide-over panel variant.
 //   - Popover: `BeginPopover` paints a panel anchored to a trigger rect;
@@ -293,7 +295,9 @@
 //     `ProgressTrackColor` is the unfilled color, and `PaintProgressCheck`,
 //     `PaintProgressExclamation` and `PaintProgressAlert` the marks of a finished
 //     or failed one.
-//   - Spinner: `PaintSpinner` paints the loading indicator for a phase.
+//   - Spinner: `PaintSpinner` paints the loading indicator for a phase;
+//     `PaintSpinnerAt` paints it at a continuous turn for a caller that repaints
+//     every frame.
 //   - Skeleton: `BeginSkeleton` paints a loading placeholder block.
 //   - Empty: `Empty` paints a centered empty state with line icon, title,
 //     and description.
@@ -319,8 +323,10 @@
 //     expose tab/newline-separated text selection through `Table.TextLen`,
 //     `Table.SelectedText` and `Table.OffsetAt`. Truncated cells still copy in
 //     full; the caller owns scrolling, gestures and the clipboard shortcut.
-//   - Calendar: `BeginCalendar` paints the month grid; selection state is
-//     caller-owned and `CalendarCommandForKey` maps the navigation keys.
+//   - Calendar: `BeginCalendar` paints the grids of a calendar, the days of
+//     the visible months, the months of a year or a page of years; the months,
+//     the caption and the selection state are caller-owned, and
+//     `CalendarCommandForKey` and `CalendarFocusForKey` map the navigation keys.
 //   - Carousel: `BeginCarousel` paints a pager viewport for caller content.
 //   - Chart: `PaintChartContainer` paints the legend and returns the plot
 //     area; `PaintChartLegend` and `PaintChartTooltip` paint the matching

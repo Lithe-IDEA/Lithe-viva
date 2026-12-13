@@ -32,17 +32,17 @@ rows := 1
 if m.expanded {
     rows = 4
 }
-ui.Tree(c, &m.tree, rows, func(i int) string { return labels[i] }, func(i int) {
+ui.Tree(&m.tree, rows, func(i int) string { return labels[i] }, func(i int) {
     if i == 0 {
-        ui.Column(c).Grow(1).Children(func() {
-            ui.Text(c, labels[0]).Weight(gfx.WeightSemibold)
+        ui.Column().Grow(1).Children(func() {
+            ui.Text(labels[0]).Weight(gfx.WeightSemibold)
         })
-        ui.Text(c, "3 hosts").Muted()
+        ui.Text("3 hosts").Muted()
         return
     }
-    ui.Column(c).Grow(1).Gap(1).Children(func() {
-        ui.Text(c, labels[i]).Weight(gfx.WeightMedium)
-        ui.Text(c, addresses[i-1]).Muted()
+    ui.Column().Grow(1).Gap(1).Children(func() {
+        ui.Text(labels[i]).Weight(gfx.WeightMedium)
+        ui.Text(addresses[i-1]).Muted()
     })
 }).Height(float32(rows) * 44)
 if _, ok := m.tree.Toggled(); ok {
@@ -59,17 +59,17 @@ rows := 1
 if m.expanded {
     rows = 4
 }
-ui.Tree(c, &m.tree, rows, func(i int) string { return labels[i] }, func(i int) {
+ui.Tree(&m.tree, rows, func(i int) string { return labels[i] }, func(i int) {
     if i == 0 {
-        ui.Column(c).Grow(1).Children(func() {
-            ui.Text(c, labels[0]).Weight(gfx.WeightSemibold)
+        ui.Column().Grow(1).Children(func() {
+            ui.Text(labels[0]).Weight(gfx.WeightSemibold)
         })
-        ui.Text(c, "3 hosts").Muted()
+        ui.Text("3 hosts").Muted()
         return
     }
-    ui.Column(c).Grow(1).Gap(1).Children(func() {
-        ui.Text(c, labels[i]).Weight(gfx.WeightMedium)
-        ui.Text(c, addresses[i-1]).Muted()
+    ui.Column().Grow(1).Gap(1).Children(func() {
+        ui.Text(labels[i]).Weight(gfx.WeightMedium)
+        ui.Text(addresses[i-1]).Muted()
     })
 }).Height(float32(rows) * 44)
 if _, ok := m.tree.Toggled(); ok {
@@ -94,17 +94,17 @@ m.tree.Node = func(i int) ui.TreeNode {
     }
     return ui.TreeNode{Depth: 1, Selected: i-1 == m.selected, Height: 44}
 }
-ui.Tree(c, &m.tree, len(labels), func(i int) string { return labels[i] }, func(i int) {
+ui.Tree(&m.tree, len(labels), func(i int) string { return labels[i] }, func(i int) {
     if i == 0 {
-        ui.Column(c).Grow(1).Children(func() {
-            ui.Text(c, labels[0]).Weight(gfx.WeightSemibold)
+        ui.Column().Grow(1).Children(func() {
+            ui.Text(labels[0]).Weight(gfx.WeightSemibold)
         })
-        ui.Text(c, "3 hosts").Muted()
+        ui.Text("3 hosts").Muted()
         return
     }
-    ui.Column(c).Grow(1).Gap(1).Children(func() {
-        ui.Text(c, labels[i]).Weight(gfx.WeightMedium)
-        ui.Text(c, addresses[i-1]).Muted()
+    ui.Column().Grow(1).Gap(1).Children(func() {
+        ui.Text(labels[i]).Weight(gfx.WeightMedium)
+        ui.Text(addresses[i-1]).Muted()
     })
 }).Height(4 * 44)
 if i, ok := m.tree.Chosen(); ok && i > 0 {
@@ -117,17 +117,17 @@ m.tree.Node = func(i int) ui.TreeNode {
     }
     return ui.TreeNode{Depth: 1, Selected: i-1 == m.selected, Height: 44}
 }
-ui.Tree(c, &m.tree, len(labels), func(i int) string { return labels[i] }, func(i int) {
+ui.Tree(&m.tree, len(labels), func(i int) string { return labels[i] }, func(i int) {
     if i == 0 {
-        ui.Column(c).Grow(1).Children(func() {
-            ui.Text(c, labels[0]).Weight(gfx.WeightSemibold)
+        ui.Column().Grow(1).Children(func() {
+            ui.Text(labels[0]).Weight(gfx.WeightSemibold)
         })
-        ui.Text(c, "3 hosts").Muted()
+        ui.Text("3 hosts").Muted()
         return
     }
-    ui.Column(c).Grow(1).Gap(1).Children(func() {
-        ui.Text(c, labels[i]).Weight(gfx.WeightMedium)
-        ui.Text(c, addresses[i-1]).Muted()
+    ui.Column().Grow(1).Gap(1).Children(func() {
+        ui.Text(labels[i]).Weight(gfx.WeightMedium)
+        ui.Text(addresses[i-1]).Muted()
     })
 }).Height(4 * 44)
 if i, ok := m.tree.Chosen(); ok && i > 0 {
@@ -150,17 +150,17 @@ m.tree.Node = func(i int) ui.TreeNode {
     }
     return ui.TreeNode{Depth: 1, Disabled: true, Height: 44}
 }
-ui.Tree(c, &m.tree, len(labels), func(i int) string { return labels[i] }, func(i int) {
+ui.Tree(&m.tree, len(labels), func(i int) string { return labels[i] }, func(i int) {
     if i == 0 {
-        ui.Column(c).Grow(1).Children(func() {
-            ui.Text(c, labels[0]).Weight(gfx.WeightSemibold)
+        ui.Column().Grow(1).Children(func() {
+            ui.Text(labels[0]).Weight(gfx.WeightSemibold)
         })
-        ui.Text(c, "3 hosts").Muted()
+        ui.Text("3 hosts").Muted()
         return
     }
-    ui.Column(c).Grow(1).Gap(1).Children(func() {
-        ui.Text(c, labels[i]).Weight(gfx.WeightMedium)
-        ui.Text(c, addresses[i-1]).Muted()
+    ui.Column().Grow(1).Gap(1).Children(func() {
+        ui.Text(labels[i]).Weight(gfx.WeightMedium)
+        ui.Text(addresses[i-1]).Muted()
     })
 }).Height(4 * 44)`, PageSnippetZh: `labels := []string{"Production", "Gateway", "Database", "Worker"}
 addresses := []string{"gw.example.com", "db.example.com", "worker.example.com"}
@@ -170,19 +170,20 @@ m.tree.Node = func(i int) ui.TreeNode {
     }
     return ui.TreeNode{Depth: 1, Disabled: true, Height: 44}
 }
-ui.Tree(c, &m.tree, len(labels), func(i int) string { return labels[i] }, func(i int) {
+ui.Tree(&m.tree, len(labels), func(i int) string { return labels[i] }, func(i int) {
     if i == 0 {
-        ui.Column(c).Grow(1).Children(func() {
-            ui.Text(c, labels[0]).Weight(gfx.WeightSemibold)
+        ui.Column().Grow(1).Children(func() {
+            ui.Text(labels[0]).Weight(gfx.WeightSemibold)
         })
-        ui.Text(c, "3 hosts").Muted()
+        ui.Text("3 hosts").Muted()
         return
     }
-    ui.Column(c).Grow(1).Gap(1).Children(func() {
-        ui.Text(c, labels[i]).Weight(gfx.WeightMedium)
-        ui.Text(c, addresses[i-1]).Muted()
+    ui.Column().Grow(1).Gap(1).Children(func() {
+        ui.Text(labels[i]).Weight(gfx.WeightMedium)
+        ui.Text(addresses[i-1]).Muted()
     })
 }).Height(4 * 44)`},
+		{ID: "overview", Title: "总览", Description: "展开、选择与禁用三种树在一个窗口里。", Height: 900},
 	},
 }
 
@@ -195,12 +196,12 @@ func initializeTree(state *State) {
 // callbacks that describe and paint them.
 type treeDemo struct {
 	state    ui.TreeState
+	states   [3]ui.TreeState
 	labels   [4]string
 	address  [3]string
 	node     func(int) ui.TreeNode
 	label    func(int) string
 	content  func(int)
-	c        ui.C
 	expanded bool
 	disabled bool
 	selected int32
@@ -245,20 +246,24 @@ func (demo *treeDemo) describe(i int) ui.TreeNode {
 
 func (demo *treeDemo) paintContent(i int) {
 	if i == 0 {
-		ui.Column(demo.c).Grow(1).Children(func() {
-			ui.Text(demo.c, demo.labels[0]).Weight(gfx.WeightSemibold)
+		ui.Column().Grow(1).Children(func() {
+			ui.Text(demo.labels[0]).Weight(gfx.WeightSemibold)
 		})
-		ui.Text(demo.c, "3 hosts").Muted()
+		ui.Text("3 hosts").Muted()
 		return
 	}
-	ui.Column(demo.c).Grow(1).Gap(1).Children(func() {
-		ui.Text(demo.c, demo.labels[i]).Weight(gfx.WeightMedium)
-		ui.Text(demo.c, demo.address[i-1]).Muted()
+	ui.Column().Grow(1).Gap(1).Children(func() {
+		ui.Text(demo.labels[i]).Weight(gfx.WeightMedium)
+		ui.Text(demo.address[i-1]).Muted()
 	})
 }
 
 func (state *State) paintTree(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
 	demo := treeDemoFor(state)
+	if state.exampleID == "overview" {
+		state.paintTreeOverview(canvas, theme, size, demo)
+		return
+	}
 	demo.expanded = state.flags&1 != 0
 	demo.disabled = state.exampleID == "disabled"
 	demo.choose = state.exampleID == "selection"
@@ -268,15 +273,50 @@ func (state *State) paintTree(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size
 	if demo.expanded {
 		rows = 4
 	}
-	state.drawPage(canvas, theme, size, 600, state.Text("Tree · 主机目录", "Tree · Host directory"), func(c ui.C) {
-		demo.c = c
+	state.drawPage(canvas, theme, size, 600, state.Text("Tree · 主机目录", "Tree · Host directory"), func() {
 		demo.state.Node = demo.node
-		ui.Tree(c, &demo.state, rows, demo.label, demo.content).Height(float32(rows) * demo.height)
+		ui.Tree(&demo.state, rows, demo.label, demo.content).Height(float32(rows) * demo.height)
 	})
 	if i, ok := demo.state.Toggled(); ok && i == 0 {
 		state.flags ^= 1
 	}
 	if i, ok := demo.state.Chosen(); ok && i > 0 {
+		state.values[0] = int32(i - 1)
+	}
+}
+
+// paintTreeOverview draws the expandable tree, the selectable one and the
+// disabled one in one window; each keeps its own tree state.
+func (state *State) paintTreeOverview(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, demo *treeDemo) {
+	section := func(title string) {
+		ui.Text(title).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+	}
+	expanded := state.flags&1 != 0
+	demo.height = theme.Metrics.ControlHeight + 12
+	rows := 1
+	if expanded {
+		rows = 4
+	}
+	state.drawPage(canvas, theme, size, 600, state.Text("Tree · 主机目录", "Tree · Host directory"), func() {
+		section(state.Text("可展开", "Expandable"))
+		demo.choose, demo.disabled, demo.expanded = false, false, expanded
+		demo.selected = state.values[0]
+		demo.states[0].Node = demo.node
+		ui.Tree(&demo.states[0], rows, demo.label, demo.content).Height(float32(rows) * demo.height)
+		section(state.Text("选择", "Selection"))
+		demo.choose, demo.disabled, demo.expanded = true, false, expanded
+		demo.selected = state.values[0]
+		demo.states[1].Node = demo.node
+		ui.Tree(&demo.states[1], rows, demo.label, demo.content).Height(float32(rows) * demo.height)
+		section(state.Text("禁用", "Disabled"))
+		demo.choose, demo.disabled, demo.expanded = false, true, false
+		demo.states[2].Node = demo.node
+		ui.Tree(&demo.states[2], 1, demo.label, demo.content).Height(demo.height)
+	})
+	if i, ok := demo.states[0].Toggled(); ok && i == 0 {
+		state.flags ^= 1
+	}
+	if i, ok := demo.states[1].Chosen(); ok && i > 0 {
 		state.values[0] = int32(i - 1)
 	}
 }

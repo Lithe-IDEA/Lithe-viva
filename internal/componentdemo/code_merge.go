@@ -55,17 +55,18 @@ var codeMergeComponent = Component{
 	editor: func(*State) *text.Editor {
 		return text.NewEditor(codeMergeResult)
 	},
-	Examples: []Example{{
-		ID: "default", Title: "三方对齐", Description: "中栏可编辑；接受 Incoming 或改写冲突行后，由调用方把冲突记为已解决。",
-		Height: 310,
-		Snippet: `merge.Paint(canvas, theme, bounds, components.CodeMergeSnapshot{
+	Examples: []Example{
+		{
+			ID: "default", Title: "三方对齐", Description: "中栏可编辑；接受 Incoming 或改写冲突行后，由调用方把冲突记为已解决。",
+			Height: 310,
+			Snippet: `merge.Paint(canvas, theme, bounds, components.CodeMergeSnapshot{
     Current: currentLines, Incoming: incomingLines,
     Rows: alignedRows,
     Conflicts: []components.CodeMergeConflict{{Start: 1, End: 2, Resolved: accepted}},
     Editor: components.CodeDiffSnapshot{ID: resultID, Value: result},
     Actions: []components.CodeMergeAction{{Row: 1, Incoming: true, ID: acceptID, Label: "Accept"}},
 })`,
-		PageSnippet: `current := []string{"head", "local", "tail"}
+			PageSnippet: `current := []string{"head", "local", "tail"}
 incoming := []string{"head", "remote", "tail"}
 result := "head\nlocal\ntail"
 type mergeRow struct {
@@ -95,13 +96,13 @@ m.merge.Snapshot.Editor.Value = result
 m.merge.Snapshot.Editor.VerticalScrollbarID = codeeditor.Shown
 // m.acceptID is the caller's stable hit ID for the Accept action.
 m.merge.Snapshot.Actions = []mergeAction{{Row: 1, Incoming: true, ID: m.acceptID, Label: "Accept"}}
-codeeditor.MergeView(c, "Merge result", &m.merge).Fill()
+codeeditor.MergeView("Merge result", &m.merge).Fill()
 // Next and previous: from the caret's row to an unresolved conflict.
 row, _ := m.merge.Code.RowOfOffset(m.caret)
 if index, ok := m.merge.Snapshot.NextConflict(row, true); ok {
     m.merge.Code.RevealRow(m.merge.Snapshot.Conflicts[index].Start)
 }`,
-		PageSnippetZh: `current := []string{"head", "local", "tail"}
+			PageSnippetZh: `current := []string{"head", "local", "tail"}
 incoming := []string{"head", "remote", "tail"}
 result := "head\nlocal\ntail"
 type mergeRow struct {
@@ -131,13 +132,15 @@ m.merge.Snapshot.Editor.Value = result
 m.merge.Snapshot.Editor.VerticalScrollbarID = codeeditor.Shown
 // m.acceptID 是调用方为“接受”操作分配的稳定命中 ID。
 m.merge.Snapshot.Actions = []mergeAction{{Row: 1, Incoming: true, ID: m.acceptID, Label: "接受"}}
-codeeditor.MergeView(c, "合并结果", &m.merge).Fill()
+codeeditor.MergeView("合并结果", &m.merge).Fill()
 // 上一个/下一个：从光标所在行找未解决的冲突。
 row, _ := m.merge.Code.RowOfOffset(m.caret)
 if index, ok := m.merge.Snapshot.NextConflict(row, true); ok {
     m.merge.Code.RevealRow(m.merge.Snapshot.Conflicts[index].Start)
 }`,
-	}},
+		},
+		{ID: "overview", Title: "总览", Description: "三栏合并与可编辑结果。", Height: 297},
+	},
 }
 
 func (state *State) paintCodeMerge(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
@@ -201,9 +204,9 @@ func (state *State) paintCodeMerge(canvas *gfx.Canvas, theme gfx.Theme, size gfx
 		remaining = state.Text("剩余 1 个冲突", "1 conflict remaining")
 	}
 	var stage ui.Box
-	state.drawPage(canvas, theme, size, 750, state.Text("Code Merge · 三方对比", "Code Merge · Three-way comparison"), func(c ui.C) {
-		ui.Text(c, remaining).FontSize(theme.Metrics.FontSizeS).Muted()
-		stage = ui.Slot(c).FillWidth().Height(min(float32(230), max(size.Height-105, 120)))
+	state.drawPage(canvas, theme, size, 750, state.Text("Code Merge · 三方对比", "Code Merge · Three-way comparison"), func() {
+		ui.Text(remaining).FontSize(theme.Metrics.FontSizeS).Muted()
+		stage = ui.Slot().FillWidth().Height(min(float32(230), max(size.Height-105, 120)))
 	})
 	demo.component.Paint(canvas, theme, stage.Rect(), merge)
 	if canvas.Clicked(codeMergeAccept) {

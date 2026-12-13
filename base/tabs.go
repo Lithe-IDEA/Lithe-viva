@@ -45,7 +45,7 @@ func (f *Frame) Tabs(scope gfx.Scope, labels []string, selected int) Box {
 // TabIcons puts an icon before every label of a Tabs strip; icon is asked for
 // each tab's index and may return a zero icon to leave that tab text-only.
 //
-//	ui.Tabs(c, &m.tab, tabs, nil).TabIcons(func(i int) gfx.Icon { return icons[i] })
+//	ui.Tabs(&m.tab, tabs, nil).TabIcons(func(i int) gfx.Icon { return icons[i] })
 func (b Box) TabIcons(icon func(index int) gfx.Icon) Box {
 	n := b.N()
 	if n.Kind == kindTabs && icon != nil {
@@ -60,7 +60,7 @@ func (b Box) TabIcons(icon func(index int) gfx.Icon) Box {
 // keeps them. A tab whose icon function returns a zero icon keeps its label, since
 // there would be nothing to see otherwise.
 //
-//	ui.Tabs(c, &m.tab, tabs, nil).TabIcons(icons).TabIconOnly().Vertical()
+//	ui.Tabs(&m.tab, tabs, nil).TabIcons(icons).TabIconOnly().Vertical()
 func (b Box) TabIconOnly() Box {
 	if n := b.N(); n.Kind == kindTabs {
 		WidgetsOf(b.f).tabs[n.Aux].iconOnly = true
@@ -127,7 +127,7 @@ func (f *Frame) measureTabs(n *Node) {
 		width := f.Surface.TextWidthWeight(label, fontSize, weight)
 		if t.icon != nil {
 			icon := t.icon(index)
-			if len(icon.Commands) > 0 || len(icon.Layers) > 0 {
+			if icon.HasContent() {
 				if t.iconOnly {
 					width = fontSize
 				} else {

@@ -14,13 +14,105 @@ with its own predecessor, not with whatever the application is on.
 ## Incompatible changes
 
 Newest first. This guide covers the incompatible changes documented here from
-v0.2.2 through v0.6.0 and in v0.6.8, v0.6.9 and v0.6.12, including package moves as well
+v0.2.2 through v0.6.0 and in v0.6.8, v0.6.9, v0.6.12 and v0.7.0, including package moves as well
 as removed members and changed signatures. Read every entry newer than the
 application's current version, together with the corresponding [release
 notes](releases/). For a target between or newer than those, also check its
 intervening release notes; this page is not a promise that other releases only
 add API. Releases before v0.2.2 are not covered: the release-note archive begins
 there.
+
+### v0.7.0 - a page declares without `ui.C`
+
+Element functions no longer take the page's `C` first: a page is declared
+through a context the window thread holds while it declares, so `ui.Text(c,
+"x")` becomes `ui.Text("x")`, and a component of an application's own drops
+the parameter the same way. What was a method on `c` is a function of `ui`,
+and calling one outside a declaration or paint panics with the call site:
+
+| Before | After |
+| --- | --- |
+| `c.Theme()` | `ui.PageTheme()` |
+| `c.Canvas()` | `ui.Canvas()` |
+| `c.Key(k)`, `c.KeyInt(n)`, `c.Part(name)` | `ui.Key(k)`, `ui.KeyInt(n)`, `ui.Part(name)` |
+| `c.After(fn)` | `ui.After(fn)` |
+| `c.Bounds()` | `ui.PageBounds()` |
+| `c.TitlebarInsets()`, `c.SizeClass()`, `c.AtLeast(bp)` | `ui.TitlebarInsets()`, `ui.SizeClass()`, `ui.AtLeast(bp)` |
+| `ListRow.C` | nothing: declare the row with `ui.*` directly |
+| `MenuItems.ContentPage(h, func(c ui.C, r ui.Rect))` | `MenuItems.ContentPage(h, func(r ui.Rect))` |
+
+`ui.Key` and `ui.Canvas` are now those functions, so the types they used to
+alias are written `gfx.Key` and `*gfx.Canvas`. Work that runs later, in a
+goroutine or a posted function, reads the canvas or theme into a variable
+first: the context is gone by the time it runs.
+
+```go
+// Before
+func (m *model) page(c ui.C) {
+	ui.Column(c).Gap(8).Children(func() {
+		ui.Text(c, "Hosts").Color(c.Theme().Muted)
+	})
+}
+
+// After
+func (m *model) page() {
+	ui.Column().Gap(8).Children(func() {
+		ui.Text("Hosts").Color(ui.PageTheme().Muted)
+	})
+}
+```
+
+### v0.7.0 - windows are hosted by `ui/desktop`
+
+Package `ui` no longer imports `app`, so a page, a component and a test of
+either link none of the platform runtime. Hosting a page in a window moved to
+`ui/desktop`: `ui.Run`, `ui.Configure`, `ui.OpenWindow`, `ui.OpenFiles`,
+`ui.OpenFileOptions`, `ui.FileFilter` and `ui.ErrOpenCanceled` become the
+same names in `desktop`, and `ui.Application(c)` becomes
+`desktop.Application()`. The clipboard a control writes (formerly
+`base.ClipboardText`, `base.SetClipboardText` and `base.SetPrimarySelection`)
+and the window-thread check now come from the page's host, `ui.Host`, which
+`desktop` sets.
+
+### v0.7.0 - work reaches the window thread through `Application.Delivery`
+
+`Application.Post`, `ContentWindow.Post` and `Invalidator.Post` are gone.
+`Application.Delivery()` returns the one path work takes to the thread that
+owns the windows: `Delivery.Post(fn)` queues fn to run there and reports
+whether it was accepted, and `Delivery.PostLatest` keeps only the newest of a
+stream of updates. A
+`Delivery` refuses work once its application has ended, so a goroutine that
+outlives the window posts nothing.
+
+```go
+// Before
+application.Post(func() { m.status = status })
+
+// After
+application.Delivery().Post(func() { m.status = status })
+```
+
+### v0.7.0 - `ui.Memo` follows what it read
+
+`ui.Memo(c, value, fn)` declared its part again when `value` changed. `ui.Memo(fn)`
+now declares again when a tracked `Var` or `Derived` that fn read changes, and
+`ui.MemoOn(value, fn)` is the old form for a part that also reads plain
+values, compared with `==`. A list's rows are `ui.Each(items, key, row)`, which
+in a scroll area lays out only the rows that changed and those near the view;
+`Scroll().Lazy()` declares only those rows.
+
+```go
+// Before
+ui.Memo(c, m.revision, func() { m.table(c) })
+
+// After
+ui.MemoOn(m.revision, func() { m.table() })
+```
+
+### v0.7.0 - smaller default progress bar
+
+`ui.ProgressHeight` is 4 instead of 6: a progress bar is thinner by default,
+in step with the value text it can now show beside it.
 
 ### v0.6.12 - a `ui.Table`'s checkboxes are its multiple selection
 
@@ -33,12 +125,12 @@ ticks as well as clicks and keys.
 
 ```go
 // Before
-ui.Table(c, &m.table, ui.TableSpec{Source: &m.rows, Columns: cols, Checked: &m.ticked})
+ui.Table(&m.table, ui.TableSpec{Source: &m.rows, Columns: cols, Checked: &m.ticked})
 if m.table.CheckedChanged() { ... }
 
 // After
 m.table.Selection = &m.ticked
-ui.Table(c, &m.table, ui.TableSpec{Source: &m.rows, Columns: cols, Checkboxes: true})
+ui.Table(&m.table, ui.TableSpec{Source: &m.rows, Columns: cols, Checkboxes: true})
 if m.table.Changed() { ... }
 ```
 
@@ -59,9 +151,9 @@ platform's own and is not reported, because the Windows drag blocks until the
 drop while macOS and Linux return once the drag is running. Code that read the
 effect must stop reading it.
 
-### v0.6.9 - `ui.Configure` routes files dragged from the system
+### v0.6.9 - `desktop.Configure` routes files dragged from the system
 
-`ui.Configure` now sets the window's `OnFileDrop`: it gives the files to the
+`desktop.Configure` now sets the window's `OnFileDrop`: it gives the files to the
 `FileDropState` area (`Box.DropFiles`) under them, then to the `OnFileDrop` you
 passed when no area is there. An application that sets its own `OnFileDrop` and
 declares no area sees the same events as before. `ui.Host` has an `OnFileDrop`
@@ -92,35 +184,35 @@ function.
 - `ui.TextFieldID`, `ui.TextAreaID`, `ui.RadioID`, `ui.SelectID` and
   `ui.ColorPickerID` are removed. The identity goes at the end of the plain
   function as an option, which is optional and costs no allocation:
-  `ui.TextFieldID(c, id, &m.query, "Search", "")` becomes
-  `ui.TextField(c, &m.query, "Search", "", ui.WithID(id))`, and the others
+  `ui.TextFieldID(id, &m.query, "Search", "")` becomes
+  `ui.TextField(&m.query, "Search", "", ui.WithID(id))`, and the others
   move `id` the same way. A `*string` given to `ui.TextArea` can now be named too.
 - `ui.PopoverWith` is now `ui.Popover`, and `ui.ModalWith` is now `ui.Modal`; both
   take their spec before the body, as `ui.Drawer` does. The old plain forms gain a
-  spec: `ui.Modal(c, &open, title, body, footer)` becomes
-  `ui.Modal(c, &open, title, ui.ModalSpec{}, body, footer)`, and
-  `ui.Popover(c, anchor, &open, body)` becomes
-  `ui.Popover(c, anchor, &open, ui.PopoverSpec{Align: ui.Start}, body)`. The plain
+  spec: `ui.Modal(&open, title, body, footer)` becomes
+  `ui.Modal(&open, title, ui.ModalSpec{}, body, footer)`, and
+  `ui.Popover(anchor, &open, body)` becomes
+  `ui.Popover(anchor, &open, ui.PopoverSpec{Align: ui.Start}, body)`. The plain
   popover lined up with the anchor's start; a zero `PopoverSpec` centers it, so
   write `Align: ui.Start` to keep the old look.
 
-### v0.6.8 - `ui.Run` takes a `PageConfig`, and four more signatures
+### v0.6.8 - `desktop.Run` takes a `PageConfig`, and four more signatures
 
 A program that follows the guides on `main` before v0.6.8 does not compile
 against v0.6.7: the guides describe the signatures below. Moving to v0.6.8 makes
 them match.
 
-- `ui.Run(config, m.page)` becomes `ui.Run(config, ui.PageConfig{View: m.page})`.
+- `desktop.Run(config, m.page)` becomes `desktop.Run(config, ui.PageConfig{View: m.page})`.
   `Theme`, `Styles` and the rest of the page's settings now go in the same
   `PageConfig`, so a one-window program no longer needs `NewPage`, `Configure`
   and `RunCanvas`.
 - `app.TitlebarInsets()` is removed: the insets differ per window and per moment
   (none in full screen or under a system titlebar). Read them in the page with
-  `c.TitlebarInsets()`, or from `Canvas.TitlebarInsets` in a custom painter.
-- `ui.AlertDialog(c, spec)` becomes `ui.AlertDialog(c, &open, spec)` and returns
+  `ui.TitlebarInsets()`, or from `Canvas.TitlebarInsets` in a custom painter.
+- `ui.AlertDialog(spec)` becomes `ui.AlertDialog(&open, spec)` and returns
   `true` on the paint where the confirming action was chosen, as `ui.Modal`
-  opens on a `*bool`. `PopoverWith(c, anchor, spec, &open, onClose)` becomes
-  `PopoverWith(c, anchor, &open, spec, onClose)`. The same changes apply to the
+  opens on a `*bool`. `PopoverWith(anchor, spec, &open, onClose)` becomes
+  `PopoverWith(anchor, &open, spec, onClose)`. The same changes apply to the
   `base` package.
 - `ui.TextFieldID` is now generic over `*Field` and `*string`. Calls compile as
   before; only code that takes the function as a value, such as
@@ -178,7 +270,7 @@ For page-level use, `ui` still exposes `Color`, `Rect`, `Size`, `Point` and
 `DarkTheme`, `RGB` and `RGBA`. This is the complete shared vocabulary in
 [v0.6.0 `ui`](https://pkg.go.dev/github.com/vivaui/viva@v0.6.0/ui).
 **The old `ui.ID` type is not retained**; type annotations and composite
-literals use `gfx.ID`. The new `ui.ID(c)` is a page helper function returning
+literals use `gfx.ID`. The new `ui.ID()` is a page helper function returning
 `gfx.ID`, not a type alias. A page can use `ui.Rect`, but an application doing
 custom drawing or input handling also needs `gfx`.
 
@@ -186,8 +278,8 @@ custom drawing or input handling also needs `gfx`.
 
 The old `flex.Frame` and `flex.View` authoring API is no longer public. The
 package reorganization briefly named these `ui.Frame` and `ui.View`; neither
-is exported in v0.6.0. Declare an application or component with `func(c ui.C)`
-and use functions such as `ui.Row(c)` and `ui.Text(c, value)` instead of frame
+is exported in v0.6.0. Declare an application or component with `func()`
+and use functions such as `ui.Row()` and `ui.Text(value)` instead of frame
 methods.
 
 For an embedded region, the change looks like this:
@@ -205,16 +297,16 @@ view.Draw(canvas, theme, bounds, func(frame *flex.Frame) {
 ```go
 // v0.6.0: canvas is *gfx.Canvas; bounds is ui.Rect or gfx.Rect.
 page := ui.NewPage(ui.PageConfig{Theme: &theme})
-page.Draw(canvas, bounds, func(c ui.C) {
-    ui.Column(c).Fill().Children(func() {
-        ui.Text(c, "Hello")
+page.Draw(canvas, bounds, func() {
+    ui.Column().Fill().Children(func() {
+        ui.Text("Hello")
     })
 })
 ```
 
 Keep the `Page` in application state, not in a per-paint local: it owns the
 page's identities, focus and retained state. For a whole window, use
-`ui.Run(config, ui.PageConfig{View: declaration})` or `ui.Configure(page, config)` to wire the window.
+`desktop.Run(config, ui.PageConfig{View: declaration})` or `desktop.Configure(page, config)` to wire the window.
 `PageConfig.View` is a declaration function, not the removed `View` type.
 
 An embedded host forwards input through `Page.Key`, `Page.Pointer`,

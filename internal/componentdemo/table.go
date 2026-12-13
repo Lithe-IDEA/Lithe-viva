@@ -6,6 +6,11 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
+var (
+	tableUI   = tree.Feature("table")
+	tableMode = tree.Sub(tableUI, tree.Name("mode"))
+)
+
 var tableComponent = Component{
 	ID: "table", Title: "Table", Category: "Data", Summary: "紧凑、可选择的原生数据表格。",
 	paint: (*State).paintTable,
@@ -27,12 +32,12 @@ columns := []style.TableColumn{
     {Title: "Status", Width: 88, Alignment: style.TableAlignCenter},
     {Title: "Amount", Width: 0, Alignment: style.TableAlignRight},
 }
-ui.Table(c, &m.table, ui.TableSpec{
+ui.Table(&m.table, ui.TableSpec{
     Columns: columns,
     Source:  &bills,
 })
-ui.Text(c, "Total · 3 items · ¥ 4,540").Muted()
-ui.Text(c, "Click any data row to see its interactive feedback.").Muted()`, PageSnippetZh: `bills := ui.TableRows{
+ui.Text("Total · 3 items · ¥ 4,540").Muted()
+ui.Text("Click any data row to see its interactive feedback.").Muted()`, PageSnippetZh: `bills := ui.TableRows{
     {"设计系统", "已支付", "¥ 2,400"},
     {"桌面构建", "处理中", "¥ 860"},
     {"性能审计", "待付款", "¥ 1,280"},
@@ -42,12 +47,12 @@ columns := []style.TableColumn{
     {Title: "状态", Width: 88, Alignment: style.TableAlignCenter},
     {Title: "金额", Width: 0, Alignment: style.TableAlignRight},
 }
-ui.Table(c, &m.table, ui.TableSpec{
+ui.Table(&m.table, ui.TableSpec{
     Columns: columns,
     Source:  &bills,
 })
-ui.Text(c, "合计 · 3 项 · ¥ 4,540").Muted()
-ui.Text(c, "点击任意数据行以查看交互反馈。").Muted()`},
+ui.Text("合计 · 3 项 · ¥ 4,540").Muted()
+ui.Text("点击任意数据行以查看交互反馈。").Muted()`},
 		{ID: "selection", Title: "选择状态", Description: "点击稳定行 ID 切换调用方持有的选择位。", Snippet: `rows := tree.Sub(page, tree.Name("row"))
 table := components.BeginTable(canvas, theme, bounds, columns)
 table.Header([]string{"Item", "Status", "Amount"})
@@ -67,7 +72,7 @@ columns := []style.TableColumn{
     {Width: 88, Alignment: style.TableAlignCenter},
     {Width: 0, Alignment: style.TableAlignRight},
 }
-table := ui.Table(c, &m.table, ui.TableSpec{
+table := ui.Table(&m.table, ui.TableSpec{
     Columns: columns,
     Headers: []string{"Item", "Status", "Amount"},
     Source:  &bills,
@@ -76,9 +81,9 @@ if row, ok := table.RowClicked(); ok {
     m.table.Select(row)
 }
 if row := m.table.Selected(); row >= 0 {
-    ui.Text(c, "Selected: "+bills[row][0]).Muted()
+    ui.Text("Selected: "+bills[row][0]).Muted()
 }
-ui.Text(c, "Total · 3 items · ¥ 4,540").Muted()`, PageSnippetZh: `bills := ui.TableRows{
+ui.Text("Total · 3 items · ¥ 4,540").Muted()`, PageSnippetZh: `bills := ui.TableRows{
     {"设计系统", "已支付", "¥ 2,400"},
     {"桌面构建", "处理中", "¥ 860"},
     {"性能审计", "待付款", "¥ 1,280"},
@@ -88,7 +93,7 @@ columns := []style.TableColumn{
     {Width: 88, Alignment: style.TableAlignCenter},
     {Width: 0, Alignment: style.TableAlignRight},
 }
-table := ui.Table(c, &m.table, ui.TableSpec{
+table := ui.Table(&m.table, ui.TableSpec{
     Columns: columns,
     Headers: []string{"项目", "状态", "金额"},
     Source:  &bills,
@@ -97,9 +102,9 @@ if row, ok := table.RowClicked(); ok {
     m.table.Select(row)
 }
 if row := m.table.Selected(); row >= 0 {
-    ui.Text(c, "Selected: "+bills[row][0]).Muted()
+    ui.Text("Selected: "+bills[row][0]).Muted()
 }
-ui.Text(c, "合计 · 3 项 · ¥ 4,540").Muted()`},
+ui.Text("合计 · 3 项 · ¥ 4,540").Muted()`},
 		{ID: "alignment", Title: "列对齐", Description: "左、中、右三种列内文字对齐。", Snippet: `columns := []components.TableColumn{
     {Width: 112, Alignment: components.TableAlignLeft},
     {Width: 88, Alignment: components.TableAlignCenter},
@@ -120,11 +125,11 @@ columns := []style.TableColumn{
     {Title: "Status", Width: 88, Alignment: style.TableAlignCenter},
     {Title: "Amount", Alignment: style.TableAlignRight},
 }
-ui.Table(c, &m.table, ui.TableSpec{
+ui.Table(&m.table, ui.TableSpec{
     Columns: columns,
     Source:  &bills,
 })
-ui.Text(c, "Item is left-aligned, status centered, amount right-aligned.").Muted()`, PageSnippetZh: `bills := ui.TableRows{
+ui.Text("Item is left-aligned, status centered, amount right-aligned.").Muted()`, PageSnippetZh: `bills := ui.TableRows{
     {"设计系统", "已支付", "¥ 2,400"},
     {"桌面构建", "处理中", "¥ 860"},
     {"性能审计", "待付款", "¥ 1,280"},
@@ -134,14 +139,14 @@ columns := []style.TableColumn{
     {Title: "状态", Width: 88, Alignment: style.TableAlignCenter},
     {Title: "金额", Alignment: style.TableAlignRight},
 }
-ui.Table(c, &m.table, ui.TableSpec{
+ui.Table(&m.table, ui.TableSpec{
     Columns: columns,
     Source:  &bills,
 })
-ui.Text(c, "项目左对齐，状态居中，金额右对齐。").Muted()`},
+ui.Text("项目左对齐，状态居中，金额右对齐。").Muted()`},
 		{ID: "checked", Title: "多选与勾选列", Description: "Selection 让用户选多行：Shift 加点击或方向键连选，Primary（macOS 为 Command）加点击增减，Primary+A 全选。Checkboxes 在最左加一列复选框，显示并修改同一个 Selection；表头复选框全选或清空，部分选中时为半选。列索引仍是 Columns 的。", Snippet: `// m.chosen is a ui.Selection kept in the model: the rows chosen.
 m.table.Selection = &m.chosen
-ui.Table(c, &m.table, ui.TableSpec{
+ui.Table(&m.table, ui.TableSpec{
     Columns:    m.columns,
     Source:     &m.bills,
     Checkboxes: true,
@@ -151,7 +156,7 @@ if m.table.Changed() {
 }
 // m.chosen.Has(row) says whether a row is chosen; m.chosen.Len() how many.`, PageSnippet: `// m.chosen is a ui.Selection kept in the model: the rows chosen.
 m.table.Selection = &m.chosen
-ui.Table(c, &m.table, ui.TableSpec{
+ui.Table(&m.table, ui.TableSpec{
     Columns:    m.columns,
     Source:     &m.bills,
     Checkboxes: true,
@@ -161,7 +166,7 @@ if m.table.Changed() {
 }
 // m.chosen.Has(row) says whether a row is chosen; m.chosen.Len() how many.`, PageSnippetZh: `// m.chosen is a ui.Selection kept in the model: the rows chosen.
 m.table.Selection = &m.chosen
-ui.Table(c, &m.table, ui.TableSpec{
+ui.Table(&m.table, ui.TableSpec{
     Columns:    m.columns,
     Source:     &m.bills,
     Checkboxes: true,
@@ -171,15 +176,15 @@ if m.table.Changed() {
 }
 // m.chosen.Has(row) says whether a row is chosen; m.chosen.Len() how many.`},
 		{ID: "filter", Title: "列过滤按钮", Description: "Filterable 在表头末尾加漏斗按钮，Filtered 表示该列已过滤；按钮被按下时 FilterClicked 报告列，用 HeaderRect 定位应用自己的筛选菜单。", Snippet: `// m.columns has Filterable set on the Status column, and Filtered while its filter is on.
-table := ui.Table(c, &m.table, ui.TableSpec{Columns: m.columns, Source: &m.bills})
+table := ui.Table(&m.table, ui.TableSpec{Columns: m.columns, Source: &m.bills})
 if column, ok := table.FilterClicked(); ok {
     // open a choice anchored at m.table.HeaderRect(column); the application filters its rows
 }`, PageSnippet: `// m.columns has Filterable set on the Status column, and Filtered while its filter is on.
-table := ui.Table(c, &m.table, ui.TableSpec{Columns: m.columns, Source: &m.bills})
+table := ui.Table(&m.table, ui.TableSpec{Columns: m.columns, Source: &m.bills})
 if column, ok := table.FilterClicked(); ok {
     // open a choice anchored at m.table.HeaderRect(column); the application filters its rows
 }`, PageSnippetZh: `// m.columns has Filterable set on the Status column, and Filtered while its filter is on.
-table := ui.Table(c, &m.table, ui.TableSpec{Columns: m.columns, Source: &m.bills})
+table := ui.Table(&m.table, ui.TableSpec{Columns: m.columns, Source: &m.bills})
 if column, ok := table.FilterClicked(); ok {
     // open a choice anchored at m.table.HeaderRect(column); the application filters its rows
 }`},
@@ -197,25 +202,26 @@ table.Caption("Item is cut with an ellipsis; Status grew to hold its heading.")`
     {"Performance audit", "Unpaid", "¥ 1,280"},
 }
 columns := []style.TableColumn{{Width: 96}, {Width: 40}, {Alignment: style.TableAlignRight}}
-ui.Table(c, &m.table, ui.TableSpec{
+ui.Table(&m.table, ui.TableSpec{
     Columns: columns,
     Headers: []string{"Item", "Status", "Amount"},
     FitHeadings: true,
     Source:  &bills,
 })
-ui.Text(c, "Item is cut with an ellipsis; Status grew to hold its heading.").Muted()`, PageSnippetZh: `bills := ui.TableRows{
+ui.Text("Item is cut with an ellipsis; Status grew to hold its heading.").Muted()`, PageSnippetZh: `bills := ui.TableRows{
     {"设计系统", "已支付", "¥ 2,400"},
     {"桌面构建", "处理中", "¥ 860"},
     {"性能审计", "待付款", "¥ 1,280"},
 }
 columns := []style.TableColumn{{Width: 96}, {Width: 40}, {Alignment: style.TableAlignRight}}
-ui.Table(c, &m.table, ui.TableSpec{
+ui.Table(&m.table, ui.TableSpec{
     Columns: columns,
     Headers: []string{"项目", "状态", "金额"},
     FitHeadings: true,
     Source:  &bills,
 })
-ui.Text(c, "项目被省略号截断；状态列已长到放得下表头。").Muted()`},
+ui.Text("项目被省略号截断；状态列已长到放得下表头。").Muted()`},
+		{ID: "overview", Title: "总览", Description: "默认、选择、对齐、多选、筛选与溢出在同一个窗口切换。", Height: 520},
 	},
 }
 
@@ -234,10 +240,15 @@ type tableDemo struct {
 	caption       string
 }
 
-var tableDemos = map[*State]*tableDemo{}
+var tableDemos = map[*State]map[string]*tableDemo{}
 
-func tableDemoFor(state *State) *tableDemo {
-	if demo := tableDemos[state]; demo != nil {
+func tableDemoFor(state *State, mode string) *tableDemo {
+	demos := tableDemos[state]
+	if demos == nil {
+		demos = map[string]*tableDemo{}
+		tableDemos[state] = demos
+	}
+	if demo := demos[mode]; demo != nil {
 		return demo
 	}
 	demo := &tableDemo{
@@ -255,7 +266,7 @@ func tableDemoFor(state *State) *tableDemo {
 		caption: state.Text("点击任意数据行以查看交互反馈。", "Click any data row to see its interactive feedback."),
 	}
 	demo.source = ui.TableRows{demo.rows[0][:], demo.rows[1][:], demo.rows[2][:]}
-	switch state.exampleID {
+	switch mode {
 	case "alignment":
 		demo.caption = state.Text("项目左对齐，状态居中，金额右对齐。", "Item is left-aligned, status centered, amount right-aligned.")
 	case "overflow":
@@ -265,7 +276,7 @@ func tableDemoFor(state *State) *tableDemo {
 		demo.columns[1].Alignment = style.TableAlignLeft
 		demo.caption = state.Text("项目被省略号截断；状态列已长到放得下表头。", "Item is cut with an ellipsis; Status grew to hold its heading.")
 	}
-	tableDemos[state] = demo
+	demos[mode] = demo
 	return demo
 }
 
@@ -273,16 +284,30 @@ func tableDemoFor(state *State) *tableDemo {
 // bit the caller owns. The overflow example asks the same table to fit its
 // headings, so fixed columns grow to hold their localized titles.
 func (state *State) paintTable(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
-	demo := tableDemoFor(state)
-	state.drawPage(canvas, theme, size, 620, state.Text("Table · 账单", "Table · Bills"), func(c ui.C) {
+	if state.exampleID == "overview" {
+		state.paintTableOverview(canvas, theme, size)
+		return
+	}
+	state.paintTableMode(canvas, theme, size, state.exampleID, false)
+}
+
+// paintTableMode paints the table of one example, and controls (when given) in
+// the same page above it.
+func (state *State) paintTableMode(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, mode string, withControls bool) {
+	state.drawPage(canvas, theme, size, 620, state.Text("Table · 账单", "Table · Bills"), func() {
+		if withControls {
+			state.paintTableControls()
+			mode = tableModeAt(state.values[1])
+		}
+		demo := tableDemoFor(state, mode)
 		spec := ui.TableSpec{
 			Columns: demo.columns,
 			Source:  &demo.source,
 		}
-		if state.exampleID == "overflow" {
+		if mode == "overflow" {
 			spec.FitHeadings = true
 		}
-		if state.exampleID == "filter" {
+		if mode == "filter" {
 			// The status column's filter is on once its button is pressed.
 			columns := append(demo.filterColumns[:0], demo.columns...)
 			columns[1].Filterable, columns[1].Filtered = true, state.flags&1 != 0
@@ -290,29 +315,73 @@ func (state *State) paintTable(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Siz
 			demo.filterColumns = columns
 		}
 		demo.state.Selection = nil
-		if state.exampleID == "checked" {
+		if mode == "checked" {
 			demo.state.Selection, spec.Checkboxes = &demo.checked, true
 			spec.SelectAllLabel, spec.SelectRowLabel = state.Text("全选", "Select all rows"), state.Text("选择此行", "Select row")
 		}
-		table := ui.Table(c, &demo.state, spec)
-		if state.exampleID == "filter" {
+		table := ui.Table(&demo.state, spec)
+		if mode == "filter" {
 			if _, ok := table.FilterClicked(); ok {
 				state.flags ^= 1
 			}
 		}
-		if state.exampleID == "selection" {
+		if mode == "selection" {
 			if row, ok := table.RowClicked(); ok {
 				demo.state.Select(row)
 			}
 			state.flags = 0
 			if selected := demo.state.Selected(); selected >= 0 {
 				state.flags = 1 << selected
-				ui.Text(c, "Selected: "+demo.rows[selected][0]).Muted()
+				ui.Text("Selected: " + demo.rows[selected][0]).Muted()
 			}
-			ui.Text(c, demo.footer).Muted()
+			ui.Text(demo.footer).Muted()
 			return
 		}
-		ui.Text(c, demo.footer).Muted()
-		ui.Text(c, demo.caption).Muted()
+		ui.Text(demo.footer).Muted()
+		ui.Text(demo.caption).Muted()
+	})
+}
+
+var tableModes = [6]string{"default", "selection", "alignment", "checked", "filter", "overflow"}
+
+// tableModeAt clamps the caller's mode index into the known examples.
+func tableModeAt(value int32) string {
+	index := int(value)
+	if index < 0 || index >= len(tableModes) {
+		return tableModes[0]
+	}
+	return tableModes[index]
+}
+
+// paintTableOverview draws one table plus a row of buttons that switches which
+// example it shows.
+func (state *State) paintTableOverview(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
+	state.paintTableMode(canvas, theme, size, tableModeAt(state.values[1]), true)
+}
+
+// paintTableControls draws the mode buttons of the overview. The pressed button
+// is the example the page is showing.
+func (state *State) paintTableControls() {
+	labels := [6][2]string{
+		{"默认", "Default"},
+		{"选择", "Selection"},
+		{"对齐", "Alignment"},
+		{"多选", "Checked"},
+		{"筛选", "Filter"},
+		{"溢出", "Overflow"},
+	}
+	ui.Flow().Gap(6).Children(func() {
+		for index, mode := range tableModes {
+			label := state.Text(labels[index][0], labels[index][1])
+			button := ui.Button(label).Small().Hit(tableMode.At(index), label)
+			if tableModeAt(state.values[1]) == mode {
+				button = button.Secondary()
+			} else {
+				button = button.Ghost()
+			}
+			if button.Clicked() {
+				state.values[1] = int32(index)
+			}
+		}
 	})
 }

@@ -16,69 +16,73 @@ var inputComponent = Component{
 		return editableField{ID: inputEditable, Initial: inputState.initialInputValue()}, exampleID != "states"
 	},
 	Examples: []Example{
-		{ID: "default", Title: "真实编辑", Description: "Web 与原生 provider 连接同一个 Go Editor，支持中英文输入、选区与 IME。", Snippet: `field := ui.Slot(c).FillWidth().Height(theme.Metrics.ControlHeight)
+		{ID: "default", Title: "真实编辑", Description: "Web 与原生 provider 连接同一个 Go Editor，支持中英文输入、选区与 IME。", Snippet: `field := ui.Slot().FillWidth().Height(theme.Metrics.ControlHeight)
 components.PaintInput(canvas, theme, field.Rect(), components.InputSnapshot{
     ID: name, Label: "Name", Value: value,
     Placeholder: "Type in Chinese or English…",
 })`, PageSnippet: `// m.name starts as "Viva text input".
-ui.TextField(c, &m.name, "Name", "Type in Chinese or English…")`, PageSnippetZh: `// m.name starts as "Viva 文本输入".
-ui.TextField(c, &m.name, "Name", "输入中文或 English…")`},
-		{ID: "placeholder", Title: "空值提示", Description: "空值显示 placeholder；聚焦后由当前平台文本服务显示光标。", Snippet: `field := ui.Slot(c).FillWidth().Height(theme.Metrics.ControlHeight)
+ui.TextField(&m.name, "Name", "Type in Chinese or English…")`, PageSnippetZh: `// m.name starts as "Viva 文本输入".
+ui.TextField(&m.name, "Name", "输入中文或 English…")`},
+		{ID: "placeholder", Title: "空值提示", Description: "空值显示 placeholder；聚焦后由当前平台文本服务显示光标。", Snippet: `field := ui.Slot().FillWidth().Height(theme.Metrics.ControlHeight)
 components.PaintInput(canvas, theme, field.Rect(), components.InputSnapshot{
     ID: name, Label: "Name", Value: "",
     Placeholder: "Type in Chinese or English…",
 })`, PageSnippet: `// m.name is empty.
-ui.TextField(c, &m.name, "Name", "Type in Chinese or English…")`, PageSnippetZh: `// m.name is empty.
-ui.TextField(c, &m.name, "Name", "输入中文或 English…")`},
+ui.TextField(&m.name, "Name", "Type in Chinese or English…")`, PageSnippetZh: `// m.name is empty.
+ui.TextField(&m.name, "Name", "输入中文或 English…")`},
 		{ID: "invalid", Title: "校验状态", Description: "演示规则：非空文本含 @ 即解除错误，不作为完整邮箱校验。", Snippet: `invalid := value == "" || !strings.Contains(value, "@")
-field := ui.Slot(c).FillWidth().Height(theme.Metrics.ControlHeight)
+field := ui.Slot().FillWidth().Height(theme.Metrics.ControlHeight)
 components.PaintInput(canvas, theme, field.Rect(), components.InputSnapshot{
     ID: email, Label: "Email", Value: value,
     Placeholder: "name@example.com", Invalid: invalid,
 })`, PageSnippet: `// m.email starts as "not-an-email".
 m.email.Invalid = !strings.Contains(m.email.Text(), "@")
-ui.TextField(c, &m.email, "Email", "name@example.com", ui.WithID(ui.ID(c)))`, PageSnippetZh: `// m.email 初始为 "not-an-email"。
+ui.TextField(&m.email, "Email", "name@example.com", ui.WithID(ui.ID()))`, PageSnippetZh: `// m.email 初始为 "not-an-email"。
 m.email.Invalid = !strings.Contains(m.email.Text(), "@")
-ui.TextField(c, &m.email, "Email", "name@example.com", ui.WithID(ui.ID(c)))`},
-		{ID: "states", Title: "禁用与只读", Description: "两个固定文本样本均不向平台 provider 暴露 Editor。", Snippet: `disabled := ui.Slot(c).FillWidth().Height(theme.Metrics.ControlHeight)
+ui.TextField(&m.email, "Email", "name@example.com", ui.WithID(ui.ID()))`},
+		{ID: "states", Title: "禁用与只读", Description: "两个固定文本样本均不向平台 provider 暴露 Editor。", Snippet: `disabled := ui.Slot().FillWidth().Height(theme.Metrics.ControlHeight)
 components.PaintInput(canvas, theme, disabled.Rect(), components.InputSnapshot{
     ID: disabledID, Label: "Disabled",
     Value: "Not editable", Disabled: true,
 })
-readOnly := ui.Slot(c).FillWidth().Height(theme.Metrics.ControlHeight)
+readOnly := ui.Slot().FillWidth().Height(theme.Metrics.ControlHeight)
 components.PaintInput(canvas, theme, readOnly.Rect(), components.InputSnapshot{
     ID: readOnlyID, Label: "Read-only",
     Value: "Viva · read-only text", ReadOnly: true,
 })`, PageSnippet: `// m.disabled starts as "Not editable"; m.readOnly as "Viva · read-only text".
 m.disabled.Disabled = true
-ui.TextField(c, &m.disabled, "Disabled", "")
-ui.TextField(c, &m.readOnly, "Read-only", "").ReadOnly(true)`, PageSnippetZh: `// m.disabled 初始为 "不可编辑"；m.readOnly 初始为 "Viva · 只读文本"。
+ui.TextField(&m.disabled, "Disabled", "")
+ui.TextField(&m.readOnly, "Read-only", "").ReadOnly(true)`, PageSnippetZh: `// m.disabled 初始为 "不可编辑"；m.readOnly 初始为 "Viva · 只读文本"。
 m.disabled.Disabled = true
-ui.TextField(c, &m.disabled, "Disabled", "")
-ui.TextField(c, &m.readOnly, "Read-only", "").ReadOnly(true)`},
+ui.TextField(&m.disabled, "Disabled", "")
+ui.TextField(&m.readOnly, "Read-only", "").ReadOnly(true)`},
 		{ID: "custom", Title: "圆角与字号", Description: "单个输入框用 Radius 和 FontSize 拥有自己的圆角与字号，光标、选区随字号缩放，旁边的输入框不受影响。", Snippet: `// A field's theme and text size belong to the call: the others keep theirs.
-field := ui.Slot(c).FillWidth().Height(40)
+field := ui.Slot().FillWidth().Height(40)
 components.PaintInput(canvas, theme.WithRadius(gfx.RadiusFull), field.Rect(), components.InputSnapshot{
     ID: search, Label: "Search", Value: value, Text: components.InputTextStyle{Size: 16},
 })`, PageSnippet: `// m.pill starts as "Radius and size".
-ui.TextField(c, &m.pill, "Pill", "").FontSize(16).Radius(gfx.RadiusFull)
+ui.TextField(&m.pill, "Pill", "").FontSize(16).Radius(gfx.RadiusFull)
 // m.square starts as "Smaller text"; m.plain as "Theme default".
-ui.TextField(c, &m.square, "Square", "").FontSize(12).Radius(2).ReadOnly(true)
-ui.TextField(c, &m.plain, "Theme", "").ReadOnly(true)`, PageSnippetZh: `// m.pill starts as "圆角与字号".
-ui.TextField(c, &m.pill, "Pill", "").FontSize(16).Radius(gfx.RadiusFull)
+ui.TextField(&m.square, "Square", "").FontSize(12).Radius(2).ReadOnly(true)
+ui.TextField(&m.plain, "Theme", "").ReadOnly(true)`, PageSnippetZh: `// m.pill starts as "圆角与字号".
+ui.TextField(&m.pill, "Pill", "").FontSize(16).Radius(gfx.RadiusFull)
 // m.square starts as "较小的字号"; m.plain as "主题默认"。
-ui.TextField(c, &m.square, "Square", "").FontSize(12).Radius(2).ReadOnly(true)
-ui.TextField(c, &m.plain, "Theme", "").ReadOnly(true)`},
+ui.TextField(&m.square, "Square", "").FontSize(12).Radius(2).ReadOnly(true)
+ui.TextField(&m.plain, "Theme", "").ReadOnly(true)`},
+		{ID: "overview", Title: "总览", Description: "真实编辑、占位、校验、禁用只读与圆角字号在一个窗口里。", Height: 596},
 	},
 }
 
 var (
-	inputUI       = tree.Feature("input")
-	inputEditable = tree.ID(inputUI, "editable")
-	inputDisabled = tree.ID(inputUI, "disabled")
-	inputReadOnly = tree.ID(inputUI, "read-only")
-	inputSquare   = tree.ID(inputUI, "square")
-	inputPlain    = tree.ID(inputUI, "plain")
+	inputUI          = tree.Feature("input")
+	inputEditable    = tree.ID(inputUI, "editable")
+	inputDisabled    = tree.ID(inputUI, "disabled")
+	inputReadOnly    = tree.ID(inputUI, "read-only")
+	inputSquare      = tree.ID(inputUI, "square")
+	inputPlain       = tree.ID(inputUI, "plain")
+	inputPlaceholder = tree.ID(inputUI, "placeholder")
+	inputEmail       = tree.ID(inputUI, "email")
+	inputPill        = tree.ID(inputUI, "pill")
 )
 
 // The input example's caller-owned sample text, in both preview languages.
@@ -89,7 +93,7 @@ const (
 
 func (state *State) initialInputValue() string {
 	switch state.exampleID {
-	case "default":
+	case "default", "overview":
 		return state.Text(inputSampleChinese, inputSampleEnglish)
 	case "invalid":
 		return "not-an-email"
@@ -159,6 +163,8 @@ func (state *State) paintInput(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Siz
 		mode = state.Text("平台文本服务 · 支持输入、选区与 IME", "Platform text service · typing, selection and IME")
 	}
 	switch state.exampleID {
+	case "overview":
+		state.paintInputOverview(canvas, theme, size, mode)
 	case "states":
 		mode = state.Text("禁用与只读 · 不连接编辑器", "Disabled and read-only · no editor")
 		state.paintInputStates(canvas, theme, size, mode)
@@ -181,8 +187,8 @@ func (state *State) paintInputPage(canvas *gfx.Canvas, theme gfx.Theme, size gfx
 		label, placeholder = "Email", "name@example.com"
 	}
 	captionText := state.Text("Web 与原生预览均连接同一个 Go Editor。", "The Web and native previews connect the same Go Editor.")
-	state.drawPage(canvas, theme, size, 440, state.Text("Input · 文本输入", "Input · Text input"), func(c ui.C) {
-		field := ui.State[ui.Field](c, "input")
+	state.drawPage(canvas, theme, size, 440, state.Text("Input · 文本输入", "Input · Text input"), func() {
+		field := ui.State[ui.Field]("input")
 		state.bindPageField(field, initial)
 		field.Hint = mode
 		if invalidExample {
@@ -192,12 +198,12 @@ func (state *State) paintInputPage(canvas *gfx.Canvas, theme gfx.Theme, size gfx
 				captionText = state.Text("请输入含 @ 的非空文本。", "Enter non-empty text containing @.")
 			}
 		}
-		ui.Text(c, mode).FontSize(theme.Metrics.FontSizeS).Muted()
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, label).FontSize(theme.Metrics.FontSizeM)
-			ui.TextField(c, field, label, placeholder, ui.WithID(inputEditable)).ReadOnly(!state.editing)
+		ui.Text(mode).FontSize(theme.Metrics.FontSizeS).Muted()
+		ui.Column().Gap(6).Children(func() {
+			ui.Text(label).FontSize(theme.Metrics.FontSizeM)
+			ui.TextField(field, label, placeholder, ui.WithID(inputEditable)).ReadOnly(!state.editing)
 		})
-		ui.Text(c, captionText).FontSize(theme.Metrics.FontSizeS).Muted()
+		ui.Text(captionText).FontSize(theme.Metrics.FontSizeS).Muted()
 	})
 }
 
@@ -206,20 +212,20 @@ func (state *State) paintInputPage(canvas *gfx.Canvas, theme gfx.Theme, size gfx
 // keeps its ordinary look and value but takes no edits, and neither reaches a
 // platform editor.
 func (state *State) paintInputStates(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, mode string) {
-	state.drawPage(canvas, theme, size, 440, state.Text("Input · 文本输入", "Input · Text input"), func(c ui.C) {
-		disabled := state.pageFieldText(c, "disabled", state.Text("不可编辑", "Not editable"))
+	state.drawPage(canvas, theme, size, 440, state.Text("Input · 文本输入", "Input · Text input"), func() {
+		disabled := state.pageFieldText("disabled", state.Text("不可编辑", "Not editable"))
 		disabled.Disabled = true
-		readOnly := state.pageFieldText(c, "read-only", state.Text("Viva · 只读文本", "Viva · read-only text"))
-		ui.Text(c, mode).FontSize(theme.Metrics.FontSizeS).Muted()
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, "Disabled").FontSize(theme.Metrics.FontSizeM)
-			ui.TextField(c, disabled, "Disabled", "", ui.WithID(inputDisabled))
+		readOnly := state.pageFieldText("read-only", state.Text("Viva · 只读文本", "Viva · read-only text"))
+		ui.Text(mode).FontSize(theme.Metrics.FontSizeS).Muted()
+		ui.Column().Gap(6).Children(func() {
+			ui.Text("Disabled").FontSize(theme.Metrics.FontSizeM)
+			ui.TextField(disabled, "Disabled", "", ui.WithID(inputDisabled))
 		})
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, "Read-only").FontSize(theme.Metrics.FontSizeM)
-			ui.TextField(c, readOnly, "Read-only", "", ui.WithID(inputReadOnly)).ReadOnly(true)
+		ui.Column().Gap(6).Children(func() {
+			ui.Text("Read-only").FontSize(theme.Metrics.FontSizeM)
+			ui.TextField(readOnly, "Read-only", "", ui.WithID(inputReadOnly)).ReadOnly(true)
 		})
-		ui.Text(c, state.Text("禁用与只读字段均不连接编辑器。", "Disabled and read-only fields do not connect an editor.")).
+		ui.Text(state.Text("禁用与只读字段均不连接编辑器。", "Disabled and read-only fields do not connect an editor.")).
 			FontSize(theme.Metrics.FontSizeS).Muted()
 	})
 }
@@ -227,8 +233,8 @@ func (state *State) paintInputStates(canvas *gfx.Canvas, theme gfx.Theme, size g
 // pageFieldText is the page Field kept under name with initial as its text. A
 // field the example does not edit is seeded once and keeps what the model gives
 // it, so its visible value survives repaints.
-func (state *State) pageFieldText(c ui.C, name, initial string) *ui.Field {
-	field := ui.State[ui.Field](c, name)
+func (state *State) pageFieldText(name, initial string) *ui.Field {
+	field := ui.State[ui.Field](name)
 	if field.GetEditor() == nil {
 		field.SetText(initial)
 	}
@@ -255,24 +261,84 @@ func (state *State) bindPageField(field *ui.Field, initial string) {
 // radius and size. Only the first is connected to the editor; the others are
 // read-only.
 func (state *State) paintCustomInputs(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, mode string) {
-	state.drawPage(canvas, theme, size, 440, state.Text("Input · 文本输入", "Input · Text input"), func(c ui.C) {
-		pill := ui.State[ui.Field](c, "pill")
+	state.drawPage(canvas, theme, size, 440, state.Text("Input · 文本输入", "Input · Text input"), func() {
+		pill := ui.State[ui.Field]("pill")
 		state.bindPageField(pill, state.Text("圆角与字号", "Radius and size"))
-		square := state.pageFieldText(c, "square", state.Text("较小的字号", "Smaller text"))
-		plain := state.pageFieldText(c, "plain", state.Text("主题默认", "Theme default"))
-		ui.Text(c, mode).FontSize(theme.Metrics.FontSizeS).Muted()
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, "RadiusFull · 16").FontSize(theme.Metrics.FontSizeM)
-			ui.TextField(c, pill, "Pill", state.Text("输入中文或 English…", "Type in Chinese or English…"), ui.WithID(inputEditable)).
+		square := state.pageFieldText("square", state.Text("较小的字号", "Smaller text"))
+		plain := state.pageFieldText("plain", state.Text("主题默认", "Theme default"))
+		ui.Text(mode).FontSize(theme.Metrics.FontSizeS).Muted()
+		ui.Column().Gap(6).Children(func() {
+			ui.Text("RadiusFull · 16").FontSize(theme.Metrics.FontSizeM)
+			ui.TextField(pill, "Pill", state.Text("输入中文或 English…", "Type in Chinese or English…"), ui.WithID(inputEditable)).
 				FontSize(16).Radius(gfx.RadiusFull).ReadOnly(!state.editing)
 		})
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, "Radius 2 · 12").FontSize(theme.Metrics.FontSizeM)
-			ui.TextField(c, square, "Square", "", ui.WithID(inputSquare)).FontSize(12).Radius(2).ReadOnly(true)
+		ui.Column().Gap(6).Children(func() {
+			ui.Text("Radius 2 · 12").FontSize(theme.Metrics.FontSizeM)
+			ui.TextField(square, "Square", "", ui.WithID(inputSquare)).FontSize(12).Radius(2).ReadOnly(true)
 		})
-		ui.Column(c).Gap(6).Children(func() {
-			ui.Text(c, "Theme").FontSize(theme.Metrics.FontSizeM)
-			ui.TextField(c, plain, "Theme", "", ui.WithID(inputPlain)).ReadOnly(true)
+		ui.Column().Gap(6).Children(func() {
+			ui.Text("Theme").FontSize(theme.Metrics.FontSizeM)
+			ui.TextField(plain, "Theme", "", ui.WithID(inputPlain)).ReadOnly(true)
 		})
+	})
+}
+
+// paintInputOverview draws every Input treatment in one window. Only the first
+// field is connected to the platform editor; the rest are seeded page fields
+// that keep their value and show the states a runner without a text service
+// still has to render.
+func (state *State) paintInputOverview(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, mode string) {
+	section := func(title string) {
+		ui.Text(title).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+	}
+	placeholder := state.Text("输入中文或 English…", "Type in Chinese or English…")
+	state.drawPage(canvas, theme, size, 440, state.Text("Input · 文本输入", "Input · Text input"), func() {
+		ui.Text(mode).FontSize(theme.Metrics.FontSizeS).Muted()
+
+		section(state.Text("真实编辑", "Editing"))
+		name := ui.State[ui.Field]("overview-name")
+		state.bindPageField(name, state.Text(inputSampleChinese, inputSampleEnglish))
+		ui.Column().Gap(6).Children(func() {
+			ui.Text("Name").FontSize(theme.Metrics.FontSizeM)
+			ui.TextField(name, "Name", placeholder, ui.WithID(inputEditable)).ReadOnly(!state.editing)
+		})
+
+		section(state.Text("空值提示", "Placeholder"))
+		empty := state.pageFieldText("overview-placeholder", "")
+		ui.Column().Gap(6).Children(func() {
+			ui.Text("Name").FontSize(theme.Metrics.FontSizeM)
+			ui.TextField(empty, "Name", placeholder, ui.WithID(inputPlaceholder)).ReadOnly(true)
+		})
+
+		section(state.Text("校验状态", "Validation"))
+		email := state.pageFieldText("overview-email", "not-an-email")
+		email.Invalid = !strings.Contains(email.Text(), "@")
+		ui.Column().Gap(6).Children(func() {
+			ui.Text("Email").FontSize(theme.Metrics.FontSizeM)
+			ui.TextField(email, "Email", "name@example.com", ui.WithID(inputEmail)).ReadOnly(true)
+		})
+
+		section(state.Text("禁用与只读", "Disabled and read-only"))
+		disabled := state.pageFieldText("overview-disabled", state.Text("不可编辑", "Not editable"))
+		disabled.Disabled = true
+		readOnly := state.pageFieldText("overview-read-only", state.Text("Viva · 只读文本", "Viva · read-only text"))
+		ui.Column().Gap(6).Children(func() {
+			ui.Text("Disabled").FontSize(theme.Metrics.FontSizeM)
+			ui.TextField(disabled, "Disabled", "", ui.WithID(inputDisabled))
+		})
+		ui.Column().Gap(6).Children(func() {
+			ui.Text("Read-only").FontSize(theme.Metrics.FontSizeM)
+			ui.TextField(readOnly, "Read-only", "", ui.WithID(inputReadOnly)).ReadOnly(true)
+		})
+
+		section(state.Text("圆角与字号", "Radius and size"))
+		pill := state.pageFieldText("overview-pill", state.Text("圆角与字号", "Radius and size"))
+		ui.Column().Gap(6).Children(func() {
+			ui.Text("RadiusFull · 16").FontSize(theme.Metrics.FontSizeM)
+			ui.TextField(pill, "Pill", placeholder, ui.WithID(inputPill)).
+				FontSize(16).Radius(gfx.RadiusFull).ReadOnly(true)
+		})
+
+		caption(state.Text("只有第一个字段连接平台编辑器；其余字段仍保留值并展示状态。", "Only the first field connects the platform editor; the others keep their value and show their state."))
 	})
 }

@@ -1,10 +1,23 @@
 import type { Nav, PreviewState, PreviewUpdate, Theme } from './types.ts';
+import { withBase } from './base.ts';
 
 export const previewTimeout = 60_000;
 
-export function previewPath(component: string, example: string, theme: Theme, revision: string, locale: 'zh' | 'en'): string {
+export interface PreviewKnobs {
+  size?: string;
+  disabled?: boolean;
+  loading?: boolean;
+}
+
+export function previewPath(component: string, example: string, theme: Theme, revision: string, locale: 'zh' | 'en', knobs: PreviewKnobs | null = null): string {
   const parameters = new URLSearchParams({ component, example, theme, source: revision, locale });
-  return `/preview/index.html?${parameters.toString()}`;
+  if (knobs) {
+    parameters.set('knobs', '1');
+    if (knobs.size) parameters.set('size', knobs.size);
+    if (knobs.disabled) parameters.set('disabled', '1');
+    if (knobs.loading) parameters.set('loading', '1');
+  }
+  return withBase(`/preview/index.html?${parameters.toString()}`);
 }
 
 export function filterNavigation(items: Nav[], query: string): Nav[] {

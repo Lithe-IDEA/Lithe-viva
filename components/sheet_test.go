@@ -60,7 +60,7 @@ func TestSheetAndDrawerFootersTakeActionsAtTheDefaultButtonHeight(t *testing.T) 
 	viewport := gfx.Rect{Width: 900, Height: 600}
 	sheet := BeginSheet(&canvas, theme, viewport, SheetOptions{Layer: 3, Scope: gfx.Item(1), CloseID: gfx.Item(2)})
 	layout := sheet.Begin("Edit", "Change things.")
-	sheet.Actions(layout, ButtonAction{ID: gfx.Item(3), Label: "Cancel", Variant: ButtonOutline}, ButtonAction{ID: gfx.Item(4), Label: "Save"})
+	sheet.Actions(layout, ButtonAction{ID: gfx.Item(3), Label: "Cancel", Variant: ButtonDefault}, ButtonAction{ID: gfx.Item(4), Label: "Save"})
 	sheet.End()
 	canvas.Reset()
 	drawer := BeginDrawer(&canvas, theme, viewport, DrawerOptions{Layer: 3, Scope: gfx.Item(1), CloseID: gfx.Item(2)})
@@ -68,12 +68,12 @@ func TestSheetAndDrawerFootersTakeActionsAtTheDefaultButtonHeight(t *testing.T) 
 	drawer.Actions(drawerLayout, ButtonAction{ID: gfx.Item(3), Label: "Save"})
 	drawer.End()
 	for name, footer := range map[string]gfx.Rect{"sheet": layout.Footer, "drawer": drawerLayout.Footer} {
-		if footer.Height != dialogFooterHeight(theme.Metrics, ButtonSizeDefault) {
-			t.Errorf("%s footer is %v high, want the dialog's %v", name, footer.Height, dialogFooterHeight(theme.Metrics, ButtonSizeDefault))
+		if footer.Height != dialogFooterHeight(theme.Metrics, ButtonSizeMedium) {
+			t.Errorf("%s footer is %v high, want the dialog's %v", name, footer.Height, dialogFooterHeight(theme.Metrics, ButtonSizeMedium))
 		}
 	}
 	for _, hit := range canvas.Hits() {
-		if hit.ID == gfx.Item(3) && hit.Bounds.Height != dialogFooterHeight(theme.Metrics, ButtonSizeDefault) {
+		if hit.ID == gfx.Item(3) && hit.Bounds.Height != dialogFooterHeight(theme.Metrics, ButtonSizeMedium) {
 			t.Errorf("drawer action is %v high", hit.Bounds.Height)
 		}
 	}

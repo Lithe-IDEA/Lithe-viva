@@ -146,7 +146,7 @@ jobs:
   cross-vet:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # Keep the native X11/GTK fixture packages available.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -171,7 +171,7 @@ jobs:
         run: |
           sudo apt-get install -y libpangocairo-1.0-0 fonts-noto-color-emoji ||
             { sudo apt-get update && sudo apt-get install -y libpangocairo-1.0-0 fonts-noto-color-emoji; }
-          go test ./internal/platform/linux -run '^(TestTextEngineRasterizesProportionalText$|TestFittedPango)' -count=1 -v
+          go test ./internal/platform/linux -run '^(TestTextEngineRasterizesProportionalText$|TestFittedPango|TestProportionalFace)' -count=1 -v
           go test ./components -run '^TestCodeEditorPango' -count=1 -v
           go test ./app -run '^TestPainterPublishesBothImeAnchorsOfOneBidiOffset$' -count=1 -v
       - name: GTK optional capability contracts
@@ -182,6 +182,8 @@ jobs:
       # titlebar contracts that do not need a server name their tests here.
       - name: Titlebar and window contracts
         run: go test ./internal/platform/linux -run '^Test(MaximizeButtonSetsBothDirections|OpeningMaximizedAsksForBothDirectionsBeforeMapping|PreviewMovePreservesSizeAndFocus|AClipboardImageIsOfferedAsPNGAndNoText|SetClipboardImageClaimsTheClipboardAndDropsOtherFlavours)$' -count=1 -v
+      - name: Desktop minimize and unsupported shared recent history
+        run: go test ./internal/platform/linux ./app ./headless -run '^TestDesktop' -count=1 -v
       - name: Native X11 drag preview and notification
         env:
           VIVA_TEST_PREVIEW_XVFB: '1'
@@ -420,6 +422,9 @@ jobs:
           done
           exit "$status"
 
+      - name: Native per-run proportional fonts and editor overlays
+        run: go test -tags vivahead ./internal/platform/darwin -run '^Test(ProportionalFace|NamedProportionalFace)' -count=1 -v
+
       - name: Native Carbon global shortcut
         env:
           VIVA_NATIVE_GLOBAL_SHORTCUT_TEST: '1'
@@ -483,12 +488,20 @@ jobs:
         env:
           VIVA_NATIVE_GLOBAL_SHORTCUT_TEST: '1'
         run: go test ./internal/platform/windows -run '^TestNativeGlobalShortcutRegistration$' -count=1 -v
+      - name: Desktop minimize and Jump List contracts
+        run: go test ./internal/platform/windows ./app ./headless -run '^TestDesktop' -count=1 -v
+      # This owns only its CI AppID and runs in a separate process, since a
+      # process's first window decides its taskbar identity. It clears its tasks.
+      - name: Native Windows Jump List transaction
+        env:
+          VIVA_TEST_DESKTOP_JUMP_LIST: '1'
+        run: go test ./internal/platform/windows -run '^TestDesktopJumpListNativeCommit$' -count=1 -v
       - name: Native Windows clipboard transactions
         env:
           VIVA_WINDOWS_CLIPBOARD: '1'
         run: go test ./internal/platform/windows -run '^TestColumnClipboardNative' -count=1 -v -timeout=2m
       - name: Native Direct2D text origins, hidden labels and font fallback
-        run: go test ./internal/platform/windows -run '^Test(DirectTextLayoutOriginByValue|HiddenNativeEditorDoesNotDrawColorEmoji|TextEngineRasterizesProportionalText|RegisteredFontDrawsFallbackCharacters)$' -count=1 -v
+        run: go test ./internal/platform/windows -run '^Test(DirectTextLayoutOriginByValue|HiddenNativeEditorDoesNotDrawColorEmoji|TextEngineRasterizesProportionalText|RegisteredFontDrawsFallbackCharacters|ProportionalFacesPassNativeShapingContract|ProportionalFacesHaveSeparateRetainedPictures|TextInputOverlayFollowsTheShapedLine)$' -count=1 -v
       - name: Promised file drag
         run: go test ./internal/platform/windows -run '^Test(ThePromiseDataObject|ThePromiseStream|ThePromiseEnumerator|PromiseNames|PromisedFileDrag)' -count=1 -v
       - name: Native DirectWrite fitted bidi text
@@ -525,6 +538,8 @@ jobs:
         run: go test ./internal/platform/windows ./components -run '^Test(Fitted(DirectWrite|WindowsClusters)|CodeEditorDirectWrite)' -count=1 -v
       - name: Native ARM64 window decoration changes
         run: go test ./internal/platform/windows -run '^TestNativeWindowDecoration' -count=1 -v -timeout=90s
+      - name: Native ARM64 Jump List ABI and arguments
+        run: go test ./internal/platform/windows -run '^TestDesktopJump(Task|ListCommits)' -count=1 -v
 
   # A noise-tolerant benchmark regression gate for the pure-Go paths: the base
   # revision and the pull request run the same benchmarks on the same runner,

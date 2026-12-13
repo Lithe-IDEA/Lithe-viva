@@ -30,7 +30,7 @@ chart := components.AreaChart{
     Fill: components.ChartFillGradient,
 }
 components.PaintAreaChart(canvas, theme, bounds, chartID, chart, &state)`,
-			PageSnippet: `palette := c.Theme()
+			PageSnippet: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "Desktop", Color: palette.Chart[0]},
     {Key: "mobile", Label: "Mobile", Color: palette.Chart[1]},
@@ -52,8 +52,8 @@ m.visitors.Chart = chart.AreaChart{
     Legend: chart.LegendBottom,
     Label: "Monthly visitors area chart", Version: 1,
 }
-chart.View(c, "Monthly visitors area chart", &m.visitors).Height(280)`,
-			PageSnippetZh: `palette := c.Theme()
+chart.View("Monthly visitors area chart", &m.visitors).Height(280)`,
+			PageSnippetZh: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "桌面端", Color: palette.Chart[0]},
     {Key: "mobile", Label: "移动端", Color: palette.Chart[1]},
@@ -75,7 +75,7 @@ m.visitors.Chart = chart.AreaChart{
     Legend: chart.LegendBottom,
     Label: "月访问量面积图", Version: 1,
 }
-chart.View(c, "月访问量面积图", &m.visitors).Height(280)`},
+chart.View("月访问量面积图", &m.visitors).Height(280)`},
 		{ID: "default", Title: "渐变面积", Description: "单序列、平滑曲线和从序列色渐隐的填充。", Height: 320,
 			Snippet: `chart := components.AreaChart{
     Series: []components.ChartSeries{{Key: "desktop", Label: "Desktop", Color: theme.Chart[0]}},
@@ -85,7 +85,7 @@ chart.View(c, "月访问量面积图", &m.visitors).Height(280)`},
     Grid:   components.ChartGridHorizontal,
 }
 plot := components.PaintAreaChart(canvas, theme, bounds, chartID, chart, &state)`,
-			PageSnippet: `palette := c.Theme()
+			PageSnippet: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "Desktop", Color: palette.Chart[0]},
 }
@@ -97,8 +97,8 @@ m.visitors.Chart = chart.AreaChart{
     Grid:  chart.GridHorizontal,
     Label: "Monthly visitors area chart", Version: 1,
 }
-chart.View(c, "Monthly visitors area chart", &m.visitors).Height(280)`,
-			PageSnippetZh: `palette := c.Theme()
+chart.View("Monthly visitors area chart", &m.visitors).Height(280)`,
+			PageSnippetZh: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "桌面端", Color: palette.Chart[0]},
 }
@@ -110,7 +110,7 @@ m.visitors.Chart = chart.AreaChart{
     Grid:  chart.GridHorizontal,
     Label: "月访问量面积图", Version: 1,
 }
-chart.View(c, "月访问量面积图", &m.visitors).Height(280)`},
+chart.View("月访问量面积图", &m.visitors).Height(280)`},
 		{ID: "linear", Title: "折线与数据点", Description: "无填充的折线图，标出每个数据点。", Height: 320,
 			Snippet: `chart := components.AreaChart{
     Series: series, Values: values,
@@ -121,7 +121,7 @@ chart.View(c, "月访问量面积图", &m.visitors).Height(280)`},
     Legend: components.ChartLegendBottom,
 }
 components.PaintAreaChart(canvas, theme, bounds, chartID, chart, &state)`,
-			PageSnippet: `palette := c.Theme()
+			PageSnippet: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "Desktop", Color: palette.Chart[0]},
     {Key: "mobile", Label: "Mobile", Color: palette.Chart[1]},
@@ -137,8 +137,8 @@ m.visitors.Chart = chart.AreaChart{
     Legend: chart.LegendBottom,
     Label: "Monthly visitors line chart", Version: 1,
 }
-chart.View(c, "Monthly visitors line chart", &m.visitors).Height(280)`,
-			PageSnippetZh: `palette := c.Theme()
+chart.View("Monthly visitors line chart", &m.visitors).Height(280)`,
+			PageSnippetZh: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "桌面端", Color: palette.Chart[0]},
     {Key: "mobile", Label: "移动端", Color: palette.Chart[1]},
@@ -154,7 +154,7 @@ m.visitors.Chart = chart.AreaChart{
     Legend: chart.LegendBottom,
     Label: "月访问量折线图", Version: 1,
 }
-chart.View(c, "月访问量折线图", &m.visitors).Height(280)`},
+chart.View("月访问量折线图", &m.visitors).Height(280)`},
 		{ID: "step", Title: "阶梯曲线", Description: "每个值保持到相邻两点的中点。", Height: 320,
 			Snippet: `chart := components.AreaChart{
     Series: series, Values: values,
@@ -163,7 +163,7 @@ chart.View(c, "月访问量折线图", &m.visitors).Height(280)`},
     XAxis:  components.ChartAxis{Format: formatMonth},
 }
 components.PaintAreaChart(canvas, theme, bounds, chartID, chart, &state)`,
-			PageSnippet: `palette := c.Theme()
+			PageSnippet: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "Desktop", Color: palette.Chart[0]},
     {Key: "mobile", Label: "Mobile", Color: palette.Chart[1]},
@@ -178,8 +178,8 @@ m.visitors.Chart = chart.AreaChart{
     Grid:  chart.GridHorizontal,
     Label: "Monthly visitors step chart", Version: 1,
 }
-chart.View(c, "Monthly visitors step chart", &m.visitors).Height(280)`,
-			PageSnippetZh: `palette := c.Theme()
+chart.View("Monthly visitors step chart", &m.visitors).Height(280)`,
+			PageSnippetZh: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "桌面端", Color: palette.Chart[0]},
     {Key: "mobile", Label: "移动端", Color: palette.Chart[1]},
@@ -194,7 +194,7 @@ m.visitors.Chart = chart.AreaChart{
     Grid:  chart.GridHorizontal,
     Label: "月访问量阶梯图", Version: 1,
 }
-chart.View(c, "月访问量阶梯图", &m.visitors).Height(280)`},
+chart.View("月访问量阶梯图", &m.visitors).Height(280)`},
 		{ID: "stacked", Title: "堆叠", Description: "按序列顺序自下而上堆叠，纵轴随总量缩放。", Height: 320,
 			Snippet: `chart := components.AreaChart{
     Series: series, Values: values,
@@ -205,7 +205,7 @@ chart.View(c, "月访问量阶梯图", &m.visitors).Height(280)`},
     Legend: components.ChartLegendBottom,
 }
 components.PaintAreaChart(canvas, theme, bounds, chartID, chart, &state)`,
-			PageSnippet: `palette := c.Theme()
+			PageSnippet: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "Desktop", Color: palette.Chart[0]},
     {Key: "mobile", Label: "Mobile", Color: palette.Chart[1]},
@@ -221,8 +221,8 @@ m.visitors.Chart = chart.AreaChart{
     Legend: chart.LegendBottom,
     Label: "Stacked monthly visitors", Version: 1,
 }
-chart.View(c, "Stacked monthly visitors", &m.visitors).Height(280)`,
-			PageSnippetZh: `palette := c.Theme()
+chart.View("Stacked monthly visitors", &m.visitors).Height(280)`,
+			PageSnippetZh: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "桌面端", Color: palette.Chart[0]},
     {Key: "mobile", Label: "移动端", Color: palette.Chart[1]},
@@ -238,7 +238,7 @@ m.visitors.Chart = chart.AreaChart{
     Legend: chart.LegendBottom,
     Label: "堆叠月访问量", Version: 1,
 }
-chart.View(c, "堆叠月访问量", &m.visitors).Height(280)`},
+chart.View("堆叠月访问量", &m.visitors).Height(280)`},
 		{ID: "expanded", Title: "百分比堆叠", Description: "每个横坐标归一到 100%，纵轴以百分比标注。", Height: 320,
 			Snippet: `chart := components.AreaChart{
     Series: series, Values: values,
@@ -247,7 +247,7 @@ chart.View(c, "堆叠月访问量", &m.visitors).Height(280)`},
     Grid:   components.ChartGridHorizontal,
 }
 components.PaintAreaChart(canvas, theme, bounds, chartID, chart, &state)`,
-			PageSnippet: `palette := c.Theme()
+			PageSnippet: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "Desktop", Color: palette.Chart[0]},
     {Key: "mobile", Label: "Mobile", Color: palette.Chart[1]},
@@ -262,8 +262,8 @@ m.visitors.Chart = chart.AreaChart{
     Grid:  chart.GridHorizontal,
     Label: "Monthly visitors share", Version: 1,
 }
-chart.View(c, "Monthly visitors share", &m.visitors).Height(280)`,
-			PageSnippetZh: `palette := c.Theme()
+chart.View("Monthly visitors share", &m.visitors).Height(280)`,
+			PageSnippetZh: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "桌面端", Color: palette.Chart[0]},
     {Key: "mobile", Label: "移动端", Color: palette.Chart[1]},
@@ -278,7 +278,7 @@ m.visitors.Chart = chart.AreaChart{
     Grid:  chart.GridHorizontal,
     Label: "月访问量占比", Version: 1,
 }
-chart.View(c, "月访问量占比", &m.visitors).Height(280)`},
+chart.View("月访问量占比", &m.visitors).Height(280)`},
 		{ID: "interactive", Title: "悬停与键盘", Description: "指针或方向键移动悬停点，提示框按边缘自动翻转。", Height: 320,
 			Snippet: `plot := components.PaintAreaChart(canvas, theme, bounds, chartID, chart, &state)
 // From the pointer: state.Hover(plot.IndexAt(event.X)), and state.Clear() on exit.
@@ -286,7 +286,7 @@ chart.View(c, "月访问量占比", &m.visitors).Height(280)`},
 if index, ok := components.ChartStepForKey(event.Key, current, plot.Count()); ok {
     state.Hover(index)
 }`,
-			PageSnippet: `palette := c.Theme()
+			PageSnippet: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "Desktop", Color: palette.Chart[0]},
     {Key: "mobile", Label: "Mobile", Color: palette.Chart[1]},
@@ -309,8 +309,8 @@ m.visitors.OnHover = func(index int, active bool) {
         m.inspected = -1
     }
 }
-chart.View(c, "Monthly visitors area chart", &m.visitors).Height(280)`,
-			PageSnippetZh: `palette := c.Theme()
+chart.View("Monthly visitors area chart", &m.visitors).Height(280)`,
+			PageSnippetZh: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "桌面端", Color: palette.Chart[0]},
     {Key: "mobile", Label: "移动端", Color: palette.Chart[1]},
@@ -333,7 +333,8 @@ m.visitors.OnHover = func(index int, active bool) {
         m.inspected = -1
     }
 }
-chart.View(c, "月访问量面积图", &m.visitors).Height(280)`},
+chart.View("月访问量面积图", &m.visitors).Height(280)`},
+		{ID: "overview", Title: "总览", Description: "渐变、折线、阶梯、堆叠与百分比堆叠在一个窗口里。", Height: 2100},
 	},
 }
 
@@ -350,7 +351,7 @@ var chartBarComponent = Component{
     Legend: components.ChartLegendBottom,
 }
 plot := components.PaintBarChart(canvas, theme, bounds, chartID, chart, &state)`,
-			PageSnippet: `palette := c.Theme()
+			PageSnippet: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "Desktop", Color: palette.Chart[0]},
     {Key: "mobile", Label: "Mobile", Color: palette.Chart[1]},
@@ -365,8 +366,8 @@ m.bars.Chart = chart.BarChart{
     Legend: chart.LegendBottom,
     Label: "Monthly visitors bar chart", Version: 1,
 }
-chart.Bar(c, "Monthly visitors bar chart", &m.bars).Height(280)`,
-			PageSnippetZh: `palette := c.Theme()
+chart.Bar("Monthly visitors bar chart", &m.bars).Height(280)`,
+			PageSnippetZh: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "桌面端", Color: palette.Chart[0]},
     {Key: "mobile", Label: "移动端", Color: palette.Chart[1]},
@@ -381,7 +382,7 @@ m.bars.Chart = chart.BarChart{
     Legend: chart.LegendBottom,
     Label: "月访问量柱状图", Version: 1,
 }
-chart.Bar(c, "月访问量柱状图", &m.bars).Height(280)`},
+chart.Bar("月访问量柱状图", &m.bars).Height(280)`},
 		{ID: "stacked", Title: "堆叠柱状图", Description: "同一类别的序列叠成一根柱，只有最上端圆角。", Height: 320,
 			Snippet: `chart := components.BarChart{
     Series: series, Values: values,
@@ -390,7 +391,7 @@ chart.Bar(c, "月访问量柱状图", &m.bars).Height(280)`},
     Legend: components.ChartLegendBottom,
 }
 components.PaintBarChart(canvas, theme, bounds, chartID, chart, &state)`,
-			PageSnippet: `palette := c.Theme()
+			PageSnippet: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "Desktop", Color: palette.Chart[0]},
     {Key: "mobile", Label: "Mobile", Color: palette.Chart[1]},
@@ -406,8 +407,8 @@ m.bars.Chart = chart.BarChart{
     Legend: chart.LegendBottom,
     Label: "Stacked monthly visitors", Version: 1,
 }
-chart.Bar(c, "Stacked monthly visitors", &m.bars).Height(280)`,
-			PageSnippetZh: `palette := c.Theme()
+chart.Bar("Stacked monthly visitors", &m.bars).Height(280)`,
+			PageSnippetZh: `palette := ui.PageTheme()
 series := []chart.Series{
     {Key: "desktop", Label: "桌面端", Color: palette.Chart[0]},
     {Key: "mobile", Label: "移动端", Color: palette.Chart[1]},
@@ -423,7 +424,8 @@ m.bars.Chart = chart.BarChart{
     Legend: chart.LegendBottom,
     Label: "堆叠月访问量", Version: 1,
 }
-chart.Bar(c, "堆叠月访问量", &m.bars).Height(280)`},
+chart.Bar("堆叠月访问量", &m.bars).Height(280)`},
+		{ID: "overview", Title: "总览", Description: "分组与堆叠柱状图在一个窗口里。", Height: 700},
 	},
 }
 
@@ -441,7 +443,7 @@ for i, index := range keep {
 }
 chart := components.AreaChart{Series: series, X: x[:len(keep)], Values: [][]float32{reduced[:len(keep)]}}
 components.PaintAreaChart(canvas, theme, bounds, chartID, chart, &state)`,
-			PageSnippet: `palette := c.Theme()
+			PageSnippet: `palette := ui.PageTheme()
 samples := make([]float32, 100_000)
 for i := range samples {
     t := float64(i)
@@ -465,8 +467,8 @@ m.cpu.Chart = chart.AreaChart{
     Grid:  chart.GridHorizontal,
     Label: "CPU samples", Version: 1,
 }
-chart.View(c, "CPU samples", &m.cpu).Height(280)`,
-			PageSnippetZh: `palette := c.Theme()
+chart.View("CPU samples", &m.cpu).Height(280)`,
+			PageSnippetZh: `palette := ui.PageTheme()
 samples := make([]float32, 100_000)
 for i := range samples {
     t := float64(i)
@@ -490,13 +492,16 @@ m.cpu.Chart = chart.AreaChart{
     Grid:  chart.GridHorizontal,
     Label: "CPU 采样", Version: 1,
 }
-chart.View(c, "CPU 采样", &m.cpu).Height(280)`},
+chart.View("CPU 采样", &m.cpu).Height(280)`},
+		{ID: "overview", Title: "总览", Description: "十万点降采样后的曲线。", Height: 380},
 	},
 }
 
 var (
-	chartDemoUI   = tree.Feature("chart-demo")
-	chartDemoPlot = tree.ID(chartDemoUI, "plot")
+	chartDemoUI    = tree.Feature("chart-demo")
+	chartDemoPlot  = tree.ID(chartDemoUI, "plot")
+	chartDemoPlot2 = tree.ID(chartDemoUI, "plot-2")
+	chartAreaPlot  = tree.Sub(chartDemoUI, tree.Name("area-plot"))
 )
 
 // The months and visitor counts of shadcn's area chart examples.
@@ -523,10 +528,16 @@ type chartDemoState struct {
 	series [2]components.ChartSeries
 	values [2][]float32
 	// The generic Chart example's container and its caller-owned geometry.
-	container chart.Container
-	tooltip   chart.Tooltip
-	rows      [2]chart.TooltipRow
-	heights   [8]float32
+	chart2     components.ChartState
+	plot2      components.ChartPlot
+	areaCharts [7]components.ChartState
+	areaPlots  [7]components.ChartPlot
+	container  chart.Container
+	container2 chart.Container
+	tooltip    chart.Tooltip
+	tooltip2   chart.Tooltip
+	rows       [2]chart.TooltipRow
+	heights    [8]float32
 }
 
 func (state *State) initializeChart() {
@@ -540,6 +551,9 @@ func (state *State) initializeChart() {
 		// The draw function is made once, with the model, so a warm paint does
 		// not allocate it again.
 		demo.container.Draw = demo.drawChartBars
+		demo.container2.Options = chart.ContainerOptions{Legend: chart.LegendBottom}
+		demo.container2.Draw = demo.drawChartBars
+		demo.tooltip2.Rows = demo.rows[:]
 	case "chart-downsample":
 		const count = 100_000
 		demo.samples = make([]float32, count)
@@ -613,8 +627,8 @@ func (demo *chartDemoState) fill(theme gfx.Theme, english bool) {
 
 func (state *State) chartFrame(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, title string, paint func(bounds gfx.Rect)) {
 	var card ui.Box
-	state.drawPage(canvas, theme, size, 640, title, func(c ui.C) {
-		card = ui.Slot(c).FillWidth().Height(280)
+	state.drawPage(canvas, theme, size, 640, title, func() {
+		card = ui.Slot().FillWidth().Height(280)
 	})
 	bounds := card.Rect()
 	components.PaintCard(canvas, theme, bounds, components.CardOptions{Size: components.CardSizeSmall})
@@ -623,6 +637,10 @@ func (state *State) chartFrame(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Siz
 
 func (state *State) paintChartArea(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
 	demo := state.chart
+	if state.exampleID == "overview" {
+		state.paintChartAreaOverview(canvas, theme, size, demo)
+		return
+	}
 	demo.fill(theme, state.english)
 	series := demo.series[:]
 	area := components.AreaChart{
@@ -660,6 +678,10 @@ func (state *State) paintChartArea(canvas *gfx.Canvas, theme gfx.Theme, size gfx
 
 func (state *State) paintChartBar(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
 	demo := state.chart
+	if state.exampleID == "overview" {
+		state.paintChartBarOverview(canvas, theme, size, demo)
+		return
+	}
 	demo.fill(theme, state.english)
 	bars := components.BarChart{
 		Series: demo.series[:], Values: demo.values[:],
@@ -698,13 +720,23 @@ func (state *State) pointerChart(event gfx.PointerEvent) gfx.EventResult {
 	if demo == nil || (event.Kind != gfx.PointerMove && event.Kind != gfx.PointerExit) {
 		return gfx.EventResult{}
 	}
-	previous, wasActive := demo.chart.Index()
-	if event.Kind == gfx.PointerExit || event.Target != chartDemoPlot {
-		demo.chart.Clear()
+	plot, chart := &demo.plot, &demo.chart
+	valid := event.Target == chartDemoPlot
+	if event.Target == chartDemoPlot2 {
+		plot, chart = &demo.plot2, &demo.chart2
+		valid = true
+	}
+	if index := listIndex(event.Target, chartAreaPlot); index >= 0 {
+		plot, chart = &demo.areaPlots[index], &demo.areaCharts[index]
+		valid = true
+	}
+	previous, wasActive := chart.Index()
+	if event.Kind == gfx.PointerExit || !valid {
+		chart.Clear()
 		return gfx.EventResult{Handled: wasActive, Repaint: wasActive}
 	}
-	index := demo.plot.IndexAt(event.X)
-	demo.chart.Hover(index)
+	index := plot.IndexAt(event.X)
+	chart.Hover(index)
 	changed := !wasActive || previous != index
 	return gfx.EventResult{Handled: true, Repaint: changed}
 }
@@ -724,4 +756,104 @@ func (state *State) keyChart(event gfx.KeyEvent) gfx.EventResult {
 	}
 	demo.chart.Hover(next)
 	return gfx.EventResult{Handled: true, Repaint: next != index}
+}
+
+// paintChartBarOverview draws the grouped and the stacked bar chart in one
+// window; each card keeps its own chart and plot state.
+func (state *State) paintChartBarOverview(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, demo *chartDemoState) {
+	demo.fill(theme, state.english)
+	build := func(stack bool) components.BarChart {
+		bars := components.BarChart{
+			Series: demo.series[:], Values: demo.values[:],
+			XAxis: components.ChartAxis{Format: state.chartMonthFormat()}, Grid: components.ChartGridHorizontal,
+			Legend: components.ChartLegendBottom, Label: state.Text("月访问量柱状图", "Monthly visitors bar chart"),
+			Version: 1,
+		}
+		if stack {
+			bars.Stack = components.ChartStackStacked
+		}
+		return bars
+	}
+	grouped, stacked := build(false), build(true)
+	var first, second ui.Box
+	section := func(title string) {
+		ui.Text(title).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+	}
+	state.drawPage(canvas, theme, size, 640, state.Text("柱状图 · 月访问量", "Bar chart · Monthly visitors"), func() {
+		section(state.Text("分组", "Grouped"))
+		first = ui.Slot().FillWidth().Height(280)
+		section(state.Text("堆叠", "Stacked"))
+		second = ui.Slot().FillWidth().Height(280)
+	})
+	paintChartCard(canvas, theme, first.Rect(), func(bounds gfx.Rect) {
+		demo.plot = components.PaintBarChart(canvas, theme, bounds, chartDemoPlot, grouped, &demo.chart)
+	})
+	paintChartCard(canvas, theme, second.Rect(), func(bounds gfx.Rect) {
+		demo.plot2 = components.PaintBarChart(canvas, theme, bounds, chartDemoPlot2, stacked, &demo.chart2)
+	})
+}
+
+// paintChartCard paints the card surface a chart sits on and the plot inside it.
+func paintChartCard(canvas *gfx.Canvas, theme gfx.Theme, bounds gfx.Rect, paint func(bounds gfx.Rect)) {
+	components.PaintCard(canvas, theme, bounds, components.CardOptions{Size: components.CardSizeSmall})
+	paint(gfx.Rect{X: bounds.X + 16, Y: bounds.Y + 14, Width: bounds.Width - 32, Height: bounds.Height - 28})
+}
+
+// paintChartAreaOverview draws every area treatment in one window, each with its
+// own chart and plot state so hover works on the section under the pointer.
+func (state *State) paintChartAreaOverview(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size, demo *chartDemoState) {
+	demo.fill(theme, state.english)
+	series := demo.series[:]
+	titles := [7]string{
+		state.Text("自定义渐变", "Custom gradient"),
+		state.Text("渐变面积", "Gradient area"),
+		state.Text("折线与数据点", "Line and dots"),
+		state.Text("阶梯曲线", "Step curve"),
+		state.Text("堆叠", "Stacked"),
+		state.Text("百分比堆叠", "Percent stacked"),
+		state.Text("悬停与键盘", "Hover and keyboard"),
+	}
+	spec := func(index int) components.AreaChart {
+		area := components.AreaChart{
+			Series: series, Values: demo.values[:],
+			XAxis: components.ChartAxis{Format: state.chartMonthFormat()}, Grid: components.ChartGridHorizontal,
+			Label:   state.Text("月访问量面积图", "Monthly visitors area chart"),
+			Version: 1,
+		}
+		switch index {
+		case 0:
+			demo.areaGradient = components.ChartAreaGradient{From: theme.Chart[0], To: theme.Chart[0]}
+			demo.areaGradient.To.Alpha = 0
+			demo.areaStyle = components.ChartAreaStyle{Opacity: .24, Gradient: &demo.areaGradient}
+			series[0].AreaStyle = &demo.areaStyle
+			area.Curve, area.Legend = components.ChartCurveMonotone, components.ChartLegendBottom
+		case 1:
+			area.Series, area.Values = series[:1], area.Values[:1]
+			area.Curve = components.ChartCurveMonotone
+		case 2:
+			area.Fill, area.Dots, area.Grid, area.Legend = components.ChartFillNone, true, components.ChartGridBoth, components.ChartLegendBottom
+		case 3:
+			area.Curve, area.Fill = components.ChartCurveStep, components.ChartFillSolid
+		case 4:
+			area.Curve, area.Stack, area.Legend = components.ChartCurveNatural, components.ChartStackStacked, components.ChartLegendBottom
+		case 5:
+			area.Stack, area.Curve = components.ChartStackExpand, components.ChartCurveMonotone
+		case 6:
+			area.Curve, area.Legend = components.ChartCurveMonotone, components.ChartLegendBottom
+		}
+		return area
+	}
+	var slots [7]ui.Box
+	state.drawPage(canvas, theme, size, 640, state.Text("面积图 · 月访问量", "Area chart · Monthly visitors"), func() {
+		for index := range titles {
+			ui.Text(titles[index]).FontSize(theme.Metrics.FontSizeS).Weight(gfx.WeightSemibold).Muted()
+			slots[index] = ui.Slot().FillWidth().Height(240)
+		}
+	})
+	for index := range titles {
+		index := index
+		paintChartCard(canvas, theme, slots[index].Rect(), func(bounds gfx.Rect) {
+			demo.areaPlots[index] = components.PaintAreaChart(canvas, theme, bounds, chartAreaPlot.At(index), spec(index), &demo.areaCharts[index])
+		})
+	}
 }

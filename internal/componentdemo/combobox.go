@@ -28,12 +28,12 @@ combo.AddItem(components.ComboboxItem{
 })
 combo.End()`, PageSnippet: `targets := []string{"Viva Native", "WebGPU", "Headless tests"}
 hints := []string{"Native desktop", "Optional web target", "Windowless testing"}
-ui.Combobox(c, &m.target, targets, nil, "Framework").Clearable().
+ui.Combobox(&m.target, targets, nil, "Framework").Clearable().
     Describe(func(index int) ui.ComboboxOption {
         return ui.ComboboxOption{Detail: hints[index]}
     })`, PageSnippetZh: `targets := []string{"Viva Native", "WebGPU", "Headless tests"}
 hints := []string{"原生桌面", "可选 Web 目标", "无窗口测试"}
-ui.Combobox(c, &m.target, targets, nil, "框架").Clearable().
+ui.Combobox(&m.target, targets, nil, "框架").Clearable().
     Describe(func(index int) ui.ComboboxOption {
         return ui.ComboboxOption{Detail: hints[index]}
     })`},
@@ -45,9 +45,9 @@ if open {
     combo.AddEmpty("No matching frameworks")
 }
 combo.End()`, PageSnippet: `frameworks := []string{"Viva Native", "WebGPU", "Headless tests"}
-ui.Combobox(c, &m.framework, frameworks, nil, "Framework").
+ui.Combobox(&m.framework, frameworks, nil, "Framework").
     Empty("No matching frameworks").InitiallyOpen(true).InitialQuery("mobile")`, PageSnippetZh: `frameworks := []string{"Viva Native", "WebGPU", "Headless tests"}
-ui.Combobox(c, &m.framework, frameworks, nil, "框架").
+ui.Combobox(&m.framework, frameworks, nil, "框架").
     Empty("没有匹配的框架").InitiallyOpen(true).InitialQuery("mobile")`},
 		{ID: "invalid", Title: "无效状态", Description: "保留选项弹层并突出输入边框。", Height: 180, Snippet: `combo := components.BeginCombobox(canvas, theme, inputBounds, components.ComboboxOptions{
     InputID: inputID, ClearID: clearID, Label: "Framework", Value: values[selected],
@@ -61,9 +61,9 @@ combo.AddItem(components.ComboboxItem{
     ID: opt.At(2), Label: "Headless tests", Selected: selected == 3,
 })
 combo.End()`, PageSnippet: `frameworks := []string{"Viva Native", "WebGPU", "Headless tests"}
-ui.Combobox(c, &m.framework, frameworks, nil, "Framework").Clearable().
+ui.Combobox(&m.framework, frameworks, nil, "Framework").Clearable().
     Invalid(true).InitiallyOpen(true)`, PageSnippetZh: `frameworks := []string{"Viva Native", "WebGPU", "Headless tests"}
-ui.Combobox(c, &m.framework, frameworks, nil, "框架").Clearable().
+ui.Combobox(&m.framework, frameworks, nil, "框架").Clearable().
     Invalid(true).InitiallyOpen(true)`},
 		{ID: "chips", Title: "多选标签", Description: "标签与查询输入按宽度换行，容器随内容增高。", Height: 240, Snippet: `// chips is the caller-owned []components.ComboboxChip, one RemoveID each.
 var rects [5]gfx.Rect
@@ -83,7 +83,7 @@ tags.SetOptions([]multiselect.Option{
 })
 tags.SetValues([]string{"Viva Native", "WebGPU"})
 picker := multiselect.New(tags)
-picker.View(c, multiselect.Spec{
+picker.View(multiselect.Spec{
     Label: "Framework", Placeholder: "Add a framework…",
     Options: m.frameworkOptions, Removes: m.frameworkRemoves,
 }).FillWidth()`, PageSnippetZh: `// 多选页面控件绘制标签、原生查询输入和筛选弹层；点击标签的删除按钮即移除。
@@ -95,10 +95,11 @@ tags.SetOptions([]multiselect.Option{
 })
 tags.SetValues([]string{"Viva Native", "WebGPU"})
 picker := multiselect.New(tags)
-picker.View(c, multiselect.Spec{
+picker.View(multiselect.Spec{
     Label: "框架", Placeholder: "添加框架…",
     Options: m.frameworkOptions, Removes: m.frameworkRemoves,
 }).FillWidth()`},
+		{ID: "overview", Title: "总览", Description: "框架、空结果、无效状态与多选标签切换查看。", Height: 320},
 	},
 }
 
@@ -109,7 +110,7 @@ var (
 )
 
 func initializeCombobox(state *State) {
-	if state.exampleID != "chips" {
+	if state.exampleID != "chips" && state.exampleID != "overview" {
 		return
 	}
 	names := [...]string{"Viva Native", "WebGPU", "Headless tests", "Windows", "Linux"}
@@ -147,14 +148,49 @@ func comboboxValueIndex(target string) int32 {
 	}
 }
 
+var comboboxMode = tree.Sub(tree.Feature("combobox"), tree.Name("mode"))
+
+var comboboxModes = [4]string{"default", "empty", "invalid", "chips"}
+
+func comboboxModeAt(value int32) string {
+	index := int(value)
+	if index < 0 || index >= len(comboboxModes) {
+		return comboboxModes[0]
+	}
+	return comboboxModes[index]
+}
+
+func (state *State) paintComboboxControls() {
+	labels := [4][2]string{{"框架", "Framework"}, {"空结果", "Empty"}, {"无效", "Invalid"}, {"多选标签", "Chips"}}
+	ui.Flow().Gap(6).Children(func() {
+		for index, mode := range comboboxModes {
+			label := state.Text(labels[index][0], labels[index][1])
+			button := ui.Button(label).Small().Hit(comboboxMode.At(index), label)
+			if comboboxModeAt(state.values[1]) == mode {
+				button = button.Secondary()
+			} else {
+				button = button.Ghost()
+			}
+			if button.Clicked() {
+				state.values[1] = int32(index)
+			}
+		}
+	})
+}
+
 func (state *State) paintCombobox(canvas *gfx.Canvas, theme gfx.Theme, size gfx.Size) {
-	if state.exampleID == "chips" {
+	overview := state.exampleID == "overview"
+	mode := state.exampleID
+	if overview {
+		mode = comboboxModeAt(state.values[1])
+	}
+	if mode == "chips" {
 		state.paintComboboxChips(canvas, theme, size)
 		return
 	}
 	targets := []string{"Viva Native", "WebGPU", "Headless tests"}
 	hints := []string{state.Text("原生桌面", "Native desktop"), state.Text("可选 Web 目标", "Optional web target"), state.Text("无窗口测试", "Windowless testing")}
-	empty, invalid := state.exampleID == "empty", state.exampleID == "invalid"
+	empty, invalid := mode == "empty", mode == "invalid"
 	caption := state.Text("点击输入区域打开选项。", "Click the input to open the options.")
 	if empty {
 		caption = state.Text("查询 mobile 没有匹配项。", "The query mobile matches nothing.")
@@ -162,9 +198,14 @@ func (state *State) paintCombobox(canvas *gfx.Canvas, theme gfx.Theme, size gfx.
 	if invalid {
 		caption = state.Text("字段被标记为无效，选项弹层仍然可用。", "The field is marked invalid; the options popup still works.")
 	}
-	state.drawPage(canvas, theme, size, 420, state.Text("Combobox · 框架", "Combobox · Framework"), func(c ui.C) {
-		demo := ui.State[comboboxDemo](c, "combobox-demo")
-		combo := ui.Combobox(c, &demo.target, targets, nil, state.Text("框架", "Framework")).Clearable()
+	state.drawPage(canvas, theme, size, 420, state.Text("Combobox · 框架", "Combobox · Framework"), func() {
+		if overview {
+			state.paintComboboxControls()
+			mode = comboboxModeAt(state.values[1])
+			empty, invalid = mode == "empty", mode == "invalid"
+		}
+		demo := ui.State[comboboxDemo]("combobox-demo")
+		combo := ui.Combobox(&demo.target, targets, nil, state.Text("框架", "Framework")).Clearable()
 		switch {
 		case empty:
 			combo = combo.Empty(state.Text("没有匹配的框架", "No matching frameworks")).InitiallyOpen(true).InitialQuery("mobile")
@@ -175,7 +216,7 @@ func (state *State) paintCombobox(canvas *gfx.Canvas, theme gfx.Theme, size gfx.
 			return ui.ComboboxOption{Detail: hints[index]}
 		})
 		state.values[0] = comboboxValueIndex(demo.target)
-		ui.Text(c, caption).FontSize(theme.Metrics.FontSizeS).Muted()
+		ui.Text(caption).FontSize(theme.Metrics.FontSizeS).Muted()
 	})
 }
 
@@ -183,12 +224,15 @@ func (state *State) paintComboboxChips(canvas *gfx.Canvas, theme gfx.Theme, size
 	if state.multiSelect == nil {
 		initializeCombobox(state)
 	}
-	state.drawPage(canvas, theme, size, 360, state.Text("Combobox · 多选标签", "Combobox · Multi-select chips"), func(c ui.C) {
-		demo := ui.State[comboboxChipsDemo](c, "combobox-chips")
+	state.drawPage(canvas, theme, size, 360, state.Text("Combobox · 多选标签", "Combobox · Multi-select chips"), func() {
+		if state.exampleID == "overview" {
+			state.paintComboboxControls()
+		}
+		demo := ui.State[comboboxChipsDemo]("combobox-chips")
 		if demo.picker == nil {
 			demo.picker = multiselect.New(state.multiSelect)
 		}
-		demo.picker.View(c, multiselect.Spec{
+		demo.picker.View(multiselect.Spec{
 			Label: state.Text("框架", "Framework"), Placeholder: state.Text("添加框架…", "Add a framework…"),
 			Options: comboboxChipOption, Removes: comboboxChipRemove,
 		}).FillWidth()
