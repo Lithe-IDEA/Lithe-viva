@@ -177,6 +177,10 @@ typedef struct {
     // The generation of the interface font the proportional text was laid out in
     // (platform.TextLabel.FontGeneration): a label picture made in another one is stale.
     uint32_t font_generation;
+    // The generation of the fixed-pitch text's face and weights
+    // (platform.TextLabel.MonoFontGeneration): a fixed-pitch picture made in another
+    // one is stale.
+    uint32_t mono_generation;
     // Fixed-pitch grid lines: flags (VIVA_LABEL_MONO), the column pitch and the
     // per-run colors. run_count is 0 for an ordinary label.
     const viva_text_run *runs;
@@ -705,6 +709,13 @@ int viva_measure_text(
 // viva_text_set_family names the family viva_text_line_create shapes in, or "" (or
 // NULL) for the system font. It copies the name; call it before any line is shaped.
 void viva_text_set_family(const char *family);
+// viva_text_set_weights and viva_text_set_mono_weights set the DWRITE_FONT_WEIGHT
+// values the interface's proportional text and the fixed-pitch text are drawn at,
+// main for regular and medium text and bold for semibold and bold, or 0 for the
+// platform's own. They return whether anything changed, so a caller can leave what
+// was shaped or painted under the old weights alone.
+int viva_text_set_weights(int main, int bold);
+int viva_text_set_mono_weights(int main, int bold);
 // viva_text_set_thickening draws Viva's text with a thicker stroke (nonzero, CoreText's
 // font smoothing) or with the font's own outlines (zero). It returns whether the weight
 // changed, so a caller can leave everything drawn with the old one alone.
@@ -767,6 +778,10 @@ void viva_register_mono_family(int face, const char *utf8, int classic, const ch
 char *viva_list_mono_families(void);
 // viva_list_font_families is the same for every installed family, fixed-pitch or not.
 char *viva_list_font_families(void);
+// viva_list_font_weights lists the DWRITE_FONT_WEIGHT values an installed family is
+// installed with, ascending and one per line in memory the caller frees; empty for a
+// family the system does not have.
+char *viva_list_font_weights(const char *family);
 
 // viva_drag_item is one file of a promised drag: the name offered to the
 // target, whether it is a folder, and the value the application uses to produce

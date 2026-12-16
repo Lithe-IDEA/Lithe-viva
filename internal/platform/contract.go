@@ -553,6 +553,12 @@ type TextLabel struct {
 	// keeps the picture of a label draws it again when this differs from the label's
 	// last one: the text may be the same while the glyphs are not.
 	FontGeneration uint32
+	// MonoFontGeneration is the generation of the fixed-pitch text's face and weights
+	// (gfx.MonoWeightAware) the fixed-pitch label was laid out in; it is zero for
+	// proportional text and images. A backend that keeps the picture of a
+	// fixed-pitch label draws it again when this differs from its last one: SGR bold
+	// and the cell's advances may be the same while the face is not.
+	MonoFontGeneration uint32
 	// Clip, when Clipped, is the logical-pixel region of the window this label
 	// may paint into. It is set only for a label a canvas clip cuts partway:
 	// a label wholly inside its clip, and one wholly outside it (which is

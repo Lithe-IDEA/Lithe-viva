@@ -888,8 +888,11 @@ func (builder *Builder) appendTextLabel(label gfx.Text, fontGeneration uint32, s
 		Mono:         label.Style.Mono, MonoFace: label.Style.MonoFace, CellWidth: label.CellWidth, Baseline: label.Baseline, Runs: builder.canvas.TextRuns(label),
 	}
 	if !label.Style.Mono && label.RunCount == 0 {
-		// Only text in the interface font follows its generation.
+		// Text in the interface font follows its generation.
 		entry.FontGeneration = fontGeneration
+	} else {
+		// Fixed-pitch text follows the generation of its own face and weights.
+		entry.MonoFontGeneration = fontGeneration
 	}
 	if label.RunCount > 0 {
 		// The font does not draw the cell glyphs; appendCellGlyphs did.

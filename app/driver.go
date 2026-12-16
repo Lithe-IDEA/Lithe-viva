@@ -1215,6 +1215,9 @@ type Label struct {
 	// FontGeneration is platform.TextLabel's: the interface font the text was laid out
 	// in, 0 for text that does not follow it.
 	FontGeneration uint32
+	// MonoFontGeneration is platform.TextLabel's: the generation of the fixed-pitch
+	// text's face and weights, 0 for proportional text.
+	MonoFontGeneration uint32
 	// Mono, MonoFace, CellWidth and Runs describe a fixed-pitch grid line (see
 	// gfx.Canvas.LabelRuns); Runs is empty for an ordinary label.
 	Mono      bool
@@ -1403,7 +1406,7 @@ func (driver *Driver) Snapshot() Snapshot {
 			OriginX:  label.OriginX, OriginY: label.OriginY,
 			FontSize: label.FontSize, Weight: label.Weight, Italic: label.Italic,
 			Color: gfx.Color{Red: float32(label.Color.Red), Green: float32(label.Color.Green), Blue: float32(label.Color.Blue), Alpha: float32(label.Color.Alpha)},
-			Layer: label.Layer, ShapesBefore: label.ShapesBefore, FontGeneration: label.FontGeneration, Face: label.Face,
+			Layer: label.Layer, ShapesBefore: label.ShapesBefore, FontGeneration: label.FontGeneration, MonoFontGeneration: label.MonoFontGeneration, Face: label.Face,
 			Mono: label.Mono, MonoFace: label.MonoFace, CellWidth: label.CellWidth, Baseline: label.Baseline, Runs: append([]gfx.TextRun(nil), label.Runs...),
 			Clip: label.Clip, Clipped: label.Clipped,
 			BitmapWidth: label.BitmapWidth, BitmapHeight: label.BitmapHeight, BitmapStride: label.BitmapStride,

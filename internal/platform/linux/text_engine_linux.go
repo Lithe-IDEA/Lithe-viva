@@ -105,6 +105,8 @@ var systemEngine struct {
 }
 
 var _ gfx.FontFamilyAware = (*textEngine)(nil)
+var _ gfx.FontWeightAware = (*textEngine)(nil)
+var _ gfx.MonoWeightAware = (*textEngine)(nil)
 var _ gfx.TextRasterizer = (*textEngine)(nil)
 var _ gfx.MonoCellEngine = (*textEngine)(nil)
 var _ gfx.FittedMonoCaretEngine = (*textEngine)(nil)
@@ -119,7 +121,7 @@ func (engine *textEngine) FittedMonoCarets(dst []gfx.FittedMonoCaret, value stri
 	defer engine.mu.Unlock()
 	services := engine.services
 	services.useFonts(systemFonts())
-	metrics, err := services.configureLayout(value, monoFamily(style.MonoFace), style.Size, style.Weight, false)
+	metrics, err := services.configureMonoValue(value, monoFamily(style.MonoFace), style.Size, style.Weight, false)
 	if err != nil || metrics.Width <= 0 {
 		return dst, false
 	}
@@ -168,6 +170,36 @@ func (engine *textEngine) SetFontFamily(family string) {
 	engine.cache.Clear()
 	if engine.italicCache != nil {
 		engine.italicCache.Clear()
+	}
+	engine.generation.Add(1)
+}
+
+// SetFontWeights implements gfx.FontWeightAware: the weights the interface's text is
+// drawn at, main for regular and medium text and bold for semibold and bold, or 0
+// for Pango's own. Every Pango service reads the same pair, and everything shaped
+// at another weight is forgotten.
+func (engine *textEngine) SetFontWeights(main, bold int) {
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	if !setInterfaceWeights(main, bold) {
+		return
+	}
+	engine.cache.Clear()
+	if engine.italicCache != nil {
+		engine.italicCache.Clear()
+	}
+	engine.generation.Add(1)
+}
+
+// SetMonoWeights implements gfx.MonoWeightAware: the weights the fixed-pitch text
+// is drawn at, main for its regular text and bold for its bold runs, or 0 for
+// Pango's own. The cell follows them, so the generation moves and the canvas
+// measures its cells again.
+func (engine *textEngine) SetMonoWeights(main, bold int) {
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	if !setMonoWeights(main, bold) {
+		return
 	}
 	engine.generation.Add(1)
 }
@@ -267,7 +299,7 @@ func (engine *textEngine) shapeFace(value string, size, weight float32, italic b
 	for _, fallback := range gfx.FontFallbacks(face) {
 		family += "," + fallback
 	}
-	description, err := services.description(family, size, weight, italic)
+	description, err := services.interfaceDescription(family, size, weight, italic)
 	if err != nil {
 		return nil, err
 	}

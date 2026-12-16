@@ -182,9 +182,9 @@ func nativeShowFatalError(title, message string) { linuxplatform.ShowFatalError(
 func nativeMonospaceFamilies() []string { return linuxplatform.MonospaceFamilies() }
 func nativeFontFamilies() []string      { return linuxplatform.FontFamilies() }
 
-// nativeFontWeights is empty: the linux engine follows a family but not the weights it
-// is drawn at.
-func nativeFontWeights(string) []int { return nil }
+// nativeFontWeights lists the weights the installed family ships, as the DWRITE
+// values the interface and monospace weight settings name.
+func nativeFontWeights(family string) []int { return linuxplatform.FontWeights(family) }
 
 func nativeAppearance() Appearance { return appearanceOf(linuxplatform.DarkAppearance()) }
 

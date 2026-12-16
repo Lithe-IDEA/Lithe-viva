@@ -161,9 +161,9 @@ func nativeShowFatalError(title, message string) { darwinplatform.ShowFatalError
 func nativeMonospaceFamilies() []string { return darwinplatform.MonospaceFamilies() }
 func nativeFontFamilies() []string      { return darwinplatform.FontFamilies() }
 
-// nativeFontWeights is empty: the darwin engine follows a family but not the weights
-// it is drawn at.
-func nativeFontWeights(string) []int { return nil }
+// nativeFontWeights lists the weights the installed family ships, as the DWRITE
+// values the interface and monospace weight settings name.
+func nativeFontWeights(family string) []int { return darwinplatform.FontWeights(family) }
 
 func nativeAppearance() Appearance {
 	if darwinplatform.DarkAppearance() {

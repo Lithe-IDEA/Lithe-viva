@@ -10,6 +10,151 @@ NSRange viva_clamp_range(NSRange range, NSUInteger length) {
     return NSMakeRange(start, MIN(range.length, remaining));
 }
 
+// viva_interface_main_weight and viva_interface_bold_weight are the weights the
+// interface's proportional text is drawn at, as DWRITE_FONT_WEIGHT values: main for
+// regular and medium text, bold for semibold and bold. Zero keeps the platform's own
+// weight for that band. The fixed-pitch text has its own pair, so setting one never
+// moves the other.
+static int viva_interface_main_weight = 0;
+static int viva_interface_bold_weight = 0;
+static int viva_mono_main_weight = 0;
+static int viva_mono_bold_weight = 0;
+
+static int viva_clamped_weight(int weight) {
+    if (weight <= 0) {
+        return 0;
+    }
+    return weight > 999 ? 999 : weight;
+}
+
+int viva_text_set_weights(int main, int bold) {
+    int mainWeight = viva_clamped_weight(main);
+    int boldWeight = viva_clamped_weight(bold);
+    int previousMain = __atomic_exchange_n(&viva_interface_main_weight, mainWeight, __ATOMIC_RELAXED);
+    int previousBold = __atomic_exchange_n(&viva_interface_bold_weight, boldWeight, __ATOMIC_RELAXED);
+    return previousMain != mainWeight || previousBold != boldWeight;
+}
+
+int viva_text_set_mono_weights(int main, int bold) {
+    int mainWeight = viva_clamped_weight(main);
+    int boldWeight = viva_clamped_weight(bold);
+    int previousMain = __atomic_exchange_n(&viva_mono_main_weight, mainWeight, __ATOMIC_RELAXED);
+    int previousBold = __atomic_exchange_n(&viva_mono_bold_weight, boldWeight, __ATOMIC_RELAXED);
+    return previousMain != mainWeight || previousBold != boldWeight;
+}
+
+// viva_weight_band is the DWRITE_FONT_WEIGHT of a Viva weight: light, regular, medium,
+// semibold and bold on the same bands Windows and Linux use.
+static int viva_weight_band(CGFloat weight) {
+    if (weight >= 0.35) {
+        return 700;
+    }
+    if (weight >= 0.20) {
+        return 600;
+    }
+    if (weight >= 0.10) {
+        return 500;
+    }
+    if (weight <= -0.2) {
+        return 300;
+    }
+    return 400;
+}
+
+// viva_chosen_weight applies the application's main and bold choice to a Viva weight:
+// main for regular and medium text, bold for semibold and bold, and the weight's own
+// band for a band the application did not name.
+static int viva_chosen_weight(CGFloat weight, int main, int bold) {
+    int native = viva_weight_band(weight);
+    if (native <= 500 && main != 0) {
+        return main;
+    }
+    if (native >= 600 && bold != 0) {
+        return bold;
+    }
+    return native;
+}
+
+static int viva_interface_weight(CGFloat weight) {
+    return viva_chosen_weight(weight,
+                              __atomic_load_n(&viva_interface_main_weight, __ATOMIC_RELAXED),
+                              __atomic_load_n(&viva_interface_bold_weight, __ATOMIC_RELAXED));
+}
+
+static int viva_mono_weight(CGFloat weight) {
+    return viva_chosen_weight(weight,
+                              __atomic_load_n(&viva_mono_main_weight, __ATOMIC_RELAXED),
+                              __atomic_load_n(&viva_mono_bold_weight, __ATOMIC_RELAXED));
+}
+
+// viva_ns_weight is the NSFontWeightTrait of a DWRITE_FONT_WEIGHT. The trait is
+// continuous, so each named face has its own value and CoreText's matching picks the
+// face a family actually ships.
+static CGFloat viva_ns_weight(int weight) {
+    if (weight <= 150) {
+        return -0.6; // Thin
+    }
+    if (weight <= 250) {
+        return -0.8; // ExtraLight / UltraLight
+    }
+    if (weight <= 350) {
+        return -0.4; // Light
+    }
+    if (weight <= 450) {
+        return 0; // Regular
+    }
+    if (weight <= 550) {
+        return 0.23; // Medium
+    }
+    if (weight <= 650) {
+        return 0.3; // Semibold
+    }
+    if (weight <= 750) {
+        return 0.4; // Bold
+    }
+    if (weight <= 850) {
+        return 0.56; // Heavy
+    }
+    return 0.62; // Black
+}
+
+// viva_dwrite_weight_of_trait maps a face's NSFontWeightTrait back to the nearest
+// DWRITE_FONT_WEIGHT band, so a face the descriptor chose can be compared with the
+// weight asked for.
+static int viva_dwrite_weight_of_trait(CGFloat trait) {
+    if (trait < -0.7) {
+        return 200; // ExtraLight / UltraLight
+    }
+    if (trait < -0.5) {
+        return 100; // Thin
+    }
+    if (trait < -0.2) {
+        return 300; // Light
+    }
+    if (trait < 0.115) {
+        return 400; // Regular
+    }
+    if (trait < 0.265) {
+        return 500; // Medium
+    }
+    if (trait < 0.35) {
+        return 600; // Semibold
+    }
+    if (trait < 0.48) {
+        return 700; // Bold
+    }
+    if (trait < 0.59) {
+        return 800; // Heavy
+    }
+    return 900; // Black
+}
+
+static int viva_font_weight(VivaFont *font) {
+    NSDictionary *traits = [font.fontDescriptor objectForKey:VivaFontTraitsAttribute];
+    NSNumber *weight = [traits objectForKey:VivaFontWeightTrait];
+    return weight != nil ? viva_dwrite_weight_of_trait(weight.doubleValue) : 400;
+}
+
 // The few places the platforms' font and color classes differ. Everything else here
 // is CoreText and CoreGraphics, which are the same on macOS and iOS.
 #if TARGET_OS_OSX
@@ -17,12 +162,58 @@ static NSArray<NSString *> *viva_font_family_names(void) {
     return [[NSFontManager sharedFontManager] availableFontFamilies];
 }
 
-// viva_font_in_family is the face of an installed family nearest regular (or bold), or nil.
-static VivaFont *viva_font_in_family(NSString *family, CGFloat size, BOOL bold) {
-    return [[NSFontManager sharedFontManager] fontWithFamily:family
-                                                      traits:(bold ? NSBoldFontMask : 0)
-                                                      weight:5
-                                                        size:size];
+// viva_font_in_family is the upright face of an installed family at weight (a
+// DWRITE_FONT_WEIGHT), or nil when the family is not installed. A family that does
+// not ship every weight is answered with the installed face whose DWRITE weight is
+// nearest: medium on a family with only regular and bold is regular, not bold.
+static VivaFont *viva_font_in_family(NSString *family, CGFloat size, int weight) {
+    if (family.length == 0) {
+        return nil;
+    }
+    static const int standard[] = {100, 200, 300, 400, 500, 600, 700, 800, 900};
+    int order[9];
+    int count = 9;
+    for (int index = 0; index < count; index++) {
+        order[index] = index;
+    }
+    for (int index = 1; index < count; index++) {
+        int current = order[index];
+        int currentDistance = abs(standard[current] - weight);
+        int at = index;
+        while (at > 0) {
+            int previous = standard[order[at - 1]];
+            int previousDistance = abs(previous - weight);
+            BOOL before = currentDistance < previousDistance ||
+                (currentDistance == previousDistance && (weight >= 500 ? standard[current] > previous : standard[current] < previous));
+            if (!before) {
+                break;
+            }
+            order[at] = order[at - 1];
+            at--;
+        }
+        order[at] = current;
+    }
+    VivaFont *nearest = nil;
+    for (int step = 0; step < count; step++) {
+        int candidate = standard[order[step]];
+        VivaFontDescriptor *descriptor = [VivaFontDescriptor fontDescriptorWithFontAttributes:@{
+            VivaFontFamilyAttribute: family,
+            VivaFontTraitsAttribute: @{VivaFontWeightTrait: @(viva_ns_weight(candidate))},
+        }];
+        VivaFont *font = [VivaFont fontWithDescriptor:descriptor size:size];
+        if (font == nil) {
+            return nil;
+        }
+        if (nearest == nil) {
+            nearest = font;
+        }
+        NSDictionary *traits = [font.fontDescriptor objectForKey:VivaFontTraitsAttribute];
+        NSNumber *actual = [traits objectForKey:VivaFontWeightTrait];
+        if (actual == nil || viva_dwrite_weight_of_trait(actual.doubleValue) == candidate) {
+            return font;
+        }
+    }
+    return nearest;
 }
 
 static VivaFont *viva_font_user_fixed_pitch(CGFloat size) {
@@ -42,19 +233,16 @@ static NSArray<NSString *> *viva_font_family_names(void) {
     return [UIFont familyNames];
 }
 
-static VivaFont *viva_font_in_family(NSString *family, CGFloat size, BOOL bold) {
+static VivaFont *viva_font_in_family(NSString *family, CGFloat size, int weight) {
     // UIFont answers a family it does not have with the system font, so ask first.
     if (![[UIFont familyNames] containsObject:family]) {
         return nil;
     }
-    UIFontDescriptor *descriptor = [UIFontDescriptor fontDescriptorWithFontAttributes:@{UIFontDescriptorFamilyAttribute: family}];
-    if (bold) {
-        UIFontDescriptor *heavier = [descriptor fontDescriptorWithSymbolicTraits:UIFontDescriptorTraitBold];
-        if (heavier != nil) {
-            descriptor = heavier;
-        }
-    }
-    return [UIFont fontWithDescriptor:descriptor size:size];
+    VivaFontDescriptor *descriptor = [VivaFontDescriptor fontDescriptorWithFontAttributes:@{
+        VivaFontFamilyAttribute: family,
+        VivaFontTraitsAttribute: @{VivaFontWeightTrait: @(viva_ns_weight(weight))},
+    }];
+    return [VivaFont fontWithDescriptor:descriptor size:size];
 }
 
 static VivaFont *viva_font_user_fixed_pitch(CGFloat size) {
@@ -92,24 +280,20 @@ static char viva_interface_family[256] = "";
 // named, its face of that family at the weight stands in for the system font; a family
 // the system does not have falls back to the system font, as AppKit does for a name.
 CTFontRef viva_system_font(CGFloat size, CGFloat weight) {
+    int chosen = viva_interface_weight(weight);
     if (viva_interface_family[0] != '\0') {
         NSString *family = [NSString stringWithUTF8String:viva_interface_family];
         if (family != nil) {
-            // The weight is the system font's own continuous scale (NSFontWeight), so a
-            // family's regular, medium, semibold and bold faces are told apart as they are
-            // in the system font; the nearest face the family has stands in for one it
-            // lacks. NSFontManager's weight is a 0-15 table that cannot say medium.
-            VivaFontDescriptor *descriptor = [VivaFontDescriptor fontDescriptorWithFontAttributes:@{
-                VivaFontFamilyAttribute: family,
-                VivaFontTraitsAttribute: @{VivaFontWeightTrait: @(weight)},
-            }];
-            VivaFont *named = [VivaFont fontWithDescriptor:descriptor size:size];
+            // The face of the named family nearest the weight asked for, with the
+            // continuous NSFontWeight scale telling regular, medium, semibold and bold
+            // apart; a family that lacks a face falls back to its nearest one.
+            VivaFont *named = viva_font_in_family(family, size, chosen);
             if (named != nil) {
                 return (CTFontRef)CFRetain(named);
             }
         }
     }
-    VivaFont *font = [VivaFont systemFontOfSize:size weight:weight];
+    VivaFont *font = [VivaFont systemFontOfSize:size weight:viva_ns_weight(chosen)];
     return font != nil ? (CTFontRef)CFRetain(font) : NULL;
 }
 
@@ -574,11 +758,7 @@ CTFontRef viva_face_font_style(CGFloat size, CGFloat weight, BOOL italic, int fa
     viva_mono_face_traits(face, &family, &classic, &fallbacks);
     CTFontRef base = NULL;
     if (family != nil) {
-        VivaFontDescriptor *descriptor = [VivaFontDescriptor fontDescriptorWithFontAttributes:@{
-            VivaFontFamilyAttribute: family,
-            VivaFontTraitsAttribute: @{VivaFontWeightTrait: @(weight)},
-        }];
-        VivaFont *named = [VivaFont fontWithDescriptor:descriptor size:size];
+        VivaFont *named = viva_font_in_family(family, size, viva_interface_weight(weight));
         if (named != nil) {
             base = (CTFontRef)CFRetain(named);
         }
@@ -665,6 +845,51 @@ char *viva_list_font_families(void) {
     }
 }
 
+// viva_list_font_weights lists the DWRITE_FONT_WEIGHT values family is installed with,
+// ascending and without repeats, one per line; a family the system does not have lists
+// none. macOS and iOS share this through CoreText's font descriptors.
+char *viva_list_font_weights(const char *utf8) {
+    @autoreleasepool {
+        if (utf8 == NULL || utf8[0] == '\0') {
+            return strdup("");
+        }
+        NSString *family = [NSString stringWithUTF8String:utf8];
+        if (family == nil) {
+            return strdup("");
+        }
+        NSMutableArray<NSNumber *> *weights = [NSMutableArray array];
+        NSDictionary *request = @{(NSString *)kCTFontFamilyNameAttribute: family};
+        CTFontDescriptorRef query = CTFontDescriptorCreateWithAttributes((CFDictionaryRef)request);
+        if (query == NULL) {
+            return strdup("");
+        }
+        CFArrayRef matches = CTFontDescriptorCreateMatchingFontDescriptors(query, NULL);
+        CFRelease(query);
+        if (matches != NULL) {
+            CFIndex count = CFArrayGetCount(matches);
+            for (CFIndex index = 0; index < count; index++) {
+                CTFontDescriptorRef descriptor = (CTFontDescriptorRef)CFArrayGetValueAtIndex(matches, index);
+                VivaFont *font = [VivaFont fontWithDescriptor:(VivaFontDescriptor *)descriptor size:12];
+                if (font == nil) {
+                    continue;
+                }
+                int weight = viva_font_weight(font);
+                NSNumber *number = @(weight);
+                if (![weights containsObject:number]) {
+                    [weights addObject:number];
+                }
+            }
+            CFRelease(matches);
+        }
+        [weights sortUsingSelector:@selector(compare:)];
+        NSMutableArray<NSString *> *lines = [NSMutableArray arrayWithCapacity:weights.count];
+        for (NSNumber *weight in weights) {
+            [lines addObject:[weight stringValue]];
+        }
+        return strdup([[lines componentsJoinedByString:@"\n"] UTF8String]);
+    }
+}
+
 char *viva_list_mono_families(void) {
     @autoreleasepool {
         NSMutableArray<NSString *> *names = [NSMutableArray array];
@@ -672,7 +897,7 @@ char *viva_list_mono_families(void) {
             if ([family hasPrefix:@"."]) {
                 continue;
             }
-            VivaFont *font = viva_font_in_family(family, 12, NO);
+            VivaFont *font = viva_font_in_family(family, 12, 400);
             if (font != nil && viva_mono_font_on_a_grid(font)) {
                 [names addObject:family];
             }
@@ -684,8 +909,9 @@ char *viva_list_mono_families(void) {
 
 // viva_mono_base_font is the primary font of a face, without its fallbacks.
 VivaFont *viva_mono_base_font(CGFloat size, CGFloat weight, NSString *family, BOOL classic) {
+    int chosen = viva_mono_weight(weight);
     if (family != nil) {
-        VivaFont *named = viva_font_in_family(family, size, weight >= 0.34);
+        VivaFont *named = viva_font_in_family(family, size, chosen);
         if (named != nil) {
             return named;
         }
@@ -693,10 +919,16 @@ VivaFont *viva_mono_base_font(CGFloat size, CGFloat weight, NSString *family, BO
     if (classic) {
         VivaFont *classicFont = viva_font_user_fixed_pitch(size);
         if (classicFont != nil) {
+            if (chosen != 400 && classicFont.familyName.length > 0) {
+                VivaFont *weighted = viva_font_in_family(classicFont.familyName, size, chosen);
+                if (weighted != nil) {
+                    return weighted;
+                }
+            }
             return classicFont;
         }
     }
-    VivaFont *font = [VivaFont monospacedSystemFontOfSize:size weight:weight];
+    VivaFont *font = [VivaFont monospacedSystemFontOfSize:size weight:viva_ns_weight(chosen)];
     return font != nil ? font : viva_font_user_fixed_pitch(size);
 }
 
@@ -771,19 +1003,20 @@ NSObject *viva_mono_fallback_lock(void) {
 
 // viva_mono_family_font resolves an installed family at a size and weight, or nil.
 VivaFont *viva_mono_family_font(NSString *family, CGFloat size, CGFloat weight) {
-    return viva_font_in_family(family, size, weight >= 0.34);
+    return viva_font_in_family(family, size, viva_mono_weight(weight));
 }
 
-// viva_mono_replacement_font is viva_mono_family_font for a replacement glyph, remembering
-// the families asked for: the font manager lookup is most of what a replacement costs, and
-// a terminal draws the same icon clusters line after line at the same size. The font is
-// returned retained and autoreleased, so it outlives an eviction.
+// viva_mono_replacement_font is viva_font_in_family for a replacement glyph at a resolved
+// DWRITE weight, remembering the families asked for: the font manager lookup is most of
+// what a replacement costs, and a terminal draws the same icon clusters line after line at
+// the same size and weight. The font is returned retained and autoreleased, so it outlives
+// an eviction.
 #define VIVA_MONO_REPLACEMENT_CACHE 8
 
 typedef struct {
     NSString *family;
     CGFloat size;
-    BOOL bold;
+    int weight;
     VivaFont *font;
 } viva_mono_replacement;
 
@@ -791,16 +1024,16 @@ static viva_mono_replacement viva_mono_replacements[VIVA_MONO_REPLACEMENT_CACHE]
 static int viva_mono_replacement_count;
 static int viva_mono_replacement_next;
 
-VivaFont *viva_mono_replacement_font(NSString *family, CGFloat size, BOOL bold) {
+VivaFont *viva_mono_replacement_font(NSString *family, CGFloat size, int weight) {
     @synchronized(viva_mono_fallback_lock()) {
         for (int index = 0; index < viva_mono_replacement_count; index++) {
             viva_mono_replacement *entry = &viva_mono_replacements[index];
-            if (entry->size == size && entry->bold == bold && [entry->family isEqualToString:family]) {
+            if (entry->size == size && entry->weight == weight && [entry->family isEqualToString:family]) {
                 return [[entry->font retain] autorelease];
             }
         }
     }
-    VivaFont *font = viva_mono_family_font(family, size, bold ? 1 : 0);
+    VivaFont *font = viva_font_in_family(family, size, weight);
     if (font == nil) {
         return nil;
     }
@@ -815,7 +1048,7 @@ VivaFont *viva_mono_replacement_font(NSString *family, CGFloat size, BOOL bold) 
         }
         entry->family = [family copy];
         entry->size = size;
-        entry->bold = bold;
+        entry->weight = weight;
         entry->font = [font retain];
     }
     return [[font retain] autorelease];
@@ -892,7 +1125,7 @@ viva_mono_family_traits viva_mono_family_traits_of(NSString *family) {
             return traits;
         }
     }
-    VivaFont *font = viva_mono_family_font(family, 12, 0);
+    VivaFont *font = viva_font_in_family(family, 12, 400);
     if (font != nil) {
         traits.onGrid = viva_mono_font_on_a_grid(font);
         traits.includesHan = viva_mono_draws_han((CTFontRef)font);
@@ -964,7 +1197,7 @@ NSString *viva_mono_find_family(NSString *cluster) {
             }
             continue;
         }
-        VivaFont *font = viva_mono_family_font(family, 12, 0);
+        VivaFont *font = viva_font_in_family(family, 12, 400);
         if (font == nil || !viva_mono_font_covers((CTFontRef)font, cluster)) {
             CFRelease(family);
             continue;
@@ -991,7 +1224,7 @@ NSString *viva_mono_face_fallback(NSString *cluster, int face) {
     NSArray<NSString *> *fallbacks = nil;
     viva_mono_face_traits(face, &family, &classic, &fallbacks);
     for (NSString *candidate in fallbacks) {
-        VivaFont *font = viva_mono_family_font(candidate, 12, 0);
+        VivaFont *font = viva_font_in_family(candidate, 12, 400);
         if (font != nil && viva_mono_font_covers((CTFontRef)font, cluster)) {
             return candidate;
         }
@@ -1053,7 +1286,7 @@ BOOL viva_mono_font_is_last_resort(CTFontRef font) {
 // viva_mono_fallback_line shapes a fixed-pitch line in base (the face's font at the
 // weight, and with the slant, the caller already resolved): for the clusters CoreText
 // would draw with its last-resort glyph, the installed family that has them, at base's
-// size and boldness. A line with nothing to replace is shaped once, as before; one with
+// size and weight. A line with nothing to replace is shaped once, as before; one with
 // a replacement is shaped again with the fallback fonts in place, so every glyph sits
 // where the grid says. The line is +1: the caller releases it.
 CTLineRef viva_mono_fallback_line(NSString *value, VivaFont *base, int face, CGColorRef color) {
@@ -1061,7 +1294,7 @@ CTLineRef viva_mono_fallback_line(NSString *value, VivaFont *base, int face, CGC
         return NULL;
     }
     CGFloat size = base.pointSize;
-    BOOL bold = (base.fontDescriptor.symbolicTraits & VivaFontBoldTrait) != 0;
+    int weight = viva_font_weight(base);
     CFIndex length = (CFIndex)value.length;
     CFMutableAttributedStringRef attributed = CFAttributedStringCreateMutable(kCFAllocatorDefault, 0);
     if (attributed == NULL) {
@@ -1099,7 +1332,7 @@ CTLineRef viva_mono_fallback_line(NSString *value, VivaFont *base, int face, CGC
             if (family == nil) {
                 family = viva_mono_fallback_family(text);
             }
-            VivaFont *fallback = family != nil ? viva_mono_replacement_font(family, size, bold) : nil;
+            VivaFont *fallback = family != nil ? viva_mono_replacement_font(family, size, weight) : nil;
             if (fallback != nil) {
                 CFAttributedStringSetAttribute(attributed,
                                                CFRangeMake((CFIndex)cluster.location, (CFIndex)cluster.length),
@@ -1505,8 +1738,7 @@ int viva_measure_text(
         }
 
         // The font a label of this weight is drawn in (drawLineInContext).
-        VivaFont *nativeFont = [VivaFont systemFontOfSize:font_size weight:font_weight];
-        CTFontRef font = (CTFontRef)CFRetain(nativeFont);
+        CTFontRef font = viva_system_font((CGFloat)font_size, (CGFloat)font_weight);
         if (font == NULL) {
             CFRelease(string);
             return 3;

@@ -14,9 +14,10 @@ import "github.com/vivaui/viva/gfx"
 // the platform's own (400 and 700). A weight the family is not installed with is
 // drawn through the platform's nearest match, so naming one never fails.
 //
-// Weights are followed where the platform's engine has the choice (Windows today);
-// an engine without it draws the family at its own weights, and FontWeights lists
-// nothing there. Set either band to the weight already in use and nothing changes.
+// Weights are followed where the platform's engine has the choice (Windows, macOS
+// and Linux); an engine without it draws the family at its own weights, and
+// FontWeights lists nothing there. Set either band to the weight already in use and
+// nothing changes.
 func SetInterfaceFont(family string, main, bold int) bool {
 	engine := PlatformTextEngine()
 	aware, ok := engine.(gfx.FontFamilyAware)
@@ -37,10 +38,10 @@ func SetInterfaceFont(family string, main, bold int) bool {
 // family installed in one weight lists one number, and a family the system does
 // not have lists none.
 //
-// It is empty where the platform cannot report a family's weights (macOS and
-// Linux today, and every target that cannot enumerate fonts), where an
-// application offers the family's default weights instead. The list is read from
-// the system on every call, so it is for a settings page, not for painting.
+// It is empty where the platform cannot report a family's weights (every target
+// that cannot enumerate fonts), where an application offers the family's default
+// weights instead. The list is read from the system on every call, so it is for a
+// settings page, not for painting.
 func FontWeights(family string) []int { return nativeFontWeights(family) }
 
 // SetMonospaceFontWeights names the weights the fixed-pitch text that Viva draws
@@ -50,10 +51,9 @@ func FontWeights(family string) []int { return nativeFontWeights(family) }
 // platform's own (400 and 700). The cell the fixed-pitch text is laid out on
 // follows the weights, as the face's own advance does.
 //
-// It reports false where the platform's engine has no such choice (macOS and
-// Linux today); the call has no effect there, as SetInterfaceFont's weights have
-// none. The change applies to everything shaped afterwards, and the application
-// asks for the next paint.
+// It reports false where the platform's engine has no such choice; the call has
+// no effect there, as SetInterfaceFont's weights have none. The change applies to
+// everything shaped afterwards, and the application asks for the next paint.
 func SetMonospaceFontWeights(main, bold int) bool {
 	weights, ok := PlatformTextEngine().(gfx.MonoWeightAware)
 	if !ok {

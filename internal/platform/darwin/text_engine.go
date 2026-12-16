@@ -70,6 +70,8 @@ func newTextEngine() *TextEngine {
 func SharedTextEngine() *TextEngine { return sharedTextEngine() }
 
 var _ gfx.FontFamilyAware = (*TextEngine)(nil)
+var _ gfx.FontWeightAware = (*TextEngine)(nil)
+var _ gfx.MonoWeightAware = (*TextEngine)(nil)
 var _ gfx.FontThickener = (*TextEngine)(nil)
 var _ gfx.TextRasterizer = (*TextEngine)(nil)
 var _ gfx.MonoCellEngine = (*TextEngine)(nil)
@@ -89,6 +91,41 @@ func (engine *TextEngine) SetFontFamily(family string) {
 	name := C.CString(family)
 	defer C.free(unsafe.Pointer(name))
 	C.viva_text_set_family(name)
+	engine.cache.Clear()
+	if engine.italicCache != nil {
+		engine.italicCache.Clear()
+	}
+	engine.generation.Add(1)
+}
+
+// SetFontWeights implements gfx.FontWeightAware: the weights the interface's
+// proportional text is drawn at, main for regular and medium text and bold for
+// semibold and bold, or 0 for the system's own. CoreText's font selection follows
+// them for every family, the system font included, so everything shaped at another
+// weight is forgotten and the generation moves for pictures painted at the old one.
+func (engine *TextEngine) SetFontWeights(main, bold int) {
+	engine.mutex.Lock()
+	defer engine.mutex.Unlock()
+	if C.viva_text_set_weights(C.int(main), C.int(bold)) == 0 {
+		return
+	}
+	engine.cache.Clear()
+	if engine.italicCache != nil {
+		engine.italicCache.Clear()
+	}
+	engine.generation.Add(1)
+}
+
+// SetMonoWeights implements gfx.MonoWeightAware: the weights the fixed-pitch text is
+// drawn at, main for its regular text and bold for its bold runs, or 0 for the
+// platform's own. The cell follows them, so everything shaped at another weight is
+// forgotten, the generation moves and the canvas measures its cells again.
+func (engine *TextEngine) SetMonoWeights(main, bold int) {
+	engine.mutex.Lock()
+	defer engine.mutex.Unlock()
+	if C.viva_text_set_mono_weights(C.int(main), C.int(bold)) == 0 {
+		return
+	}
 	engine.cache.Clear()
 	if engine.italicCache != nil {
 		engine.italicCache.Clear()

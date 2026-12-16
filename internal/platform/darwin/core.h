@@ -76,6 +76,7 @@ typedef struct {
     CGFloat _originY;
     uint64_t _hash;
     uint32_t _fontGeneration; // the interface font generation the picture was made in
+    uint32_t _monoGeneration; // the fixed-pitch font generation the picture was made in
     uint16_t _face;
     BOOL _mono;
     int _monoFace;
@@ -289,7 +290,7 @@ VivaFont *viva_mono_font_primary(CGFloat size, CGFloat weight, int face);
 VivaFont *viva_mono_font(CGFloat size, CGFloat weight, int face);
 NSObject *viva_mono_fallback_lock(void);
 VivaFont *viva_mono_family_font(NSString *family, CGFloat size, CGFloat weight);
-VivaFont *viva_mono_replacement_font(NSString *family, CGFloat size, BOOL bold);
+VivaFont *viva_mono_replacement_font(NSString *family, CGFloat size, int weight);
 BOOL viva_mono_font_covers(CTFontRef font, NSString *value);
 BOOL viva_mono_draws_han(CTFontRef font);
 int viva_mono_private_use(CTFontRef font);

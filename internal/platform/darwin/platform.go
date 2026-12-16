@@ -972,6 +972,7 @@ func makeNativeTextLabels(labels []TextLabel) (labelStaging, error) {
 			origin_x:        C.float(label.OriginX),
 			origin_y:        C.float(label.OriginY),
 			font_generation: C.uint32_t(label.FontGeneration),
+			mono_generation: C.uint32_t(label.MonoFontGeneration),
 			shapes_before:   C.uint32_t(label.ShapesBefore),
 			texture_handle:  C.uint64_t(label.TextureHandle),
 			texture_id:      C.uint64_t(label.TextureID),

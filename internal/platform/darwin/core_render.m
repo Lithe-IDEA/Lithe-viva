@@ -352,6 +352,7 @@ uint64_t viva_label_content_hash(viva_text_label config) {
     hash = viva_hash_bytes(hash, &config.mono_face, sizeof(config.mono_face));
     hash = viva_hash_bytes(hash, &config.face, sizeof(config.face));
     hash = viva_hash_bytes(hash, &config.font_generation, sizeof(config.font_generation));
+    hash = viva_hash_bytes(hash, &config.mono_generation, sizeof(config.mono_generation));
     if (config.runs != NULL) {
         hash = viva_hash_bytes(hash, config.runs, config.run_count * sizeof(viva_text_run));
     }
@@ -526,6 +527,7 @@ void viva_label_window(size_t full, size_t limit, BOOL visible, size_t left, siz
         _originY = viva_quantized_origin(config.origin_y);
         _hash = viva_label_content_hash(config);
         _fontGeneration = config.font_generation;
+        _monoGeneration = config.mono_generation;
         _face = config.face;
         _mono = (config.flags & VIVA_LABEL_MONO) != 0;
         _monoFace = config.mono_face;
@@ -614,7 +616,7 @@ void viva_label_window(size_t full, size_t limit, BOOL visible, size_t left, siz
     // Content identity: font, color, and text. Position never matters (the
     // quad supplies it each draw); size matters only for texel alignment,
     // which live resize may temporarily relax.
-    if (_fontSize != config.font_size || _fontWeight != config.font_weight || _fontGeneration != config.font_generation || _face != config.face) {
+    if (_fontSize != config.font_size || _fontWeight != config.font_weight || _fontGeneration != config.font_generation || _monoGeneration != config.mono_generation || _face != config.face) {
         return NO;
     }
     if (_italic != ((config.flags & VIVA_LABEL_ITALIC) != 0)) {
@@ -1617,7 +1619,7 @@ int viva_make_scene_resources(
     if (config.shader_library != NULL && config.shader_library_length > 0) {
         viva_remember_shader_library(config.shader_library, config.shader_library_length);
         _Static_assert(sizeof(viva_rectangle) == 80, "rectangle ABI must be 80 bytes");
-        _Static_assert(sizeof(viva_text_label) == 304, "text label ABI must be 304 bytes");
+        _Static_assert(sizeof(viva_text_label) == 312, "text label ABI must be 312 bytes");
         _Static_assert(sizeof(viva_text_run) == 36, "text run ABI must be 36 bytes");
         _Static_assert(sizeof(viva_composite_command) == 36, "composite command ABI must be 36 bytes");
         dispatch_data_t libraryData = dispatch_data_create(

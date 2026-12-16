@@ -211,6 +211,7 @@ type vulkanTextureKey struct {
 	baseline                    float32
 	color                       platform.Color
 	fontGeneration              uint32
+	monoFontGeneration          uint32
 	monoFace                    gfx.MonoFace
 	face                        gfx.FontFace
 	italic, mono                bool
@@ -229,7 +230,7 @@ func textureKey(label platform.TextLabel) vulkanTextureKey {
 	key := vulkanTextureKey{
 		value: label.Value, width: label.Width, height: label.Height,
 		fontSize: label.FontSize, weight: label.Weight, cellWidth: label.CellWidth, baseline: label.Baseline,
-		color: label.Color, fontGeneration: label.FontGeneration, monoFace: label.MonoFace, face: label.Face,
+		color: label.Color, fontGeneration: label.FontGeneration, monoFontGeneration: label.MonoFontGeneration, monoFace: label.MonoFace, face: label.Face,
 		italic: label.Italic, mono: label.Mono,
 		bitmapLength: len(label.Bitmap), bitmapID: label.BitmapID, bitmapVersion: label.BitmapVersion,
 	}
@@ -444,7 +445,7 @@ func NeededLabelWidth(label platform.TextLabel) (float32, bool) {
 // (soft_scene_linux.go's labelContentChanged is the CPU scene's, which repaints on any size.)
 func textureContentChanged(previous, next platform.TextLabel) bool {
 	if previous.Value != next.Value || previous.FontSize != next.FontSize ||
-		previous.Weight != next.Weight || previous.Italic != next.Italic || previous.Face != next.Face || previous.Color != next.Color || previous.FontGeneration != next.FontGeneration || previous.Mono != next.Mono || previous.MonoFace != next.MonoFace || previous.CellWidth != next.CellWidth ||
+		previous.Weight != next.Weight || previous.Italic != next.Italic || previous.Face != next.Face || previous.Color != next.Color || previous.FontGeneration != next.FontGeneration || previous.MonoFontGeneration != next.MonoFontGeneration || previous.Mono != next.Mono || previous.MonoFace != next.MonoFace || previous.CellWidth != next.CellWidth ||
 		previous.Baseline != next.Baseline ||
 		!platform.SameTextRuns(previous.Runs, next.Runs) || previous.BitmapID != next.BitmapID || previous.BitmapVersion != next.BitmapVersion ||
 		previous.BitmapWidth != next.BitmapWidth || previous.BitmapHeight != next.BitmapHeight || previous.BitmapStride != next.BitmapStride ||
