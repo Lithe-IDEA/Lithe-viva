@@ -348,6 +348,13 @@ func renderHeader(spec abi.Spec, structs []layoutStruct) []byte {
  *     VIVA_ERR_WRONG_PHASE; a context used after its callback returns is
  *     stale (VIVA_ERR_STALE_CTX). Coordinates are element-local logical
  *     pixels; the host translates them into the element's place on the page.
+ *   - The layout callback registered with VIVA_OP_CUSTOM_LAYOUT runs while
+ *     the page lays the container out, in the four phases named by
+ *     VIVA_LAYOUT_PHASE_*, each with a layout context borrowed for that call
+ *     only. Layout operations are valid only during a layout callback (and
+ *     SetWidth, SetX, SetHeight, SetY only in the phases they name); any
+ *     other phase fails with VIVA_ERR_WRONG_PHASE and a context used after
+ *     its callback returns is stale (VIVA_ERR_STALE_CTX).
  *   - viva_request_redraw may be called from any thread. It never declares
  *     UI; it bumps the slot's revision so the host declares the slot again.
  *     Requests carrying a stale generation are rejected. A request accepted
@@ -455,6 +462,7 @@ typedef struct VivaFocusEvent VivaFocusEvent;
 typedef struct VivaEditEvent VivaEditEvent;
 typedef struct VivaDragEvent VivaDragEvent;
 typedef struct VivaPaintInfo VivaPaintInfo;
+typedef struct VivaLayoutInfo VivaLayoutInfo;
 typedef int32_t (VIVA_CALL *VivaKeyCallback)(uint64_t owner, uint64_t generation, const VivaKeyEvent *event, void *user);
 typedef void (VIVA_CALL *VivaFocusCallback)(uint64_t owner, uint64_t generation, const VivaFocusEvent *event, void *user);
 typedef void (VIVA_CALL *VivaEditCallback)(uint64_t owner, uint64_t generation, const VivaEditEvent *event, void *user);
@@ -467,6 +475,13 @@ typedef void (VIVA_CALL *VivaDragDropCallback)(uint64_t owner, uint64_t generati
    paint operations reject it once it returns and reject any other phase. */
 typedef VivaStatus (VIVA_CALL *VivaPaintCallback)(VivaCtx ctx, uint64_t owner, uint64_t generation,
                                                    const VivaPaintInfo *info, void *user);
+
+/* Layout callbacks. ctx is a layout context valid only while the callback
+   runs; info is filled by the host for the phase it names and the callback
+   writes info->result in a measure phase. Returning a non-OK status makes the
+   host treat the phase as a no-op (measured size 0). */
+typedef VivaStatus (VIVA_CALL *VivaLayoutCallback)(VivaCtx ctx, uint64_t owner, uint64_t generation,
+                                                    VivaLayoutInfo *info, void *user);
 
 `)
 	for _, s := range structs {
@@ -731,6 +746,50 @@ static inline VivaStatus viva_paint_text(VivaCall call, VivaCtx ctx, const VivaP
 
 static inline VivaStatus viva_paint_image(VivaCall call, VivaCtx ctx, const VivaPaintImageArgs *image) {
     return call(ctx, VIVA_OP_PAINT_IMAGE, image, NULL);
+}
+
+static inline VivaStatus viva_custom_layout(VivaCall call, VivaCtx ctx, const VivaCustomLayoutArgs *layout) {
+    return call(ctx, VIVA_OP_CUSTOM_LAYOUT, layout, NULL);
+}
+
+static inline VivaStatus viva_layout_count(VivaCall call, VivaCtx ctx, uint32_t *count) {
+    VivaLayoutQueryArgs args = {(uint32_t)sizeof(VivaLayoutQueryArgs), 0u};
+    return call(ctx, VIVA_OP_LAYOUT_COUNT, &args, count);
+}
+
+static inline VivaStatus viva_layout_width(VivaCall call, VivaCtx ctx, uint32_t index, float *width) {
+    VivaLayoutChildArgs args = {(uint32_t)sizeof(VivaLayoutChildArgs), index};
+    return call(ctx, VIVA_OP_LAYOUT_WIDTH, &args, width);
+}
+
+static inline VivaStatus viva_layout_height(VivaCall call, VivaCtx ctx, uint32_t index, float *height) {
+    VivaLayoutChildArgs args = {(uint32_t)sizeof(VivaLayoutChildArgs), index};
+    return call(ctx, VIVA_OP_LAYOUT_HEIGHT, &args, height);
+}
+
+static inline VivaStatus viva_layout_content_width(VivaCall call, VivaCtx ctx, float *width) {
+    VivaLayoutQueryArgs args = {(uint32_t)sizeof(VivaLayoutQueryArgs), 0u};
+    return call(ctx, VIVA_OP_LAYOUT_CONTENT_WIDTH, &args, width);
+}
+
+static inline VivaStatus viva_layout_set_width(VivaCall call, VivaCtx ctx, uint32_t index, float width) {
+    VivaLayoutSetArgs args = {(uint32_t)sizeof(VivaLayoutSetArgs), index, width};
+    return call(ctx, VIVA_OP_LAYOUT_SET_WIDTH, &args, NULL);
+}
+
+static inline VivaStatus viva_layout_set_x(VivaCall call, VivaCtx ctx, uint32_t index, float x) {
+    VivaLayoutSetArgs args = {(uint32_t)sizeof(VivaLayoutSetArgs), index, x};
+    return call(ctx, VIVA_OP_LAYOUT_SET_X, &args, NULL);
+}
+
+static inline VivaStatus viva_layout_set_height(VivaCall call, VivaCtx ctx, uint32_t index, float height) {
+    VivaLayoutSetArgs args = {(uint32_t)sizeof(VivaLayoutSetArgs), index, height};
+    return call(ctx, VIVA_OP_LAYOUT_SET_HEIGHT, &args, NULL);
+}
+
+static inline VivaStatus viva_layout_set_y(VivaCall call, VivaCtx ctx, uint32_t index, float y) {
+    VivaLayoutSetArgs args = {(uint32_t)sizeof(VivaLayoutSetArgs), index, y};
+    return call(ctx, VIVA_OP_LAYOUT_SET_Y, &args, NULL);
 }
 
 /* The ABI is checked at compile time: a plugin built against a different

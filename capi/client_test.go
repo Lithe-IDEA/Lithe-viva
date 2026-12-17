@@ -48,6 +48,7 @@ var (
 	scrollClientPath       string
 	listClientPath         string
 	animationClientPath    string
+	layoutClientPath       string
 	clientLib              library
 	clientSyms             = map[string]uintptr{}
 )
@@ -94,13 +95,16 @@ func buildClient() (path, dir string, err error) {
 	}
 	name, interactName, identityName, invalidationName, overlayName, actionsName, canvasName := "libviva_client.so", "libviva_interact.so", "libviva_identity.so", "libviva_invalidation.so", "libviva_overlay.so", "libviva_actions.so", "libviva_canvas.so"
 	scrollName, listName := "libviva_scroll.so", "libviva_list.so"
+	layoutName := "libviva_layout.so"
 	switch runtime.GOOS {
 	case "darwin":
 		name, interactName, identityName, invalidationName, overlayName, actionsName, canvasName = "libviva_client.dylib", "libviva_interact.dylib", "libviva_identity.dylib", "libviva_invalidation.dylib", "libviva_overlay.dylib", "libviva_actions.dylib", "libviva_canvas.dylib"
 		scrollName, listName = "libviva_scroll.dylib", "libviva_list.dylib"
+		layoutName = "libviva_layout.dylib"
 	case "windows":
 		name, interactName, identityName, invalidationName, overlayName, actionsName, canvasName = "libviva_client.dll", "libviva_interact.dll", "libviva_identity.dll", "libviva_invalidation.dll", "libviva_overlay.dll", "libviva_actions.dll", "libviva_canvas.dll"
 		scrollName, listName = "libviva_scroll.dll", "libviva_list.dll"
+		layoutName = "libviva_layout.dll"
 	}
 	animationName := "libviva_animation.so"
 	switch runtime.GOOS {
@@ -167,6 +171,7 @@ func buildClient() (path, dir string, err error) {
 		return "", "", err
 	}
 	animationClientPath, err = compileClient(root, dir, "viva_animation_client.c", animationName)
+	layoutClientPath, err = compileClient(root, dir, "viva_layout_client.c", layoutName)
 	if err != nil {
 		os.RemoveAll(dir)
 		return "", "", err
@@ -375,6 +380,33 @@ func runTests(m *testing.M) int {
 				name = "libviva_canvas.dll"
 			}
 			canvasClientPath, err = compileClient(root, canvasDir, "viva_canvas_client.c", name)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+		}
+	}
+	layoutDir := ""
+	if layoutClientPath == "" {
+		if fromEnv := os.Getenv("VIVA_CAPI_LAYOUT_LIB"); fromEnv != "" {
+			layoutClientPath = fromEnv
+		} else {
+			root, err := filepath.Abs(".")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			layoutDir, err = os.MkdirTemp("", "viva-capi-layout-")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			defer os.RemoveAll(layoutDir)
+			name := "libviva_layout.dylib"
+			if runtime.GOOS != "darwin" {
+				name = "libviva_layout.so"
+			}
+			layoutClientPath, err = compileClient(root, layoutDir, "viva_layout_client.c", name)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				return 1

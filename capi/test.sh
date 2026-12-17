@@ -43,6 +43,7 @@ Darwin)
 	scroll_lib="$work/libviva_scroll.dylib"
 	list_lib="$work/libviva_list.dylib"
 	animation_lib="$work/libviva_animation.dylib"
+	layout_lib="$work/libviva_layout.dylib"
 	set -- -dynamiclib "$@"
 	;;
 MINGW*|MSYS*|CYGWIN*)
@@ -58,6 +59,7 @@ MINGW*|MSYS*|CYGWIN*)
 	scroll_lib="$work/libviva_scroll.dll"
 	list_lib="$work/libviva_list.dll"
 	animation_lib="$work/libviva_animation.dll"
+	layout_lib="$work/libviva_layout.dll"
 	set -- -shared "$@"
 	;;
 *)
@@ -73,6 +75,7 @@ MINGW*|MSYS*|CYGWIN*)
 	scroll_lib="$work/libviva_scroll.so"
 	list_lib="$work/libviva_list.so"
 	animation_lib="$work/libviva_animation.so"
+	layout_lib="$work/libviva_layout.so"
 	set -- -shared -fPIC "$@"
 	;;
 esac
@@ -87,6 +90,7 @@ esac
 "$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_scroll_client.c")" "$@" -o "$(native_path "$scroll_lib")"
 "$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_list_client.c")" "$@" -o "$(native_path "$list_lib")"
 "$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_animation_client.c")" "$@" -o "$(native_path "$animation_lib")"
+"$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_layout_client.c")" "$@" -o "$(native_path "$layout_lib")"
 echo "client: $lib"
 echo "interact client: $interact_lib"
 echo "identity client: $identity_lib"
@@ -98,6 +102,7 @@ echo "forms client: $forms_lib"
 echo "scroll client: $scroll_lib"
 echo "list client: $list_lib"
 echo "animation client: $animation_lib"
+echo "layout client: $layout_lib"
 sha256() {
 	if command -v sha256sum >/dev/null 2>&1; then
 		sha256sum "$1" | cut -d' ' -f1
@@ -118,6 +123,7 @@ forms_digest=$(sha256 "$forms_lib")
 scroll_digest=$(sha256 "$scroll_lib")
 list_digest=$(sha256 "$list_lib")
 animation_digest=$(sha256 "$animation_lib")
+layout_digest=$(sha256 "$layout_lib")
 status=0
 
 echo "--- generated files ---"
@@ -128,7 +134,7 @@ run() {
 	name=$2
 	shift 2
 	echo "--- $name ---"
-	VIVA_CAPI_EXPECT_BACKEND="$expect" VIVA_CAPI_CLIENT_LIB="$(native_path "$lib")" VIVA_CAPI_INTERACT_LIB="$(native_path "$interact_lib")" VIVA_CAPI_IDENTITY_LIB="$(native_path "$identity_lib")" VIVA_CAPI_INVALIDATION_LIB="$(native_path "$invalidation_lib")" VIVA_CAPI_OVERLAY_LIB="$(native_path "$overlay_lib")" VIVA_CAPI_ACTIONS_LIB="$(native_path "$actions_lib")" VIVA_CAPI_CANVAS_LIB="$(native_path "$canvas_lib")" VIVA_CAPI_FORMS_LIB="$(native_path "$forms_lib")" VIVA_CAPI_SCROLL_LIB="$(native_path "$scroll_lib")" VIVA_CAPI_LIST_LIB="$(native_path "$list_lib")" VIVA_CAPI_ANIMATION_LIB="$(native_path "$animation_lib")" go test -timeout 90s -count=1 "$@" ./capi/ || status=1
+	VIVA_CAPI_EXPECT_BACKEND="$expect" VIVA_CAPI_CLIENT_LIB="$(native_path "$lib")" VIVA_CAPI_INTERACT_LIB="$(native_path "$interact_lib")" VIVA_CAPI_IDENTITY_LIB="$(native_path "$identity_lib")" VIVA_CAPI_INVALIDATION_LIB="$(native_path "$invalidation_lib")" VIVA_CAPI_OVERLAY_LIB="$(native_path "$overlay_lib")" VIVA_CAPI_ACTIONS_LIB="$(native_path "$actions_lib")" VIVA_CAPI_CANVAS_LIB="$(native_path "$canvas_lib")" VIVA_CAPI_FORMS_LIB="$(native_path "$forms_lib")" VIVA_CAPI_SCROLL_LIB="$(native_path "$scroll_lib")" VIVA_CAPI_LIST_LIB="$(native_path "$list_lib")" VIVA_CAPI_ANIMATION_LIB="$(native_path "$animation_lib")" VIVA_CAPI_LAYOUT_LIB="$(native_path "$layout_lib")" go test -timeout 90s -count=1 "$@" ./capi/ || status=1
 	test "$(sha256 "$lib")" = "$digest" || exit 1
 	test "$(sha256 "$interact_lib")" = "$interact_digest" || exit 1
 	test "$(sha256 "$identity_lib")" = "$identity_digest" || exit 1
@@ -140,6 +146,7 @@ run() {
 	test "$(sha256 "$scroll_lib")" = "$scroll_digest" || exit 1
 	test "$(sha256 "$list_lib")" = "$list_digest" || exit 1
 	test "$(sha256 "$animation_lib")" = "$animation_digest" || exit 1
+	test "$(sha256 "$layout_lib")" = "$layout_digest" || exit 1
 }
 
 if [ "$which" = both ] || [ "$which" = purego ]; then
