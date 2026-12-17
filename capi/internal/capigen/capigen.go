@@ -419,7 +419,19 @@ typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
 
 /* Interaction callbacks. Every callback carries the owner and generation it
    was registered with; the host drops stale generations and never calls an
-   unloaded plugin. */
+   unloaded plugin.
+
+   Deferred callbacks run on the UI thread after a draw, in token order.
+   Callbacks scheduled while a drain is running wait for the next draw.
+   Cancelling a token before the host claims it prevents that callback from
+   running. Once the host has claimed a callback (or started it), cancel no
+   longer stops it and does not wait for it: it may already be executing on
+   the UI thread. Keep the callback's user pointer valid until the callback
+   returns (or the slot is torn down); do not free user merely because
+   viva_cancel_after returned VIVA_OK. Calling cancel from inside a deferred
+   callback never waits for another callback and cannot deadlock. Pending
+   callbacks are bounded per slot (VIVA_ERR_LIMIT on overflow) and cancelled
+   when the slot drains or stops. */
 typedef struct VivaKeyEvent VivaKeyEvent;
 typedef struct VivaFocusEvent VivaFocusEvent;
 typedef int32_t (VIVA_CALL *VivaKeyCallback)(uint64_t owner, uint64_t generation, const VivaKeyEvent *event, void *user);

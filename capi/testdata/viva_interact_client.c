@@ -16,10 +16,27 @@
 #include <string.h>
 
 #define INTERACT_TOKEN_SLOTS 8
+#define INTERACT_ORDER_MAX 32
+
+#define INTERACT_DEFER_LOG 0u
+#define INTERACT_DEFER_CANCEL_TARGET 1u
+#define INTERACT_DEFER_RESCHEDULE 2u
+#define INTERACT_DEFER_SELF_CANCEL 3u
 
 #define SPAN(literal) { (literal), (uint32_t)(sizeof(literal) - 1), 0u }
 
-typedef struct Client {
+typedef struct Client Client;
+
+typedef struct DeferredUser {
+    Client *client;
+    uint32_t slot;
+    uint32_t mode;
+    uint32_t target_slot;
+    uint32_t next_slot;
+    int released;
+} DeferredUser;
+
+struct Client {
     VivaCall call;
     uint64_t owner;
     uint64_t generation;
@@ -34,7 +51,11 @@ typedef struct Client {
     VivaStatus last_status;
     uint64_t tokens[INTERACT_TOKEN_SLOTS];
     uint32_t state[2];
-} Client;
+    uint32_t deferred_mode[INTERACT_TOKEN_SLOTS];
+    uint32_t deferred_target[INTERACT_TOKEN_SLOTS];
+    uint32_t deferred_next[INTERACT_TOKEN_SLOTS];
+    DeferredUser deferred_users[INTERACT_TOKEN_SLOTS];
+};
 
 static VivaCall saved_call;
 static uint64_t saved_owner;
@@ -59,6 +80,13 @@ static int deferred_runs;
 static int deferred_owner_ok = 1;
 static int deferred_generation_ok = 1;
 static int deferred_token_ok = 1;
+static int deferred_released_runs;
+static int deferred_bad;
+static int deferred_order[INTERACT_ORDER_MAX];
+static int deferred_order_len;
+static VivaStatus deferred_last_cancel_status;
+static VivaStatus deferred_reenter_status;
+static VivaStatus deferred_self_cancel_status;
 
 static void reset_stats(void) {
     focus_gained = 0;
@@ -78,6 +106,12 @@ static void reset_stats(void) {
     deferred_owner_ok = 1;
     deferred_generation_ok = 1;
     deferred_token_ok = 1;
+    deferred_released_runs = 0;
+    deferred_bad = 0;
+    deferred_order_len = 0;
+    deferred_last_cancel_status = VIVA_OK;
+    deferred_reenter_status = VIVA_OK;
+    deferred_self_cancel_status = VIVA_OK;
 }
 
 static void VIVA_CALL on_focus(uint64_t owner, uint64_t generation, const VivaFocusEvent *event, void *user) {
@@ -133,6 +167,85 @@ static void VIVA_CALL on_deferred(uint64_t owner, uint64_t generation, uint64_t 
     if (token == 0) {
         deferred_token_ok = 0;
     }
+}
+
+static VivaStatus schedule_deferred_user(Client *c, uint32_t slot, uint64_t generation);
+
+static void VIVA_CALL on_deferred_user(uint64_t owner, uint64_t generation, uint64_t token, void *user) {
+    DeferredUser *u = (DeferredUser *)user;
+    Client *c;
+
+    if (u == NULL || u->client == NULL) {
+        deferred_bad = 1;
+        return;
+    }
+    c = u->client;
+    deferred_runs++;
+    if (owner != saved_owner) {
+        deferred_owner_ok = 0;
+    }
+    if (generation != saved_generation) {
+        deferred_generation_ok = 0;
+    }
+    if (token == 0) {
+        deferred_token_ok = 0;
+    }
+    if (u->released != 0) {
+        deferred_released_runs++;
+    }
+    if (deferred_order_len >= INTERACT_ORDER_MAX) {
+        deferred_bad = 1;
+    } else {
+        deferred_order[deferred_order_len++] = (int)u->slot;
+    }
+    switch (u->mode) {
+    case INTERACT_DEFER_LOG:
+        break;
+    case INTERACT_DEFER_CANCEL_TARGET:
+        if (u->target_slot >= INTERACT_TOKEN_SLOTS) {
+            deferred_bad = 1;
+            break;
+        }
+        deferred_last_cancel_status = viva_cancel_after(c->call, owner, generation,
+                                                        c->tokens[u->target_slot]);
+        /* Model the plugin releasing the target's user as soon as cancel
+           reports success. A late callback must not touch this user again. */
+        c->deferred_users[u->target_slot].released = 1;
+        break;
+    case INTERACT_DEFER_RESCHEDULE:
+        if (u->next_slot >= INTERACT_TOKEN_SLOTS) {
+            deferred_bad = 1;
+            break;
+        }
+        deferred_reenter_status = schedule_deferred_user(c, u->next_slot, generation);
+        break;
+    case INTERACT_DEFER_SELF_CANCEL:
+        deferred_self_cancel_status = viva_cancel_after(c->call, owner, generation, token);
+        break;
+    default:
+        deferred_bad = 1;
+        break;
+    }
+}
+
+static VivaStatus schedule_deferred_user(Client *c, uint32_t slot, uint64_t generation) {
+    DeferredUser *u;
+    uint64_t token = 0u;
+    VivaStatus st;
+
+    if (c == NULL || slot >= INTERACT_TOKEN_SLOTS) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    u = &c->deferred_users[slot];
+    u->client = c;
+    u->slot = slot;
+    u->mode = c->deferred_mode[slot];
+    u->target_slot = c->deferred_target[slot];
+    u->next_slot = c->deferred_next[slot];
+    u->released = 0;
+    st = viva_after(c->call, c->owner, generation, on_deferred_user, u, &token);
+    c->tokens[slot] = st == VIVA_OK ? token : 0u;
+    return st;
 }
 
 static VivaLayoutArgs control_layout(void) {
@@ -304,6 +417,32 @@ VIVA_API VivaStatus VIVA_CALL viva_interact_set_draw_after(void *instance, uint3
     return VIVA_OK;
 }
 
+/* Configure one deferred-callback user slot. packed carries mode in bits
+   0..7, target_slot in bits 8..15 and next_slot in bits 16..23. */
+VIVA_API VivaStatus VIVA_CALL viva_interact_set_deferred_user(void *instance, uint64_t slot,
+                                                               uint64_t packed) {
+    Client *c = (Client *)instance;
+    if (c == NULL || slot >= INTERACT_TOKEN_SLOTS) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    c->deferred_mode[slot] = (uint32_t)(packed & 0xffu);
+    c->deferred_target[slot] = (uint32_t)((packed >> 8) & 0xffu);
+    c->deferred_next[slot] = (uint32_t)((packed >> 16) & 0xffu);
+    return VIVA_OK;
+}
+
+VIVA_API VivaStatus VIVA_CALL viva_interact_after_user(void *instance, uint64_t slot,
+                                                        uint64_t generation) {
+    Client *c = (Client *)instance;
+    uint64_t gen;
+
+    if (c == NULL || slot >= INTERACT_TOKEN_SLOTS) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    gen = generation == 0u ? c->generation : generation;
+    return schedule_deferred_user(c, (uint32_t)slot, gen);
+}
+
 VIVA_API VivaStatus VIVA_CALL viva_interact_reset_stats(void *instance) {
     (void)instance;
     reset_stats();
@@ -333,8 +472,22 @@ VIVA_API int32_t VIVA_CALL viva_interact_stat(void *instance, uint32_t which) {
     case 17: return c != NULL ? (int32_t)c->stale_control_status : -1;
     case 18: return c != NULL ? (int32_t)c->last_status : -1;
     case 19: return focus_bad;
+    case 20: return deferred_released_runs;
+    case 21: return deferred_order_len;
+    case 22: return (int32_t)deferred_last_cancel_status;
+    case 23: return (int32_t)deferred_reenter_status;
+    case 24: return (int32_t)deferred_self_cancel_status;
+    case 25: return deferred_bad;
     default: return -1;
     }
+}
+
+VIVA_API int32_t VIVA_CALL viva_interact_order_at(void *instance, uint32_t index) {
+    (void)instance;
+    if (index >= (uint32_t)deferred_order_len) {
+        return -1;
+    }
+    return deferred_order[index];
 }
 
 VIVA_API int32_t VIVA_CALL viva_interact_state(void *instance, uint32_t which) {

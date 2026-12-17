@@ -42,6 +42,7 @@ const (
 	maxElementsPerFrame = 4096
 	maxDepth            = 32
 	maxArgsSize         = 4096
+	maxDeferredPending  = 4096
 )
 
 // Status is a C ABI status code. A host that calls a plugin's own functions

@@ -427,10 +427,10 @@ var Whitelist = Spec{
 			Code:      67,
 			Args:      "VivaAfterArgs",
 			Out:       "uint64_t *",
-			Ownership: "owner, generation, callback and user are values; safe from any thread with ctx == 0; out receives the cancellation token on success",
-			Callback:  "callback is called on the UI thread after a draw, carrying the owner and generation it was registered with; pending callbacks are cancelled when the slot drains or stops and never call an unloaded plugin",
+			Ownership: "owner, generation, callback and user are values; safe from any thread with ctx == 0; out receives the cancellation token on success; a slot keeps at most 4096 pending callbacks and rejects overflow with VIVA_ERR_LIMIT",
+			Callback:  "callback runs on the UI thread after a draw in token order, carrying the owner and generation it was registered with; callbacks scheduled during a drain run in the next draw; once claimed, cancellation no longer prevents the callback and user must stay valid until it returns; pending callbacks are cancelled when the slot drains or stops and never call an unloaded plugin",
 			Dispatch:  "apiAfter(args, out)",
-			Doc:       "Schedules a cancellable deferred callback and returns its token.",
+			Doc:       "Schedules a cancellable deferred callback and returns its token; VIVA_ERR_LIMIT when too many are pending.",
 			Target: Target{
 				Package: "github.com/vivaui/viva/capi",
 				Symbol:  "Instance",
@@ -443,7 +443,7 @@ var Whitelist = Spec{
 			Code:      68,
 			Args:      "VivaCancelAfterArgs",
 			Ownership: "owner, generation and token are values; safe from any thread with ctx == 0",
-			Callback:  "none; cancelling a token already cancelled or unknown is a successful no-op; a stale generation is rejected",
+			Callback:  "none; cancelling a pending token prevents it from running; cancelling a token already claimed, running, cancelled or unknown is a successful no-op; once claimed or running, cancel does not wait for the callback and user must stay valid until it returns; a stale generation is rejected",
 			Dispatch:  "apiCancelAfter(args)",
 			Doc:       "Cancels a deferred callback by token; idempotent.",
 			Target: Target{

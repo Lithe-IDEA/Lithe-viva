@@ -70,8 +70,8 @@
 //	                        style mask, an invalid color token, a non-finite or
 //	                        out-of-range layout or style value, a pending
 //	                        layout or style left by a callback, invalid UTF-8
-//	VIVA_ERR_LIMIT          past the per-string, per-frame text, element or
-//	                        nesting budget
+//	VIVA_ERR_LIMIT          past the per-string, per-frame text, element,
+//	                        nesting or pending deferred-callback budget
 //	VIVA_ERR_CALLBACK       the plugin's own callback returned an error, or
 //	                        panicked the host
 //
