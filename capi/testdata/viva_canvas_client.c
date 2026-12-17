@@ -41,14 +41,15 @@ typedef struct Client {
 
     uint32_t scene;
     uint32_t probe; /* bit 0 wrong-phase declaration probe, bit 1 paint probes,
-                       bit 2 malformed draw probes, bit 3 duplicate pending draw */
+                       bit 2 malformed draw probes, bit 3 duplicate pending draw,
+                       bit 4 text and path command length limits */
 
     uint64_t image;
     uint64_t saved_paint_ctx;
     uint64_t saved_decl_ctx;
 
     VivaStatus declare_probe_status;
-    VivaStatus paint_probe[12];
+    VivaStatus paint_probe[13];
     VivaStatus draw_probe[6];
     uint32_t paint_calls;
     uint32_t paint_bad;
@@ -99,7 +100,7 @@ static VivaDrawArgs draw_args(Client *c) {
     VivaDrawArgs a;
     memset(&a, 0, sizeof a);
     a.size = (uint32_t)sizeof a;
-    a.callback = on_paint;
+    a.on_paint = on_paint;
     a.user = c;
     a.owner = c->owner;
     a.generation = c->generation;
@@ -314,6 +315,51 @@ static VivaStatus VIVA_CALL on_paint(VivaCtx ctx, uint64_t owner, uint64_t gener
     if (st != VIVA_OK) {
         return st;
     }
+
+    if ((c->probe & 16u) != 0u) {
+        /* Length limits: an oversized text span and the per-callback command
+           budget. Six commands are already spent by the path above, so seven
+           more 512-command paths fit and the eighth is over the limit. */
+        static VivaPathCommand budget_commands[512];
+        VivaStatus last;
+        uint32_t ok = 0u;
+        uint32_t i;
+        memset(budget_commands, 0, sizeof budget_commands);
+        for (i = 0; i < 512u; i++) {
+            budget_commands[i].kind = VIVA_PATH_LINE;
+            budget_commands[i].x = 1.0f;
+            budget_commands[i].y = 1.0f;
+        }
+        label.data = "x";
+        label.len = 64u * 1024u + 1u;
+        label.reserved = 0u;
+        memset(&text, 0, sizeof text);
+        text.size = (uint32_t)sizeof text;
+        text.align = VIVA_ALIGN_START;
+        text.width = 10.0f;
+        text.height = 10.0f;
+        text.color = color_token(VIVA_COLOR_FOREGROUND);
+        text.text = &label;
+        c->paint_probe[10] = viva_paint_text(c->call, ctx, &text);
+
+        memset(&path, 0, sizeof path);
+        path.size = (uint32_t)sizeof path;
+        path.command_count = 512u;
+        path.fill_rule = VIVA_PATH_FILL_NONZERO;
+        path.view_box = 24.0f;
+        path.width = 24.0f;
+        path.height = 24.0f;
+        path.fill = color_token(VIVA_COLOR_PRIMARY);
+        path.commands = budget_commands;
+        for (i = 0; i < 9u; i++) {
+            last = viva_paint_path(c->call, ctx, &path);
+            if (last == VIVA_OK) {
+                ok++;
+            }
+        }
+        c->paint_probe[11] = (VivaStatus)ok;
+        c->paint_probe[12] = last;
+    }
     return VIVA_OK;
 }
 
@@ -346,7 +392,7 @@ static VivaStatus declare_canvas(Client *c, VivaCtx ctx) {
         d.size = 4u;
         c->draw_probe[0] = viva_draw(c->call, ctx, &d);
         d = draw_args(c);
-        d.callback = NULL;
+        d.on_paint = NULL;
         c->draw_probe[1] = viva_draw(c->call, ctx, &d);
         d = draw_args(c);
         d.reserved = 1u;
@@ -504,7 +550,7 @@ VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_canvas_stat(void *instance, uint32_t w
     case 4: return (int32_t)c->paint_bad;
     case 5: return c->image != 0u ? 1 : 0;
     default:
-        if (which >= 16u && which < 28u) {
+        if (which >= 16u && which < 29u) {
             return (int32_t)c->paint_probe[which - 16u];
         }
         if (which >= 32u && which < 38u) {

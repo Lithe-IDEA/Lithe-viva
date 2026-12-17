@@ -177,7 +177,7 @@ func apiDraw(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg
 	}
-	callback := *(*uintptr)(unsafe.Add(argsPtr, abiOffsetVivaDrawArgsCallback))
+	callback := *(*uintptr)(unsafe.Add(argsPtr, abiOffsetVivaDrawArgsOnPaint))
 	user := *(*uintptr)(unsafe.Add(argsPtr, abiOffsetVivaDrawArgsUser))
 	owner := *(*uint64)(unsafe.Add(argsPtr, abiOffsetVivaDrawArgsOwner))
 	generation := *(*uint64)(unsafe.Add(argsPtr, abiOffsetVivaDrawArgsGeneration))
