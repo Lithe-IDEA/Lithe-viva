@@ -38,6 +38,7 @@ var (
 
 	clientPath         string
 	interactClientPath string
+	formsClientPath    string
 	clientLib          library
 	clientSyms         = map[string]uintptr{}
 )
@@ -99,6 +100,18 @@ func buildClient() (path, dir string, err error) {
 		os.RemoveAll(dir)
 		return "", "", err
 	}
+	formsName := "libviva_forms.so"
+	switch runtime.GOOS {
+	case "darwin":
+		formsName = "libviva_forms.dylib"
+	case "windows":
+		formsName = "libviva_forms.dll"
+	}
+	formsClientPath, err = compileClient(root, dir, "viva_forms_client.c", formsName)
+	if err != nil {
+		os.RemoveAll(dir)
+		return "", "", err
+	}
 	return path, dir, nil
 }
 
@@ -152,6 +165,36 @@ func runTests(m *testing.M) int {
 				name = "libviva_interact.so"
 			}
 			interactClientPath, err = compileClient(root, interactDir, "viva_interact_client.c", name)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+		}
+	}
+
+	formsDir := ""
+	if formsClientPath == "" {
+		if fromEnv := os.Getenv("VIVA_CAPI_FORMS_LIB"); fromEnv != "" {
+			formsClientPath = fromEnv
+		} else {
+			root, err := filepath.Abs(".")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			formsDir, err = os.MkdirTemp("", "viva-capi-forms-")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			defer os.RemoveAll(formsDir)
+			formsName := "libviva_forms.so"
+			if runtime.GOOS == "darwin" {
+				formsName = "libviva_forms.dylib"
+			} else if runtime.GOOS == "windows" {
+				formsName = "libviva_forms.dll"
+			}
+			formsClientPath, err = compileClient(root, formsDir, "viva_forms_client.c", formsName)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				return 1

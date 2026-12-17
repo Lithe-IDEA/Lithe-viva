@@ -422,8 +422,10 @@ typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
    unloaded plugin. */
 typedef struct VivaKeyEvent VivaKeyEvent;
 typedef struct VivaFocusEvent VivaFocusEvent;
+typedef struct VivaEditEvent VivaEditEvent;
 typedef int32_t (VIVA_CALL *VivaKeyCallback)(uint64_t owner, uint64_t generation, const VivaKeyEvent *event, void *user);
 typedef void (VIVA_CALL *VivaFocusCallback)(uint64_t owner, uint64_t generation, const VivaFocusEvent *event, void *user);
+typedef void (VIVA_CALL *VivaEditCallback)(uint64_t owner, uint64_t generation, const VivaEditEvent *event, void *user);
 typedef void (VIVA_CALL *VivaDeferredCallback)(uint64_t owner, uint64_t generation, uint64_t token, void *user);
 
 `)
@@ -550,6 +552,14 @@ static inline VivaStatus viva_focus(VivaCall call, VivaCtx ctx, const VivaFocusA
 
 static inline VivaStatus viva_control(VivaCall call, VivaCtx ctx, const VivaControlArgs *control, uint32_t *state) {
     return call(ctx, VIVA_OP_CONTROL, control, state);
+}
+
+static inline VivaStatus viva_text_field(VivaCall call, VivaCtx ctx, const VivaTextInputArgs *input, VivaInputState *state) {
+    return call(ctx, VIVA_OP_TEXT_FIELD, input, state);
+}
+
+static inline VivaStatus viva_text_area(VivaCall call, VivaCtx ctx, const VivaTextInputArgs *input, VivaInputState *state) {
+    return call(ctx, VIVA_OP_TEXT_AREA, input, state);
 }
 
 static inline VivaStatus viva_after(VivaCall call, uint64_t owner, uint64_t generation,

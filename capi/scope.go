@@ -48,6 +48,11 @@ type scope struct {
 	hasPendingKey bool
 	pendingFocus  focusValues
 	hasFocus      bool
+
+	// path names the containers enclosing the current declaration, so a form
+	// control's host-owned state follows its place in the tree rather than a
+	// raw numeric key that may repeat in sibling scopes.
+	path []string
 }
 
 var scopes struct {
@@ -265,6 +270,37 @@ func (s *scope) setKey(key uint32) {
 		return
 	}
 	ui.KeyInt(int(key))
+}
+
+// elementKeyLabel is the key of the next element as a path component: the
+// pending VIVA_OP_KEY string when one is set, otherwise the numeric key. It
+// must be read before setKey consumes the pending key.
+func (s *scope) elementKeyLabel(key uint32) string {
+	if s.hasPendingKey {
+		return "k:" + s.pendingKey
+	}
+	return "n:" + strconv.FormatUint(uint64(key), 10)
+}
+
+// formKey names one form control's host-owned state within the slot: the
+// enclosing container keys plus the control's own key.
+func (s *scope) formKey(key uint32) string {
+	if len(s.path) == 0 {
+		return s.elementKeyLabel(key)
+	}
+	out := ""
+	for _, part := range s.path {
+		out += part + "/"
+	}
+	return out + s.elementKeyLabel(key)
+}
+
+func (s *scope) pushPath(part string) { s.path = append(s.path, part) }
+
+func (s *scope) popPath() {
+	if len(s.path) > 0 {
+		s.path = s.path[:len(s.path)-1]
+	}
 }
 
 // callChildren runs a plugin's children callback inside the container being

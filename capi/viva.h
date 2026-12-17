@@ -349,6 +349,28 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_ROLE_COLUMNHEADER 23u
 /* highest role constant */
 #define VIVA_ROLE_MAX 23u
+/* input is disabled */
+#define VIVA_INPUT_DISABLED 1u
+/* input is read-only */
+#define VIVA_INPUT_READONLY 2u
+/* input masks its text */
+#define VIVA_INPUT_SECURE 4u
+/* apply selection_start/selection_end in the declaring call */
+#define VIVA_INPUT_SET_SELECTION 8u
+/* every input argument flag */
+#define VIVA_INPUT_ARGS_MASK_ALL 15u
+/* input state: the field has keyboard focus */
+#define VIVA_INPUT_FOCUSED 1u
+/* input state: an input method is composing */
+#define VIVA_INPUT_COMPOSING 2u
+/* input state: the user edited the value in this paint */
+#define VIVA_INPUT_CHANGED 4u
+/* input state: Enter was pressed in this paint */
+#define VIVA_INPUT_SUBMITTED 8u
+/* edit action: Enter submitted the field */
+#define VIVA_EDIT_SUBMIT 1u
+/* edit action: Escape cancelled editing */
+#define VIVA_EDIT_CANCEL 2u
 
 /* Operations of the single host call entry. */
 /* Declares a Column and runs its children callback synchronously when present. */
@@ -397,6 +419,10 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_OP_AFTER 67u
 /* Cancels a deferred callback by token; idempotent. */
 #define VIVA_OP_CANCEL_AFTER 68u
+/* Declares a single-line TextField with editable input state out and optional submit/cancel edit callbacks. */
+#define VIVA_OP_TEXT_FIELD 128u
+/* Declares a multi-line TextArea with editable input state out. */
+#define VIVA_OP_TEXT_AREA 129u
 
 /* The one host entry: every declaration goes through it.
    out is the operation's result, or NULL. */
@@ -410,8 +436,10 @@ typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
    unloaded plugin. */
 typedef struct VivaKeyEvent VivaKeyEvent;
 typedef struct VivaFocusEvent VivaFocusEvent;
+typedef struct VivaEditEvent VivaEditEvent;
 typedef int32_t (VIVA_CALL *VivaKeyCallback)(uint64_t owner, uint64_t generation, const VivaKeyEvent *event, void *user);
 typedef void (VIVA_CALL *VivaFocusCallback)(uint64_t owner, uint64_t generation, const VivaFocusEvent *event, void *user);
+typedef void (VIVA_CALL *VivaEditCallback)(uint64_t owner, uint64_t generation, const VivaEditEvent *event, void *user);
 typedef void (VIVA_CALL *VivaDeferredCallback)(uint64_t owner, uint64_t generation, uint64_t token, void *user);
 
 /* A borrowed UTF-8 span; len excludes any terminator. */
@@ -648,6 +676,47 @@ typedef struct VivaPlugin {
     VivaStatus (VIVA_CALL *destroy)(void *instance); /* destroy callback */
 } VivaPlugin;
 
+/* Arguments of VIVA_OP_TEXT_FIELD and VIVA_OP_TEXT_AREA. */
+typedef struct VivaTextInputArgs {
+    uint32_t size; /* sizeof(VivaTextInputArgs) */
+    uint32_t key; /* stable key among the parent scope's children */
+    uint32_t flags; /* input flags */
+    uint32_t reserved; /* reserved */
+    const VivaStr *label; /* accessible label, or NULL */
+    const VivaStr *placeholder; /* placeholder text, or NULL */
+    const VivaStr *value; /* program value, or NULL */
+    uint32_t selection_start; /* selection start byte offset */
+    uint32_t selection_end; /* selection end byte offset */
+    VivaEditCallback on_submit; /* submit callback, or NULL */
+    void *submit_user; /* opaque pointer passed to on_submit */
+    VivaEditCallback on_cancel; /* cancel callback, or NULL */
+    void *cancel_user; /* opaque pointer passed to on_cancel */
+    uint64_t owner; /* stable owner token */
+    uint64_t generation; /* lifecycle generation */
+} VivaTextInputArgs;
+
+/* Editable input state written by VIVA_OP_TEXT_FIELD and VIVA_OP_TEXT_AREA. */
+typedef struct VivaInputState {
+    uint32_t size; /* sizeof(VivaInputState) */
+    uint32_t flags; /* state bits */
+    VivaStr value; /* current text (borrowed) */
+    uint32_t selection_start; /* selection start byte offset */
+    uint32_t selection_end; /* selection end byte offset */
+    uint32_t caret; /* caret byte offset */
+    uint32_t composition_start; /* composition start byte offset */
+    uint32_t composition_end; /* composition end byte offset */
+    uint32_t reserved; /* reserved */
+} VivaInputState;
+
+/* A submit or cancel edit event passed to a VivaEditCallback. */
+typedef struct VivaEditEvent {
+    uint32_t size; /* sizeof(VivaEditEvent) */
+    uint32_t key; /* element key */
+    uint32_t action; /* edit action */
+    uint32_t reserved; /* reserved */
+    VivaStr value; /* current text (borrowed) */
+} VivaEditEvent;
+
 /* The plugin's single entry point. */
 typedef VivaStatus (VIVA_CALL *VivaPluginOpen)(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
@@ -763,6 +832,14 @@ static inline VivaStatus viva_focus(VivaCall call, VivaCtx ctx, const VivaFocusA
 
 static inline VivaStatus viva_control(VivaCall call, VivaCtx ctx, const VivaControlArgs *control, uint32_t *state) {
     return call(ctx, VIVA_OP_CONTROL, control, state);
+}
+
+static inline VivaStatus viva_text_field(VivaCall call, VivaCtx ctx, const VivaTextInputArgs *input, VivaInputState *state) {
+    return call(ctx, VIVA_OP_TEXT_FIELD, input, state);
+}
+
+static inline VivaStatus viva_text_area(VivaCall call, VivaCtx ctx, const VivaTextInputArgs *input, VivaInputState *state) {
+    return call(ctx, VIVA_OP_TEXT_AREA, input, state);
 }
 
 static inline VivaStatus viva_after(VivaCall call, uint64_t owner, uint64_t generation,
@@ -948,5 +1025,37 @@ VIVA_STATIC_ASSERT(offsetof(VivaPlugin, features) == 16, "VivaPlugin.features");
 VIVA_STATIC_ASSERT(offsetof(VivaPlugin, draw) == 24, "VivaPlugin.draw");
 VIVA_STATIC_ASSERT(offsetof(VivaPlugin, stop) == 32, "VivaPlugin.stop");
 VIVA_STATIC_ASSERT(offsetof(VivaPlugin, destroy) == 40, "VivaPlugin.destroy");
+VIVA_STATIC_ASSERT(sizeof(VivaTextInputArgs) == 96, "VivaTextInputArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, size) == 0, "VivaTextInputArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, key) == 4, "VivaTextInputArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, flags) == 8, "VivaTextInputArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, reserved) == 12, "VivaTextInputArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, label) == 16, "VivaTextInputArgs.label");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, placeholder) == 24, "VivaTextInputArgs.placeholder");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, value) == 32, "VivaTextInputArgs.value");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, selection_start) == 40, "VivaTextInputArgs.selection_start");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, selection_end) == 44, "VivaTextInputArgs.selection_end");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, on_submit) == 48, "VivaTextInputArgs.on_submit");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, submit_user) == 56, "VivaTextInputArgs.submit_user");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, on_cancel) == 64, "VivaTextInputArgs.on_cancel");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, cancel_user) == 72, "VivaTextInputArgs.cancel_user");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, owner) == 80, "VivaTextInputArgs.owner");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, generation) == 88, "VivaTextInputArgs.generation");
+VIVA_STATIC_ASSERT(sizeof(VivaInputState) == 48, "VivaInputState size");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, size) == 0, "VivaInputState.size");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, flags) == 4, "VivaInputState.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, value) == 8, "VivaInputState.value");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, selection_start) == 24, "VivaInputState.selection_start");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, selection_end) == 28, "VivaInputState.selection_end");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, caret) == 32, "VivaInputState.caret");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, composition_start) == 36, "VivaInputState.composition_start");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, composition_end) == 40, "VivaInputState.composition_end");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, reserved) == 44, "VivaInputState.reserved");
+VIVA_STATIC_ASSERT(sizeof(VivaEditEvent) == 32, "VivaEditEvent size");
+VIVA_STATIC_ASSERT(offsetof(VivaEditEvent, size) == 0, "VivaEditEvent.size");
+VIVA_STATIC_ASSERT(offsetof(VivaEditEvent, key) == 4, "VivaEditEvent.key");
+VIVA_STATIC_ASSERT(offsetof(VivaEditEvent, action) == 8, "VivaEditEvent.action");
+VIVA_STATIC_ASSERT(offsetof(VivaEditEvent, reserved) == 12, "VivaEditEvent.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaEditEvent, value) == 16, "VivaEditEvent.value");
 
 #endif /* VIVA_H */

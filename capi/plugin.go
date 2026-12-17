@@ -74,6 +74,12 @@ type Instance struct {
 	// a draw and are cancelled when the slot drains.
 	deferredMu sync.Mutex
 	deferred   map[uint64]*deferredEntry
+
+	// formMu guards the host-owned editors and values of the form controls the
+	// plugin declares. They are UI-thread state during a draw and cleared when
+	// the slot drains, so a disabled plugin never keeps an editor or its text.
+	formMu sync.Mutex
+	forms  map[string]*formCell
 }
 
 var (
@@ -388,6 +394,7 @@ func (i *Instance) disableLocked() error {
 	i.leaseMu.Unlock()
 	i.cancelAllDeferred()
 	i.resetFocus()
+	i.resetForms()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		i.leaseMu.Lock()

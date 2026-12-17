@@ -199,6 +199,9 @@ type Counters struct {
 	RedrawStale         int64
 	KeyCallbacks        int64
 	FocusCallbacks      int64
+	EditCallbacks       int64
+	TextField           int64
+	TextArea            int64
 	AfterScheduled      int64
 	AfterCancelled      int64
 	AfterRan            int64
@@ -250,6 +253,9 @@ type counters struct {
 	redrawStale         atomic.Int64
 	keyCallbacks        atomic.Int64
 	focusCallbacks      atomic.Int64
+	editCallbacks       atomic.Int64
+	textField           atomic.Int64
+	textArea            atomic.Int64
 	afterScheduled      atomic.Int64
 	afterCancelled      atomic.Int64
 	afterRan            atomic.Int64
@@ -305,6 +311,9 @@ func Stats() Counters {
 		RedrawStale:         stats.redrawStale.Load(),
 		KeyCallbacks:        stats.keyCallbacks.Load(),
 		FocusCallbacks:      stats.focusCallbacks.Load(),
+		EditCallbacks:       stats.editCallbacks.Load(),
+		TextField:           stats.textField.Load(),
+		TextArea:            stats.textArea.Load(),
 		AfterScheduled:      stats.afterScheduled.Load(),
 		AfterCancelled:      stats.afterCancelled.Load(),
 		AfterRan:            stats.afterRan.Load(),

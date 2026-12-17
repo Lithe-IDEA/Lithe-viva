@@ -50,6 +50,7 @@ func apiContainer(ctx uint64, kind containerKind, argsPtr unsafe.Pointer, caller
 	case containerStack:
 		stats.stack.Add(1)
 	}
+	pathPart := s.elementKeyLabel(args.key)
 	s.setKey(args.key)
 	var box ui.Box
 	switch kind {
@@ -76,9 +77,11 @@ func apiContainer(ctx uint64, kind containerKind, argsPtr unsafe.Pointer, caller
 		return statusOK
 	}
 	var childStatus int32 = statusOK
+	s.pushPath(pathPart)
 	box.Children(func() {
 		childStatus = s.callChildren(args.children, args.user)
 	})
+	s.popPath()
 	return childStatus
 }
 
