@@ -37,17 +37,24 @@ type Instance struct {
 	revision     atomic.Uint64
 	pending      atomic.Bool // a redraw was accepted and not yet declared
 
-	active   atomic.Bool
-	inFlight atomic.Int32
+	active atomic.Bool
+
+	// leaseMu guards active and inFlight together, so Disable cannot miss a
+	// call that is just taking its lease, and acceptRedraw cannot move the
+	// revision after Disable has drained and stopped the plugin.
+	leaseMu  sync.Mutex
+	inFlight int32
 
 	// Wake, when set, is called once per accepted redraw batch. It may be
 	// called from any thread, so it must be safe from any thread (an
-	// app.Invalidator is).
+	// app.Invalidator is). It is called outside the lease, so a Wake that
+	// disables the slot does not deadlock the request that woke it.
 	Wake func()
 
 	mu          sync.Mutex
 	state       State
 	transitions []State
+	closed      bool
 }
 
 var (
@@ -69,9 +76,8 @@ func Mount(openSym uintptr) (*Instance, error) {
 		state:       StateLoaded,
 		transitions: []State{StateLoaded},
 	}
-	inst.lifecycleGen.Store(1)
 	inst.mu.Lock()
-	err := inst.open()
+	err := inst.open(1)
 	inst.mu.Unlock()
 	if err != nil {
 		return nil, err
@@ -138,8 +144,7 @@ func (i *Instance) setState(s State) {
 // host ABI word, the stable owner and the current generation, then checks the
 // table the plugin returned against the same contract both backends use. The
 // caller holds i.mu.
-func (i *Instance) open() error {
-	gen := i.lifecycleGen.Load()
+func (i *Instance) open(gen uint64) error {
 	// The plugin writes its two out-parameters through pointers the host hands
 	// it as raw addresses. They live on the heap, which does not move, so a
 	// stack growth inside the call cannot leave the plugin writing into a copy
@@ -170,12 +175,15 @@ func (i *Instance) open() error {
 	if err := validatePluginHeader(size, major, minor, reserved, features, draw != 0 && stop != 0 && destroy != 0); err != nil {
 		return err
 	}
+	i.leaseMu.Lock()
 	i.plugin, i.inst = plugin, instance
 	i.drawFn, i.stopFn, i.destroyFn = draw, stop, destroy
-	i.active.Store(true)
 	i.pending.Store(false)
-	stats.activeInstances.Add(1)
+	i.lifecycleGen.Store(gen)
 	i.setState(StateActive)
+	i.active.Store(true)
+	i.leaseMu.Unlock()
+	stats.activeInstances.Add(1)
 	return nil
 }
 
@@ -203,18 +211,24 @@ func readPluginTable(raw unsafe.Pointer) (size, major, minor, reserved uint32, f
 }
 
 // enter takes a call lease. The plugin's callbacks run inside it, so Disable
-// can wait for them to come back before it calls stop.
+// can wait for them to come back before it calls stop. Checking active and
+// taking the lease are one step under leaseMu: a call either gets a lease
+// before Disable deactivates the slot or is refused.
 func (i *Instance) enter() bool {
+	i.leaseMu.Lock()
+	defer i.leaseMu.Unlock()
 	if !i.active.Load() {
 		return false
 	}
-	i.inFlight.Add(1)
+	i.inFlight++
 	stats.leases.Add(1)
 	return true
 }
 
 func (i *Instance) leave() {
-	i.inFlight.Add(-1)
+	i.leaseMu.Lock()
+	i.inFlight--
+	i.leaseMu.Unlock()
 	stats.leases.Add(-1)
 }
 
@@ -263,6 +277,7 @@ func (i *Instance) draw() error {
 		stats.callsAfterStop.Add(1)
 		return errors.New("capi: slot was disabled while it was being declared")
 	}
+	defer i.leave()
 	s := &scope{
 		inst:      i,
 		page:      page,
@@ -270,10 +285,9 @@ func (i *Instance) draw() error {
 		lifecycle: i.lifecycleGen.Load(),
 	}
 	ctx := registerScope(s)
+	defer unregisterScope(s)
 	stats.pluginDraw.Add(1)
 	status := callTwo(i.drawFn, ctx, uint64(i.inst))
-	unregisterScope(s)
-	i.leave()
 	if status != statusOK {
 		return fmt.Errorf("capi: plugin draw returned %s", Status(status))
 	}
@@ -284,17 +298,25 @@ func (i *Instance) draw() error {
 // revision once per pending batch and wakes the page once; a request from an
 // old generation, or for a slot that is not active, is refused.
 func (i *Instance) acceptRedraw(generation uint64) int32 {
-	if !i.isActive() || i.lifecycleGen.Load() != generation {
+	if !i.enter() {
+		stats.redrawStale.Add(1)
+		return statusStaleCtx
+	}
+	if i.lifecycleGen.Load() != generation {
+		i.leave()
 		stats.redrawStale.Add(1)
 		return statusStaleCtx
 	}
 	if !i.pending.CompareAndSwap(false, true) {
+		i.leave()
 		stats.redrawCoalesced.Add(1)
 		return statusOK
 	}
 	i.revision.Add(1)
 	stats.redrawAccepted.Add(1)
-	if wake := i.Wake; wake != nil {
+	wake := i.Wake
+	i.leave()
+	if wake != nil && i.isActive() && i.lifecycleGen.Load() == generation {
 		wake()
 	}
 	return statusOK
@@ -308,53 +330,90 @@ func (i *Instance) Invalidate() {
 
 // Disable stops the slot: it takes the entry away, drains the callbacks in
 // flight, then calls stop and destroy. The slot's controls leave the page on
-// the next paint; the plugin's mapping stays loaded.
+// the next paint; the plugin's mapping stays loaded. A callback that returns an
+// error is recorded and reported, but the lifecycle still completes.
 func (i *Instance) Disable() error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	return i.disableLocked()
+}
+
+func (i *Instance) disableLocked() error {
 	switch i.state {
 	case StateActive, StateLoaded:
+		i.setState(StateDraining)
+	case StateDraining:
 	default:
 		return nil
 	}
+	i.leaseMu.Lock()
 	i.active.Store(false)
-	i.setState(StateDraining)
+	i.leaseMu.Unlock()
 	deadline := time.Now().Add(2 * time.Second)
-	for i.inFlight.Load() > 0 && time.Now().Before(deadline) {
+	for {
+		i.leaseMu.Lock()
+		n := i.inFlight
+		i.leaseMu.Unlock()
+		if n == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			err := errors.New("capi: timed out draining in-flight calls")
+			noteError(err)
+			return err
+		}
 		time.Sleep(time.Millisecond)
 	}
+	var firstErr error
 	stats.pluginStop.Add(1)
-	callTwo(i.stopFn, uint64(i.inst), 0)
+	if st := callTwo(i.stopFn, uint64(i.inst), 0); st != statusOK {
+		err := fmt.Errorf("capi: plugin stop returned %s", Status(st))
+		noteError(err)
+		firstErr = err
+	}
 	i.setState(StateStopped)
 	stats.pluginDestroy.Add(1)
-	callTwo(i.destroyFn, uint64(i.inst), 0)
+	if st := callTwo(i.destroyFn, uint64(i.inst), 0); st != statusOK {
+		err := fmt.Errorf("capi: plugin destroy returned %s", Status(st))
+		noteError(err)
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
 	i.setState(StateDestroyed)
 	i.inst, i.plugin, i.drawFn, i.stopFn, i.destroyFn = 0, 0, 0, 0, 0
 	stats.activeInstances.Add(-1)
 	i.setState(StateRetained)
-	return nil
+	return firstErr
 }
 
 // Enable opens a fresh plugin instance on the same mount key with a new
 // lifecycle generation. Redraw requests quoting the previous generation are
 // refused from then on. The slot's Memo value moves, so the next paint declares
-// it again.
+// it again. A failed open does not move the generation and leaves the slot
+// retained for a later retry.
 func (i *Instance) Enable() error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	if i.closed {
+		return errors.New("capi: cannot enable a closed slot")
+	}
 	switch i.state {
 	case StateRetained, StateStopped, StateDestroyed:
 	default:
 		return fmt.Errorf("capi: cannot enable a slot in state %s", i.state)
 	}
-	i.lifecycleGen.Add(1)
-	return i.open()
+	return i.open(i.lifecycleGen.Load() + 1)
 }
 
 // Close disables the slot and retires its owner token, so a late redraw
-// request cannot find it at all.
+// request cannot find it at all. Close is terminal: Enable refuses a closed
+// slot.
 func (i *Instance) Close() error {
-	err := i.Disable()
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	err := i.disableLocked()
+	i.closed = true
 	ownerRegistry.Delete(i.owner)
 	return err
 }

@@ -20,7 +20,9 @@
  *   - `viva_plugin_open` is called once per activation with the host's call
  *     entry, the host ABI word, a stable `owner` token and a `generation` that
  *     changes on every disable/enable. It returns the plugin's own table and
- *     one instance pointer.
+ *     one instance pointer. A failed open leaves the slot retained and does
+ *     not advance the generation; closing a slot retires its owner token
+ *     permanently.
  *   - `draw(ctx, instance)` declares UI synchronously on the UI thread. `ctx`
  *     is borrowed for that call only: using it after `draw` returns is an
  *     error (VIVA_ERR_STALE_CTX), as is using it from another thread
@@ -31,9 +33,12 @@
  *     when it returned an error.
  *   - `viva_request_redraw` may be called from any thread. It never declares
  *     UI; it bumps the slot's revision so the host declares the slot again.
- *     Requests carrying a stale generation are rejected.
+ *     Requests carrying a stale generation are rejected. A request accepted
+ *     while the slot is active is drained before disable calls `stop`; a
+ *     request from a disabled slot, or from `stop`, is refused.
  *   - On disable the host drains in-flight calls, then calls `stop(instance)`
- *     and `destroy(instance)`.
+ *     and `destroy(instance)`. A stop or destroy error is reported by the
+ *     host but does not skip the rest of teardown.
  *
  * Every struct argument is passed by pointer and starts with a `size` field so
  * the host can read only the fields the caller filled in.

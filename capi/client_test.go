@@ -9,7 +9,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/capi"
@@ -158,6 +161,18 @@ func mount(t *testing.T, tasks, failRow uint32) *capi.Instance {
 		t.Fatalf("configure: status %s", capi.Status(st))
 	}
 	return slot
+}
+
+func requestRedraw(t *testing.T, owner, generation uint64) int32 {
+	t.Helper()
+	return callPlugin(clientSym(t, "viva_client_request_redraw"), 0, owner, generation)
+}
+
+func setOpenStatus(t *testing.T, status capi.Status) {
+	t.Helper()
+	if st := callPlugin(clientSym(t, "viva_client_set_open_status"), 0, uint64(uint32(int32(status))), 0); st != 0 {
+		t.Fatalf("set open status: %s", capi.Status(st))
+	}
 }
 
 // host is the page around the slots: Go controls, the slots, Go controls.
@@ -639,6 +654,357 @@ func TestDisableEnableGeneration(t *testing.T) {
 	}
 	if slot.Revision() != revision {
 		t.Fatalf("an old-generation redraw moved the revision: %d -> %d", revision, slot.Revision())
+	}
+}
+
+// TestCloseIsTerminal: Close retires the owner token and cannot be undone by a
+// later Enable; the slot stops declaring and late redraws are refused.
+func TestCloseIsTerminal(t *testing.T) {
+	slot := mount(t, 2, 0)
+	h := &host{slots: []*capi.Instance{slot}, memo: true}
+	driver := openPage(t, h.View)
+	if !hasLabel(driver.Snapshot(), "C: tasks") {
+		t.Fatalf("slot did not declare: %v", labels(driver.Snapshot()))
+	}
+	owner, gen := slot.Owner(), slot.Generation()
+	before := capi.Stats()
+	if err := slot.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if slot.State() != capi.StateRetained {
+		t.Fatalf("state after Close = %s", slot.State())
+	}
+	if slot.Active() || slot.InstancePointer() != 0 {
+		t.Fatalf("closed slot still active=%v instance=%#x", slot.Active(), slot.InstancePointer())
+	}
+	if err := slot.Enable(); err == nil {
+		t.Fatal("Enable succeeded on a closed slot")
+	}
+	if slot.Generation() != gen || slot.State() != capi.StateRetained {
+		t.Fatalf("failed Enable after Close moved state: gen=%d state=%s", slot.Generation(), slot.State())
+	}
+	if err := slot.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
+	revision := slot.Revision()
+	if st := requestRedraw(t, owner, gen); st != int32(capi.StatusStaleCtx) {
+		t.Fatalf("redraw on closed slot = %s, want STALE_CTX", capi.Status(st))
+	}
+	if slot.Revision() != revision {
+		t.Fatalf("closed slot redraw moved revision: %d -> %d", revision, slot.Revision())
+	}
+	draws := capi.Stats().PluginDraw
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if capi.Stats().PluginDraw != draws {
+		t.Fatalf("closed slot was drawn %d time(s)", capi.Stats().PluginDraw-draws)
+	}
+	if hasLabel(driver.Snapshot(), "C: tasks") {
+		t.Fatalf("closed slot still on screen: %v", labels(driver.Snapshot()))
+	}
+	after := capi.Stats()
+	if after.ActiveInstances != before.ActiveInstances-1 {
+		t.Fatalf("ActiveInstances = %d, want %d", after.ActiveInstances, before.ActiveInstances-1)
+	}
+	if after.ActiveScopes != 0 || after.Leases != 0 {
+		t.Fatalf("leaked after Close: scopes=%d leases=%d", after.ActiveScopes, after.Leases)
+	}
+}
+
+// TestOpenFailureRecoveryAndGeneration: a failed open leaves no active slot,
+// does not move the lifecycle generation, and a later open succeeds.
+func TestOpenFailureRecoveryAndGeneration(t *testing.T) {
+	setOpenStatus(t, capi.StatusOK)
+	before := capi.Stats()
+	setOpenStatus(t, capi.StatusCallback)
+	if slot, err := capi.Mount(clientLib.entry); err == nil {
+		_ = slot.Close()
+		setOpenStatus(t, capi.StatusOK)
+		t.Fatal("Mount succeeded while viva_plugin_open returned an error")
+	}
+	setOpenStatus(t, capi.StatusOK)
+	afterFail := capi.Stats()
+	if afterFail.PluginOpen != before.PluginOpen+1 {
+		t.Fatalf("PluginOpen = %d, want %d", afterFail.PluginOpen, before.PluginOpen+1)
+	}
+	if afterFail.ActiveInstances != before.ActiveInstances {
+		t.Fatalf("failed Mount changed ActiveInstances: %d -> %d", before.ActiveInstances, afterFail.ActiveInstances)
+	}
+
+	slot := mount(t, 2, 0)
+	h := &host{slots: []*capi.Instance{slot}, memo: true}
+	driver := openPage(t, h.View)
+	if !hasLabel(driver.Snapshot(), "C: tasks") {
+		t.Fatalf("slot did not declare: %v", labels(driver.Snapshot()))
+	}
+	gen := slot.Generation()
+	if err := slot.Disable(); err != nil {
+		t.Fatalf("Disable: %v", err)
+	}
+	setOpenStatus(t, capi.StatusIncompatible)
+	err := slot.Enable()
+	setOpenStatus(t, capi.StatusOK)
+	if err == nil {
+		t.Fatal("Enable succeeded while viva_plugin_open returned an error")
+	}
+	if slot.Generation() != gen {
+		t.Fatalf("failed Enable moved generation %d -> %d", gen, slot.Generation())
+	}
+	if slot.Active() || slot.InstancePointer() != 0 || slot.State() != capi.StateRetained {
+		t.Fatalf("failed Enable left active=%v instance=%#x state=%s", slot.Active(), slot.InstancePointer(), slot.State())
+	}
+	if err := slot.Enable(); err != nil {
+		t.Fatalf("Enable after recovery: %v", err)
+	}
+	if slot.Generation() != gen+1 {
+		t.Fatalf("generation after recovery = %d, want %d", slot.Generation(), gen+1)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if !hasLabel(driver.Snapshot(), "C: tasks") {
+		t.Fatalf("recovered slot did not declare: %v", labels(driver.Snapshot()))
+	}
+}
+
+// TestStopDestroyErrorsAreRecorded: a stop or destroy callback that fails is
+// recorded, the slot still finishes its lifecycle and reports the error.
+func TestStopDestroyErrorsAreRecorded(t *testing.T) {
+	slot := mount(t, 2, 0)
+	h := &host{slots: []*capi.Instance{slot}, memo: true}
+	driver := openPage(t, h.View)
+	_ = driver.Snapshot()
+	if st := callPlugin(clientSym(t, "viva_client_set_callback_status"), slot.InstancePointer(),
+		uint64(capi.StatusCallback), uint64(capi.StatusInternal)); st != 0 {
+		t.Fatalf("set callback status: %s", capi.Status(st))
+	}
+	errorsBefore := capi.Stats().PluginErrors
+	err := slot.Close()
+	if err == nil {
+		t.Fatal("Close hid the stop/destroy callback errors")
+	}
+	if slot.State() != capi.StateRetained || slot.Active() || slot.InstancePointer() != 0 {
+		t.Fatalf("lifecycle did not complete: state=%s active=%v instance=%#x", slot.State(), slot.Active(), slot.InstancePointer())
+	}
+	st := capi.Stats()
+	if st.PluginErrors < errorsBefore+2 {
+		t.Fatalf("PluginErrors = %d, want at least %d", st.PluginErrors, errorsBefore+2)
+	}
+	if capi.LastError() == nil {
+		t.Fatal("LastError is nil after stop/destroy errors")
+	}
+	if st.ActiveScopes != 0 || st.Leases != 0 {
+		t.Fatalf("leaked after callback errors: scopes=%d leases=%d", st.ActiveScopes, st.Leases)
+	}
+}
+
+// TestStopRedrawReentryIsRejected: a stop callback that asks the host for a
+// redraw re-enters while the slot is draining; it is refused without waking.
+func TestStopRedrawReentryIsRejected(t *testing.T) {
+	slot := mount(t, 2, 0)
+	var wakes atomic.Int64
+	slot.Wake = func() { wakes.Add(1) }
+	h := &host{slots: []*capi.Instance{slot}, memo: true}
+	driver := openPage(t, h.View)
+	_ = driver.Snapshot()
+	revision := slot.Revision()
+	if err := slot.Disable(); err != nil {
+		t.Fatalf("Disable: %v", err)
+	}
+	st := callPlugin(clientSym(t, "viva_client_stop_redraw_status"), 0, 0, 0)
+	if st != int32(capi.StatusStaleCtx) {
+		t.Fatalf("redraw from stop = %s, want STALE_CTX", capi.Status(st))
+	}
+	if slot.Revision() != revision {
+		t.Fatalf("redraw from stop moved revision: %d -> %d", revision, slot.Revision())
+	}
+	if wakes.Load() != 0 {
+		t.Fatalf("redraw from stop woke the page %d time(s)", wakes.Load())
+	}
+}
+
+// TestReentrantWakeDisableDoesNotDeadlock: a Wake callback that disables the
+// slot synchronously must not deadlock the redraw request that called it.
+func TestReentrantWakeDisableDoesNotDeadlock(t *testing.T) {
+	slot := mount(t, 2, 0)
+	var wakes atomic.Int64
+	var once sync.Once
+	var disableErr error
+	woke := make(chan struct{})
+	slot.Wake = func() {
+		wakes.Add(1)
+		once.Do(func() {
+			disableErr = slot.Disable()
+			close(woke)
+		})
+	}
+	h := &host{slots: []*capi.Instance{slot}, memo: true}
+	driver := openPage(t, h.View)
+	_ = driver.Snapshot()
+	owner, gen := slot.Owner(), slot.Generation()
+	sym := clientSym(t, "viva_client_request_redraw")
+	done := make(chan int32, 1)
+	go func() { done <- callPlugin(sym, 0, owner, gen) }()
+	select {
+	case <-woke:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Wake -> Disable deadlocked")
+	}
+	var st int32
+	select {
+	case st = <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("requestRedraw did not return after reentrant Disable")
+	}
+	if st != 0 {
+		t.Fatalf("requestRedraw status = %s, want OK", capi.Status(st))
+	}
+	if disableErr != nil {
+		t.Fatalf("reentrant Disable: %v", disableErr)
+	}
+	if slot.State() != capi.StateRetained || slot.Active() {
+		t.Fatalf("slot state after reentrant Disable: %s active=%v", slot.State(), slot.Active())
+	}
+	if wakes.Load() != 1 {
+		t.Fatalf("wakes = %d, want 1", wakes.Load())
+	}
+	if got := callPlugin(sym, 0, owner, gen); got != int32(capi.StatusStaleCtx) {
+		t.Fatalf("request after reentrant Disable = %s, want STALE_CTX", capi.Status(got))
+	}
+	if wakes.Load() != 1 {
+		t.Fatalf("stale request woke the page: wakes=%d", wakes.Load())
+	}
+}
+
+// TestBackgroundWakeCoalescesAndStales: redraw requests from background
+// goroutines coalesce while pending, and after disable/enable only the
+// current generation is accepted.
+func TestBackgroundWakeCoalescesAndStales(t *testing.T) {
+	slot := mount(t, 2, 0)
+	var wakes atomic.Int64
+	slot.Wake = func() { wakes.Add(1) }
+	h := &host{slots: []*capi.Instance{slot}, memo: true}
+	driver := openPage(t, h.View)
+	_ = driver.Snapshot()
+	owner, gen := slot.Owner(), slot.Generation()
+	sym := clientSym(t, "viva_client_request_redraw")
+	revision := slot.Revision()
+	if st := callPlugin(sym, 0, owner, gen); st != 0 {
+		t.Fatalf("first background redraw: %s", capi.Status(st))
+	}
+	if slot.Revision() != revision+1 || wakes.Load() != 1 {
+		t.Fatalf("first background redraw: revision=%d wakes=%d", slot.Revision(), wakes.Load())
+	}
+	var wg sync.WaitGroup
+	var accepted atomic.Int64
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if callPlugin(sym, 0, owner, gen) == 0 {
+				accepted.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if accepted.Load() != 8 {
+		t.Fatalf("coalesced requests accepted = %d, want 8", accepted.Load())
+	}
+	if slot.Revision() != revision+1 || wakes.Load() != 1 {
+		t.Fatalf("coalescing moved revision/wakes: revision=%d wakes=%d", slot.Revision(), wakes.Load())
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	if err := slot.Disable(); err != nil {
+		t.Fatalf("Disable: %v", err)
+	}
+	revAfterDisable := slot.Revision()
+	wakesAfterDisable := wakes.Load()
+	var staleOK atomic.Int64
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if callPlugin(sym, 0, owner, gen) == int32(capi.StatusStaleCtx) {
+				staleOK.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if staleOK.Load() != 16 {
+		t.Fatalf("stale requests rejected = %d, want 16", staleOK.Load())
+	}
+	if slot.Revision() != revAfterDisable || wakes.Load() != wakesAfterDisable {
+		t.Fatalf("stale requests moved state: revision=%d wakes=%d", slot.Revision(), wakes.Load())
+	}
+	if err := slot.Enable(); err != nil {
+		t.Fatalf("Enable: %v", err)
+	}
+	if slot.Generation() != gen+1 {
+		t.Fatalf("generation = %d, want %d", slot.Generation(), gen+1)
+	}
+	if st := callPlugin(sym, 0, owner, gen); st != int32(capi.StatusStaleCtx) {
+		t.Fatalf("old generation after Enable = %s, want STALE_CTX", capi.Status(st))
+	}
+	if wakes.Load() != wakesAfterDisable {
+		t.Fatalf("old generation woke the page: wakes=%d", wakes.Load())
+	}
+	if st := callPlugin(sym, 0, owner, slot.Generation()); st != 0 {
+		t.Fatalf("new generation redraw: %s", capi.Status(st))
+	}
+	if slot.Revision() != revAfterDisable+1 || wakes.Load() != wakesAfterDisable+1 {
+		t.Fatalf("new generation redraw: revision=%d wakes=%d", slot.Revision(), wakes.Load())
+	}
+}
+
+// TestRepeatedDisableEnableLifecycle: repeated disable/enable cycles keep the
+// generation monotonic, do not leak, and make repeated Disable a no-op.
+func TestRepeatedDisableEnableLifecycle(t *testing.T) {
+	slot := mount(t, 2, 0)
+	h := &host{slots: []*capi.Instance{slot}, memo: true}
+	driver := openPage(t, h.View)
+	gen := slot.Generation()
+	for i := 0; i < 4; i++ {
+		if !hasLabel(driver.Snapshot(), "C: tasks") {
+			t.Fatalf("cycle %d: slot did not declare: %v", i, labels(driver.Snapshot()))
+		}
+		if err := slot.Disable(); err != nil {
+			t.Fatalf("cycle %d Disable: %v", i, err)
+		}
+		transitions := len(slot.Transitions())
+		stops := capi.Stats().PluginStop
+		if err := slot.Disable(); err != nil {
+			t.Fatalf("cycle %d second Disable: %v", i, err)
+		}
+		if len(slot.Transitions()) != transitions || capi.Stats().PluginStop != stops {
+			t.Fatalf("cycle %d repeated Disable was not a no-op", i)
+		}
+		if slot.State() != capi.StateRetained {
+			t.Fatalf("cycle %d state = %s", i, slot.State())
+		}
+		if err := slot.Enable(); err != nil {
+			t.Fatalf("cycle %d Enable: %v", i, err)
+		}
+		gen++
+		if slot.Generation() != gen {
+			t.Fatalf("cycle %d generation = %d, want %d", i, slot.Generation(), gen)
+		}
+		if err := driver.Paint(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := slot.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if err := slot.Enable(); err == nil {
+		t.Fatal("Enable succeeded after Close in repeated lifecycle")
+	}
+	st := capi.Stats()
+	if st.ActiveInstances != 0 || st.ActiveScopes != 0 || st.Leases != 0 {
+		t.Fatalf("leaked after repeated lifecycle: instances=%d scopes=%d leases=%d",
+			st.ActiveInstances, st.ActiveScopes, st.Leases)
 	}
 }
 

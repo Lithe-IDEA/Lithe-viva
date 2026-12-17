@@ -24,6 +24,8 @@
    test can request a redraw for an owner/generation after its instance is
    gone. */
 static VivaCall client_call;
+static VivaStatus client_open_status = VIVA_OK;
+static VivaStatus client_stop_redraw_status = VIVA_OK;
 
 /* The length of a string literal, without its terminator: a plugin declares a
    span, and a span that includes the terminator is a different string. */
@@ -36,6 +38,8 @@ typedef struct Client {
 
     uint32_t tasks;
     uint32_t fail_row; /* 1-based row whose children callback fails; 0 = none */
+    VivaStatus stop_status;
+    VivaStatus destroy_status;
     int done[CLIENT_MAX_TASKS];
     int clicks;
 
@@ -187,14 +191,23 @@ static VivaStatus VIVA_CALL client_stop(void *instance) {
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
     }
-    /* The context of the last draw is dead by now, and so is the entry. */
+    /* The context of the last draw is dead by now, and so is the entry. A
+       stop callback that asks for a redraw is a reentrant host call while the
+       slot is draining; it must be refused without deadlocking. */
     c->last_ctx = 0;
-    return VIVA_OK;
+    client_stop_redraw_status = viva_request_redraw(c->call, c->owner, c->generation);
+    return c->stop_status;
 }
 
 static VivaStatus VIVA_CALL client_destroy(void *instance) {
+    Client *c = (Client *)instance;
+    VivaStatus status;
+    if (c == NULL) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    status = c->destroy_status;
     free(instance);
-    return VIVA_OK;
+    return status;
 }
 
 static const VivaPlugin client_plugin = {
@@ -218,6 +231,9 @@ VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi,
 
     if (call == NULL || out_plugin == NULL || out_instance == NULL) {
         return VIVA_ERR_INVALID_ARG;
+    }
+    if (client_open_status != VIVA_OK) {
+        return client_open_status;
     }
     if (major != VIVA_ABI_MAJOR || minor != VIVA_ABI_MINOR || build != VIVA_BUILD_ID) {
         return VIVA_ERR_INCOMPATIBLE;
@@ -294,4 +310,25 @@ VIVA_API VivaStatus VIVA_CALL viva_client_request_redraw(void *instance, uint64_
         return VIVA_ERR_INVALID_ARG;
     }
     return viva_request_redraw(client_call, owner, generation);
+}
+
+VIVA_API VivaStatus VIVA_CALL viva_client_set_open_status(void *instance, int32_t status) {
+    (void)instance;
+    client_open_status = (VivaStatus)status;
+    return VIVA_OK;
+}
+
+VIVA_API VivaStatus VIVA_CALL viva_client_set_callback_status(void *instance, int32_t stop_status, int32_t destroy_status) {
+    Client *c = (Client *)instance;
+    if (c == NULL) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    c->stop_status = (VivaStatus)stop_status;
+    c->destroy_status = (VivaStatus)destroy_status;
+    return VIVA_OK;
+}
+
+VIVA_API int32_t VIVA_CALL viva_client_stop_redraw_status(void *instance) {
+    (void)instance;
+    return (int32_t)client_stop_redraw_status;
 }

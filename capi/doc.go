@@ -44,6 +44,10 @@
 // can do the same with Instance.Invalidate. Set Instance.Wake to have an
 // accepted request wake the window (an app.Invalidator).
 //
+// Disable drains in-flight calls and redraw acceptance before stop and
+// destroy; a failed Enable leaves the generation unchanged and the slot
+// retained for retry, and Close is terminal.
+//
 // What the host rejects, with the same status codes in both builds:
 //
 //	VIVA_ERR_STALE_CTX      a context used after its draw returned, or from
