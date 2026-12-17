@@ -33,6 +33,9 @@ typedef struct Client {
     uint32_t mode;
     uint32_t key;
     uint32_t probe;
+    uint32_t bulk_first;
+    uint32_t bulk_count;
+    uint32_t bulk_skip;
     uint64_t version;
     uint64_t duration_ns;
 
@@ -61,6 +64,9 @@ typedef struct Client {
     VivaStatus probe_zero_duration;
     VivaStatus probe_huge_duration;
     VivaStatus stale_status;
+    int32_t bulk_ok;
+    int32_t bulk_limit;
+    int32_t bulk_other;
 } Client;
 
 /* An animation callback's user pointer is borrowed for the animation's
@@ -143,7 +149,30 @@ static VivaStatus VIVA_CALL root_children(VivaCtx ctx, void *user) {
     if (st != VIVA_OK) {
         return st;
     }
-    if (c->enabled != 0u) {
+    if (c->bulk_count != 0u) {
+        c->bulk_ok = 0;
+        c->bulk_limit = 0;
+        c->bulk_other = 0;
+        for (uint32_t i = 0u; i < c->bulk_count; i++) {
+            uint32_t key = c->bulk_first + i;
+            if (key == c->bulk_skip) {
+                continue;
+            }
+            c->animate_calls++;
+            c->last_animate_status = viva_animate(c->call, ctx, key, c->mode,
+                                                  c->version, c->duration_ns,
+                                                  on_animation, c);
+            if (c->last_animate_status == VIVA_OK) {
+                c->bulk_ok++;
+            } else if (c->last_animate_status == VIVA_ERR_LIMIT) {
+                /* A plugin can keep going after a per-slot limit refusal. */
+                c->bulk_limit++;
+            } else {
+                c->bulk_other++;
+                return c->last_animate_status;
+            }
+        }
+    } else if (c->enabled != 0u) {
         c->animate_calls++;
         c->last_animate_status = viva_animate(c->call, ctx, c->key, c->mode,
                                               c->version, c->duration_ns,
@@ -316,6 +345,28 @@ VIVA_API VivaStatus VIVA_CALL viva_anim_set_key(void *instance, uint32_t key) {
     return VIVA_OK;
 }
 
+/* Configures a bulk declaration loop: keys first_key .. first_key+count-1,
+   all with the current mode, version and duration. A refused new key past the
+   slot limit is counted and the loop continues. */
+VIVA_API VivaStatus VIVA_CALL viva_anim_set_bulk(void *instance, uint32_t first_key, uint32_t count) {
+    Client *c = (Client *)instance;
+    if (c == NULL || c->magic != ANIM_MAGIC) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    c->bulk_first = first_key;
+    c->bulk_count = count;
+    return VIVA_OK;
+}
+
+VIVA_API VivaStatus VIVA_CALL viva_anim_set_bulk_skip(void *instance, uint32_t key) {
+    Client *c = (Client *)instance;
+    if (c == NULL || c->magic != ANIM_MAGIC) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    c->bulk_skip = key;
+    return VIVA_OK;
+}
+
 VIVA_API VivaStatus VIVA_CALL viva_anim_set_probe(void *instance, uint32_t probe) {
     Client *c = (Client *)instance;
     if (c == NULL || c->magic != ANIM_MAGIC) {
@@ -354,6 +405,9 @@ VIVA_API VivaStatus VIVA_CALL viva_anim_reset_stats(void *instance) {
     c->last_duration_ns = 0u;
     c->last_animate_status = VIVA_OK;
     c->last_draw_status = VIVA_OK;
+    c->bulk_ok = 0;
+    c->bulk_limit = 0;
+    c->bulk_other = 0;
     return VIVA_OK;
 }
 
@@ -382,6 +436,9 @@ VIVA_API int32_t VIVA_CALL viva_anim_stat(void *instance, uint32_t which) {
     case 16u: return (int32_t)c->probe_zero_duration;
     case 17u: return (int32_t)c->probe_huge_duration;
     case 18u: return (int32_t)c->stale_status;
+    case 19u: return c->bulk_ok;
+    case 20u: return c->bulk_limit;
+    case 21u: return c->bulk_other;
     default: return -1;
     }
 }

@@ -34,6 +34,9 @@ const (
 	animStatProbeZeroDuration
 	animStatProbeHugeDuration
 	animStatStaleStatus
+	animStatBulkOK
+	animStatBulkLimit
+	animStatBulkOther
 )
 
 func openAnimationLibrary(t *testing.T) library {
@@ -682,6 +685,147 @@ func TestAnimationVersionChangeCancelsPendingAndRestarts(t *testing.T) {
 	last := time.Duration(animationCall64(t, lib, "viva_anim_last_elapsed", slot.InstancePointer(), 0, 0))
 	if last >= 50*time.Millisecond {
 		t.Fatalf("new version kept the old progress: last elapsed %v", last)
+	}
+}
+
+// TestAnimationPerSlotLimitBoundsAndRelease checks the hard per-slot entry
+// cap: exactly 256 keys are accepted, a new key at capacity returns LIMIT
+// without stopping updates of existing keys, pruning one key frees one slot,
+// and Disable cancels all pending entries and Enable starts with fresh capacity.
+func TestAnimationPerSlotLimitBoundsAndRelease(t *testing.T) {
+	const (
+		animationLimit = 256
+		firstKey       = 1000
+		skipKey        = firstKey + animationLimit - 1
+	)
+	lib := openAnimationLibrary(t)
+	slot := animationMount(t, lib, func(slot *capi.Instance) {
+		animationMust(t, lib, "viva_anim_set_mode", slot, 1, uint64(time.Hour))
+		animationMust(t, lib, "viva_anim_set_version", slot, 1, 0)
+		animationMust(t, lib, "viva_anim_set_bulk", slot, firstKey, animationLimit)
+	})
+	driver := openPageView(t, func() {
+		ui.Column().Fill().Pad(16).Gap(8).Children(func() { slot.View() })
+	})
+	checkBulk := func(ok, limit int) {
+		t.Helper()
+		if got := animationStat(t, lib, slot, animStatBulkOK); got != ok {
+			t.Fatalf("bulk accepted %d animations, want %d", got, ok)
+		}
+		if got := animationStat(t, lib, slot, animStatBulkLimit); got != limit {
+			t.Fatalf("bulk got LIMIT %d times, want %d", got, limit)
+		}
+		if got := animationStat(t, lib, slot, animStatBulkOther); got != 0 {
+			t.Fatalf("bulk got %d other failures", got)
+		}
+		for _, which := range []uint32{animStatBadIdentity, animStatBadDuration, animStatBadElapsed} {
+			if got := animationStat(t, lib, slot, which); got != 0 {
+				t.Fatalf("animation callback invariant %d failed %d times", which, got)
+			}
+		}
+	}
+	checkBulk(animationLimit, 0)
+
+	paint := func() (capi.Counters, capi.Counters) {
+		t.Helper()
+		slot.Invalidate()
+		before := capi.Stats()
+		if err := driver.Paint(); err != nil {
+			t.Fatal(err)
+		}
+		after := capi.Stats()
+		if got := after.PluginDraw - before.PluginDraw; got != 1 {
+			t.Fatalf("paint declared the plugin %d times, want 1", got)
+		}
+		if got := animationStat(t, lib, slot, animStatLastDrawStatus); got != 0 {
+			t.Fatalf("plugin draw status = %s", capi.Status(int32(got)))
+		}
+		return before, after
+	}
+
+	// At capacity, existing keys refresh and a new key gets LIMIT; the draw
+	// still succeeds and no existing entry is cancelled.
+	animationMust(t, lib, "viva_anim_set_bulk", slot, firstKey, animationLimit+1)
+	before, after := paint()
+	checkBulk(animationLimit, 1)
+	if got := animationStat(t, lib, slot, animStatLastAnimateStatus); got != int(capi.StatusLimit) {
+		t.Fatalf("new key at capacity returned %s, want LIMIT", capi.Status(int32(got)))
+	}
+	if got := after.Animate - before.Animate; got != animationLimit {
+		t.Fatalf("accepted animate declarations = %d, want %d", got, animationLimit)
+	}
+	if got := after.RejectedLimit - before.RejectedLimit; got != 1 {
+		t.Fatalf("RejectedLimit delta = %d, want 1", got)
+	}
+	if got := after.AnimateCancelled - before.AnimateCancelled; got != 0 {
+		t.Fatalf("LIMIT cancelled %d existing animations", got)
+	}
+	if got := after.CallsAfterStop - before.CallsAfterStop; got != 0 {
+		t.Fatalf("LIMIT counted %d stopped calls", got)
+	}
+
+	// Omitting one key prunes it after a successful draw and frees capacity.
+	animationMust(t, lib, "viva_anim_set_bulk", slot, firstKey, animationLimit)
+	animationMust(t, lib, "viva_anim_set_bulk_skip", slot, skipKey, 0)
+	before, after = paint()
+	checkBulk(animationLimit-1, 0)
+	if got := after.Animate - before.Animate; got != animationLimit-1 {
+		t.Fatalf("pruning draw accepted %d animations, want %d", got, animationLimit-1)
+	}
+	if got := after.AnimateCancelled - before.AnimateCancelled; got != 1 {
+		t.Fatalf("pruning cancelled %d pending animations, want 1", got)
+	}
+
+	// The freed slot admits one new key while the surviving keys still update.
+	animationMust(t, lib, "viva_anim_set_bulk", slot, firstKey, animationLimit+1)
+	before, after = paint()
+	checkBulk(animationLimit, 0)
+	if got := after.Animate - before.Animate; got != animationLimit {
+		t.Fatalf("recovery draw accepted %d animations, want %d", got, animationLimit)
+	}
+	if got := after.RejectedLimit - before.RejectedLimit; got != 0 {
+		t.Fatalf("recovery draw got %d LIMIT refusals", got)
+	}
+	if got := after.AnimateCancelled - before.AnimateCancelled; got != 0 {
+		t.Fatalf("recovery draw cancelled %d animations", got)
+	}
+
+	// Capacity is full again: the next new key is refused.
+	animationMust(t, lib, "viva_anim_set_bulk", slot, firstKey, animationLimit+2)
+	before, after = paint()
+	checkBulk(animationLimit, 1)
+	if got := after.RejectedLimit - before.RejectedLimit; got != 1 {
+		t.Fatalf("refilled slot RejectedLimit delta = %d, want 1", got)
+	}
+
+	// Disable drops all pending entries before stop/destroy and counts them.
+	animationMust(t, lib, "viva_anim_set_bulk_skip", slot, 0, 0)
+	before = capi.Stats()
+	if err := slot.Disable(); err != nil {
+		t.Fatalf("Disable: %v", err)
+	}
+	after = capi.Stats()
+	if got := after.AnimateCancelled - before.AnimateCancelled; got != animationLimit {
+		t.Fatalf("Disable cancelled %d animations, want %d", got, animationLimit)
+	}
+	if got := after.AnimateCallbacks - before.AnimateCallbacks; got != 0 {
+		t.Fatalf("Disable ran %d callbacks", got)
+	}
+
+	// Re-entering through Enable allocates a fresh instance and fresh capacity.
+	if err := slot.Enable(); err != nil {
+		t.Fatalf("Enable: %v", err)
+	}
+	animationMust(t, lib, "viva_anim_set_mode", slot, 1, uint64(time.Hour))
+	animationMust(t, lib, "viva_anim_set_version", slot, 1, 0)
+	animationMust(t, lib, "viva_anim_set_bulk", slot, 5000, animationLimit)
+	before, after = paint()
+	checkBulk(animationLimit, 0)
+	if got := after.Animate - before.Animate; got != animationLimit {
+		t.Fatalf("re-enabled slot accepted %d animations, want %d", got, animationLimit)
+	}
+	if got := after.AnimateCancelled - before.AnimateCancelled; got != 0 {
+		t.Fatalf("re-enabled slot cancelled %d animations", got)
 	}
 }
 
