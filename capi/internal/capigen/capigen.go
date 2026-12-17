@@ -126,11 +126,31 @@ func Validate(spec abi.Spec) error {
 		if op.Ownership == "" || op.Callback == "" || op.Dispatch == "" {
 			return fmt.Errorf("operation %s has an incomplete ownership/callback/dispatch rule", op.Name)
 		}
-		if op.Target.Package == "" || op.Target.Symbol == "" {
-			return fmt.Errorf("operation %s has no Go binding target", op.Name)
+		targets := op.Targets
+		if len(targets) == 0 {
+			targets = []abi.Target{op.Target}
 		}
-		if op.Target.Method != "" && op.Target.Symbol == "" {
-			return fmt.Errorf("operation %s method target has no type symbol", op.Name)
+		for _, target := range targets {
+			if target.Package == "" || target.Symbol == "" {
+				return fmt.Errorf("operation %s has no Go binding target", op.Name)
+			}
+			if target.Method != "" && target.Symbol == "" {
+				return fmt.Errorf("operation %s method target has no type symbol", op.Name)
+			}
+		}
+	}
+	constNames := map[string]bool{}
+	goConstNames := map[string]bool{}
+	for _, c := range spec.Consts {
+		if c.Name == "" {
+			return fmt.Errorf("constant has an empty name: %+v", c)
+		}
+		if constNames[c.Name] || (c.GoName != "" && goConstNames[c.GoName]) {
+			return fmt.Errorf("constant %s repeats a name", c.Name)
+		}
+		constNames[c.Name] = true
+		if c.GoName != "" {
+			goConstNames[c.GoName] = true
 		}
 	}
 	return nil
@@ -155,55 +175,64 @@ func CheckTargets(spec abi.Spec) error {
 		return pkg, nil
 	}
 	for _, op := range spec.Ops {
-		target := op.Target
-		pkg, err := importPkg(target.Package)
-		if err != nil {
-			return fmt.Errorf("operation %s: %w", op.Name, err)
+		targets := op.Targets
+		if len(targets) == 0 {
+			targets = []abi.Target{op.Target}
 		}
-		var sig *types.Signature
-		if target.Method == "" {
-			obj := pkg.Scope().Lookup(target.Symbol)
-			if obj == nil {
-				return fmt.Errorf("operation %s: %s has no symbol %s", op.Name, target.Package, target.Symbol)
+		for _, target := range targets {
+			if err := checkTarget(importPkg, op.Name, target); err != nil {
+				return err
 			}
-			fn, ok := obj.(*types.Func)
-			if !ok {
-				return fmt.Errorf("operation %s: %s.%s is %s, not a function", op.Name, target.Package, target.Symbol, obj.Type())
-			}
-			sig, ok = fn.Type().(*types.Signature)
-			if !ok {
-				return fmt.Errorf("operation %s: %s.%s is not callable", op.Name, target.Package, target.Symbol)
-			}
-		} else {
-			obj := pkg.Scope().Lookup(target.Symbol)
-			if obj == nil {
-				return fmt.Errorf("operation %s: %s has no type %s", op.Name, target.Package, target.Symbol)
-			}
-			named, ok := types.Unalias(obj.Type()).(*types.Named)
-			if !ok {
-				return fmt.Errorf("operation %s: %s.%s is %s, not a named type", op.Name, target.Package, target.Symbol, obj.Type())
-			}
-			sel := types.NewMethodSet(types.NewPointer(named)).Lookup(pkg, target.Method)
-			if sel == nil {
-				return fmt.Errorf("operation %s: %s.%s has no method %s", op.Name, target.Package, target.Symbol, target.Method)
-			}
-			fn, ok := sel.Obj().(*types.Func)
-			if !ok {
-				return fmt.Errorf("operation %s: %s.%s.%s is not a method", op.Name, target.Package, target.Symbol, target.Method)
-			}
-			sig, ok = fn.Type().(*types.Signature)
-			if !ok {
-				return fmt.Errorf("operation %s: %s.%s.%s is not callable", op.Name, target.Package, target.Symbol, target.Method)
-			}
-		}
-		if sig.Variadic() {
-			return fmt.Errorf("operation %s: target %s.%s is variadic", op.Name, target.Package, target.Symbol)
-		}
-		if err := checkSignature(op.Name, sig, target); err != nil {
-			return err
 		}
 	}
 	return nil
+}
+
+func checkTarget(importPkg func(string) (*types.Package, error), op string, target abi.Target) error {
+	pkg, err := importPkg(target.Package)
+	if err != nil {
+		return fmt.Errorf("operation %s: %w", op, err)
+	}
+	var sig *types.Signature
+	if target.Method == "" {
+		obj := pkg.Scope().Lookup(target.Symbol)
+		if obj == nil {
+			return fmt.Errorf("operation %s: %s has no symbol %s", op, target.Package, target.Symbol)
+		}
+		fn, ok := obj.(*types.Func)
+		if !ok {
+			return fmt.Errorf("operation %s: %s.%s is %s, not a function", op, target.Package, target.Symbol, obj.Type())
+		}
+		sig, ok = fn.Type().(*types.Signature)
+		if !ok {
+			return fmt.Errorf("operation %s: %s.%s is not callable", op, target.Package, target.Symbol)
+		}
+	} else {
+		obj := pkg.Scope().Lookup(target.Symbol)
+		if obj == nil {
+			return fmt.Errorf("operation %s: %s has no type %s", op, target.Package, target.Symbol)
+		}
+		named, ok := types.Unalias(obj.Type()).(*types.Named)
+		if !ok {
+			return fmt.Errorf("operation %s: %s.%s is %s, not a named type", op, target.Package, target.Symbol, obj.Type())
+		}
+		sel := types.NewMethodSet(types.NewPointer(named)).Lookup(pkg, target.Method)
+		if sel == nil {
+			return fmt.Errorf("operation %s: %s.%s has no method %s", op, target.Package, target.Symbol, target.Method)
+		}
+		fn, ok := sel.Obj().(*types.Func)
+		if !ok {
+			return fmt.Errorf("operation %s: %s.%s.%s is not a method", op, target.Package, target.Symbol, target.Method)
+		}
+		sig, ok = fn.Type().(*types.Signature)
+		if !ok {
+			return fmt.Errorf("operation %s: %s.%s.%s is not callable", op, target.Package, target.Symbol, target.Method)
+		}
+	}
+	if sig.Variadic() {
+		return fmt.Errorf("operation %s: target %s.%s is variadic", op, target.Package, target.Symbol)
+	}
+	return checkSignature(op, sig, target)
 }
 
 func checkSignature(op string, sig *types.Signature, target abi.Target) error {
@@ -371,8 +400,12 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 
 #define VIVA_FEATURE_REDRAW (1ull << 0)
 
-/* Operations of the single host call entry. */
+/* Layout masks, alignment values and other named constants. */
 `)
+	for _, c := range spec.Consts {
+		fmt.Fprintf(&b, "/* %s */\n#define %s %du\n", c.Doc, c.Name, c.Value)
+	}
+	b.WriteString("\n/* Operations of the single host call entry. */\n")
 	for _, op := range spec.Ops {
 		fmt.Fprintf(&b, "/* %s */\n#define %s %du\n", op.Doc, op.Const, op.Code)
 	}
@@ -431,6 +464,10 @@ static inline VivaStatus viva_request_redraw(VivaCall call, uint64_t owner, uint
     return call((VivaCtx)0, VIVA_OP_REDRAW, &args, NULL);
 }
 
+static inline VivaStatus viva_layout(VivaCall call, VivaCtx ctx, const VivaLayoutArgs *layout) {
+    return call(ctx, VIVA_OP_LAYOUT, layout, NULL);
+}
+
 /* The ABI is checked at compile time: a plugin built against a different
    layout of these structs does not compile. */
 #if defined(__cplusplus)
@@ -486,6 +523,13 @@ func renderABI(spec abi.Spec, structs []layoutStruct) []byte {
 	b.WriteString("//go:build darwin || linux || windows\n\n")
 	b.WriteString("package capi\n\n")
 	b.WriteString("import \"unsafe\"\n\n")
+	b.WriteString("// Named constants from the whitelist.\nconst (\n")
+	for _, c := range spec.Consts {
+		if c.GoName != "" {
+			fmt.Fprintf(&b, "\t%s = uint32(%d)\n", c.GoName, c.Value)
+		}
+	}
+	b.WriteString(")\n\n")
 	b.WriteString("// Go mirrors of the ABI structs. The header asserts the C layout and the\n")
 	b.WriteString("// assertions below assert that each Go mirror has the same size and offsets.\n")
 	for _, s := range structs {

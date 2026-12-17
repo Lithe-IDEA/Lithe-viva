@@ -30,6 +30,12 @@ type scope struct {
 	depth     int
 	textBytes int
 	elements  int
+
+	// pendingLayout is the grouped layout a plugin submitted for the next
+	// element declared in this scope. It is consumed by that declaration and
+	// must never leak out of a children callback.
+	pendingLayout    layoutValues
+	hasPendingLayout bool
 }
 
 var scopes struct {
@@ -129,6 +135,26 @@ func guard(status *int32, where string) {
 	}
 }
 
+func (s *scope) takeLayout() (layoutValues, bool) {
+	if !s.hasPendingLayout {
+		return layoutValues{}, false
+	}
+	l := s.pendingLayout
+	s.pendingLayout = layoutValues{}
+	s.hasPendingLayout = false
+	return l, true
+}
+
+func (s *scope) rejectPendingLayout() bool {
+	if !s.hasPendingLayout {
+		return false
+	}
+	s.pendingLayout = layoutValues{}
+	s.hasPendingLayout = false
+	stats.rejectedInvalid.Add(1)
+	return true
+}
+
 func (s *scope) beginElement() int32 {
 	s.elements++
 	if s.elements > maxElementsPerFrame {
@@ -175,6 +201,9 @@ func (s *scope) callChildren(children, user uintptr) (childStatus int32) {
 		defer guard(&childStatus, "children")
 		childStatus = callTwo(children, s.ctx, uint64(user))
 	}()
+	if s.rejectPendingLayout() && childStatus == statusOK {
+		childStatus = statusInvalidArg
+	}
 	s.depth--
 	s.inst.leave()
 	return childStatus

@@ -6,6 +6,29 @@ package capi
 
 import "unsafe"
 
+// Named constants from the whitelist.
+const (
+	layoutMaskWidth     = uint32(1)
+	layoutMaskHeight    = uint32(2)
+	layoutMaskMinWidth  = uint32(4)
+	layoutMaskMaxWidth  = uint32(8)
+	layoutMaskMinHeight = uint32(16)
+	layoutMaskMaxHeight = uint32(32)
+	layoutMaskBasis     = uint32(64)
+	layoutMaskGrow      = uint32(128)
+	layoutMaskShrink    = uint32(256)
+	layoutMaskGap       = uint32(512)
+	layoutMaskPadTop    = uint32(1024)
+	layoutMaskPadRight  = uint32(2048)
+	layoutMaskPadBottom = uint32(4096)
+	layoutMaskPadLeft   = uint32(8192)
+	layoutMaskItems     = uint32(16384)
+	layoutMaskJustify   = uint32(32768)
+	layoutMaskSelf      = uint32(65536)
+	layoutMaskClip      = uint32(131072)
+	layoutMaskAll       = uint32(262143)
+)
+
 // Go mirrors of the ABI structs. The header asserts the C layout and the
 // assertions below assert that each Go mirror has the same size and offsets.
 type strC struct {
@@ -40,6 +63,29 @@ type redrawArgsC struct {
 	Reserved   uint32
 	Owner      uint64
 	Generation uint64
+}
+
+type layoutArgsC struct {
+	Size      uint32
+	Mask      uint32
+	Width     float32
+	Height    float32
+	MinWidth  float32
+	MaxWidth  float32
+	MinHeight float32
+	MaxHeight float32
+	Basis     float32
+	Grow      float32
+	Shrink    float32
+	Gap       float32
+	PadTop    float32
+	PadRight  float32
+	PadBottom float32
+	PadLeft   float32
+	Items     uint32
+	Justify   uint32
+	Self      uint32
+	Clip      uint32
 }
 
 type pluginTableC struct {
@@ -78,6 +124,27 @@ const (
 	abiOffsetVivaRedrawArgsReserved   = 4
 	abiOffsetVivaRedrawArgsOwner      = 8
 	abiOffsetVivaRedrawArgsGeneration = 16
+	abiSizeVivaLayoutArgs             = 80
+	abiOffsetVivaLayoutArgsSize       = 0
+	abiOffsetVivaLayoutArgsMask       = 4
+	abiOffsetVivaLayoutArgsWidth      = 8
+	abiOffsetVivaLayoutArgsHeight     = 12
+	abiOffsetVivaLayoutArgsMinWidth   = 16
+	abiOffsetVivaLayoutArgsMaxWidth   = 20
+	abiOffsetVivaLayoutArgsMinHeight  = 24
+	abiOffsetVivaLayoutArgsMaxHeight  = 28
+	abiOffsetVivaLayoutArgsBasis      = 32
+	abiOffsetVivaLayoutArgsGrow       = 36
+	abiOffsetVivaLayoutArgsShrink     = 40
+	abiOffsetVivaLayoutArgsGap        = 44
+	abiOffsetVivaLayoutArgsPadTop     = 48
+	abiOffsetVivaLayoutArgsPadRight   = 52
+	abiOffsetVivaLayoutArgsPadBottom  = 56
+	abiOffsetVivaLayoutArgsPadLeft    = 60
+	abiOffsetVivaLayoutArgsItems      = 64
+	abiOffsetVivaLayoutArgsJustify    = 68
+	abiOffsetVivaLayoutArgsSelf       = 72
+	abiOffsetVivaLayoutArgsClip       = 76
 	abiSizeVivaPlugin                 = 48
 	abiOffsetVivaPluginMajor          = 0
 	abiOffsetVivaPluginMinor          = 4
@@ -140,6 +207,48 @@ var (
 	_ [int(unsafe.Offsetof(redrawArgsC{}.Owner)) - abiOffsetVivaRedrawArgsOwner]struct{}
 	_ [abiOffsetVivaRedrawArgsGeneration - int(unsafe.Offsetof(redrawArgsC{}.Generation))]struct{}
 	_ [int(unsafe.Offsetof(redrawArgsC{}.Generation)) - abiOffsetVivaRedrawArgsGeneration]struct{}
+	_ [abiSizeVivaLayoutArgs - int(unsafe.Sizeof(layoutArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(layoutArgsC{})) - abiSizeVivaLayoutArgs]struct{}
+	_ [abiOffsetVivaLayoutArgsSize - int(unsafe.Offsetof(layoutArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.Size)) - abiOffsetVivaLayoutArgsSize]struct{}
+	_ [abiOffsetVivaLayoutArgsMask - int(unsafe.Offsetof(layoutArgsC{}.Mask))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.Mask)) - abiOffsetVivaLayoutArgsMask]struct{}
+	_ [abiOffsetVivaLayoutArgsWidth - int(unsafe.Offsetof(layoutArgsC{}.Width))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.Width)) - abiOffsetVivaLayoutArgsWidth]struct{}
+	_ [abiOffsetVivaLayoutArgsHeight - int(unsafe.Offsetof(layoutArgsC{}.Height))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.Height)) - abiOffsetVivaLayoutArgsHeight]struct{}
+	_ [abiOffsetVivaLayoutArgsMinWidth - int(unsafe.Offsetof(layoutArgsC{}.MinWidth))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.MinWidth)) - abiOffsetVivaLayoutArgsMinWidth]struct{}
+	_ [abiOffsetVivaLayoutArgsMaxWidth - int(unsafe.Offsetof(layoutArgsC{}.MaxWidth))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.MaxWidth)) - abiOffsetVivaLayoutArgsMaxWidth]struct{}
+	_ [abiOffsetVivaLayoutArgsMinHeight - int(unsafe.Offsetof(layoutArgsC{}.MinHeight))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.MinHeight)) - abiOffsetVivaLayoutArgsMinHeight]struct{}
+	_ [abiOffsetVivaLayoutArgsMaxHeight - int(unsafe.Offsetof(layoutArgsC{}.MaxHeight))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.MaxHeight)) - abiOffsetVivaLayoutArgsMaxHeight]struct{}
+	_ [abiOffsetVivaLayoutArgsBasis - int(unsafe.Offsetof(layoutArgsC{}.Basis))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.Basis)) - abiOffsetVivaLayoutArgsBasis]struct{}
+	_ [abiOffsetVivaLayoutArgsGrow - int(unsafe.Offsetof(layoutArgsC{}.Grow))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.Grow)) - abiOffsetVivaLayoutArgsGrow]struct{}
+	_ [abiOffsetVivaLayoutArgsShrink - int(unsafe.Offsetof(layoutArgsC{}.Shrink))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.Shrink)) - abiOffsetVivaLayoutArgsShrink]struct{}
+	_ [abiOffsetVivaLayoutArgsGap - int(unsafe.Offsetof(layoutArgsC{}.Gap))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.Gap)) - abiOffsetVivaLayoutArgsGap]struct{}
+	_ [abiOffsetVivaLayoutArgsPadTop - int(unsafe.Offsetof(layoutArgsC{}.PadTop))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.PadTop)) - abiOffsetVivaLayoutArgsPadTop]struct{}
+	_ [abiOffsetVivaLayoutArgsPadRight - int(unsafe.Offsetof(layoutArgsC{}.PadRight))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.PadRight)) - abiOffsetVivaLayoutArgsPadRight]struct{}
+	_ [abiOffsetVivaLayoutArgsPadBottom - int(unsafe.Offsetof(layoutArgsC{}.PadBottom))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.PadBottom)) - abiOffsetVivaLayoutArgsPadBottom]struct{}
+	_ [abiOffsetVivaLayoutArgsPadLeft - int(unsafe.Offsetof(layoutArgsC{}.PadLeft))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.PadLeft)) - abiOffsetVivaLayoutArgsPadLeft]struct{}
+	_ [abiOffsetVivaLayoutArgsItems - int(unsafe.Offsetof(layoutArgsC{}.Items))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.Items)) - abiOffsetVivaLayoutArgsItems]struct{}
+	_ [abiOffsetVivaLayoutArgsJustify - int(unsafe.Offsetof(layoutArgsC{}.Justify))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.Justify)) - abiOffsetVivaLayoutArgsJustify]struct{}
+	_ [abiOffsetVivaLayoutArgsSelf - int(unsafe.Offsetof(layoutArgsC{}.Self))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.Self)) - abiOffsetVivaLayoutArgsSelf]struct{}
+	_ [abiOffsetVivaLayoutArgsClip - int(unsafe.Offsetof(layoutArgsC{}.Clip))]struct{}
+	_ [int(unsafe.Offsetof(layoutArgsC{}.Clip)) - abiOffsetVivaLayoutArgsClip]struct{}
 	_ [abiSizeVivaPlugin - int(unsafe.Sizeof(pluginTableC{}))]struct{}
 	_ [int(unsafe.Sizeof(pluginTableC{})) - abiSizeVivaPlugin]struct{}
 	_ [abiOffsetVivaPluginMajor - int(unsafe.Offsetof(pluginTableC{}.Major))]struct{}
