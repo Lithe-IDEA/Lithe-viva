@@ -8,130 +8,154 @@ import "unsafe"
 
 // Named constants from the whitelist.
 const (
-	layoutMaskWidth                = uint32(1)
-	layoutMaskHeight               = uint32(2)
-	layoutMaskMinWidth             = uint32(4)
-	layoutMaskMaxWidth             = uint32(8)
-	layoutMaskMinHeight            = uint32(16)
-	layoutMaskMaxHeight            = uint32(32)
-	layoutMaskBasis                = uint32(64)
-	layoutMaskGrow                 = uint32(128)
-	layoutMaskShrink               = uint32(256)
-	layoutMaskGap                  = uint32(512)
-	layoutMaskPadTop               = uint32(1024)
-	layoutMaskPadRight             = uint32(2048)
-	layoutMaskPadBottom            = uint32(4096)
-	layoutMaskPadLeft              = uint32(8192)
-	layoutMaskItems                = uint32(16384)
-	layoutMaskJustify              = uint32(32768)
-	layoutMaskSelf                 = uint32(65536)
-	layoutMaskClip                 = uint32(131072)
-	layoutMaskAll                  = uint32(262143)
-	styleMaskBackground            = uint32(1)
-	styleMaskForeground            = uint32(2)
-	styleMaskBorderWidth           = uint32(4)
-	styleMaskBorderColor           = uint32(8)
-	styleMaskRadius                = uint32(16)
-	styleMaskAll                   = uint32(31)
-	textMaskFontSize               = uint32(1)
-	textMaskWeight                 = uint32(2)
-	textMaskColor                  = uint32(4)
-	textMaskMaxLines               = uint32(8)
-	textMaskAll                    = uint32(15)
-	buttonVariantMax               = uint32(8)
-	imageKindBytes                 = uint32(0)
-	imageKindPath                  = uint32(1)
-	imageKindMax                   = uint32(1)
-	colorTokenMax                  = uint32(24)
-	focusRequest                   = uint32(1)
-	focusAuto                      = uint32(2)
-	focusMaskAll                   = uint32(3)
-	controlRequestFocus            = uint32(1)
-	controlAutoFocus               = uint32(2)
-	controlDisabled                = uint32(4)
-	controlMaskAll                 = uint32(7)
-	animateNextFrame               = uint32(0)
-	animateDuration                = uint32(1)
-	animationLimit                 = uint32(256)
-	stateHovered                   = uint32(1)
-	statePressed                   = uint32(2)
-	stateFocused                   = uint32(4)
-	stateFocusVisible              = uint32(8)
-	stateDisabled                  = uint32(16)
-	modifierShift                  = uint32(1)
-	modifierControl                = uint32(2)
-	modifierAlt                    = uint32(4)
-	modifierMeta                   = uint32(8)
-	shortcutPrimary                = uint32(1)
-	shortcutMaskAll                = uint32(1)
-	shortcutTriggered              = uint32(1)
-	roleMax                        = uint32(23)
-	tooltipSideMax                 = uint32(4)
-	menuFlagAbove                  = uint32(1)
-	menuFlagBeside                 = uint32(2)
-	menuMaskAll                    = uint32(3)
-	menuRowItem                    = uint32(0)
-	menuRowLabel                   = uint32(1)
-	menuRowSeparator               = uint32(2)
-	menuRowMax                     = uint32(2)
-	menuItemDisabled               = uint32(1)
-	menuItemDestructive            = uint32(2)
-	menuItemChecked                = uint32(4)
-	menuItemUnchecked              = uint32(8)
-	menuItemChosen                 = uint32(16)
-	menuItemUnchosen               = uint32(32)
-	menuItemMaskAll                = uint32(63)
-	popoverFlagNoDismiss           = uint32(1)
-	popoverFlagConsumeOutsidePress = uint32(2)
-	popoverFlagKeepOpenOnAnchor    = uint32(4)
-	popoverFlagMatchAnchorWidth    = uint32(8)
-	popoverFlagInstant             = uint32(16)
-	popoverMaskAll                 = uint32(31)
-	popoverSideMax                 = uint32(3)
-	dialogFlagNoClose              = uint32(1)
-	dialogMaskAll                  = uint32(1)
-	overlayStateOpen               = uint32(1)
-	overlayStateDismissed          = uint32(2)
-	pathFillNonZero                = uint32(0)
-	pathFillEvenOdd                = uint32(1)
-	paintPathDashed                = uint32(1)
-	choiceDisabled                 = uint32(1)
-	choiceInvalid                  = uint32(2)
-	choiceSetValue                 = uint32(4)
-	choiceClearable                = uint32(8)
-	choiceArgsMaskAll              = uint32(15)
-	choiceFocused                  = uint32(1)
-	choiceChanged                  = uint32(2)
-	choiceChecked                  = uint32(4)
-	inputDisabled                  = uint32(1)
-	inputReadOnly                  = uint32(2)
-	inputSecure                    = uint32(4)
-	inputSetSelection              = uint32(8)
-	inputArgsMaskAll               = uint32(15)
-	inputFocused                   = uint32(1)
-	inputComposing                 = uint32(2)
-	inputChanged                   = uint32(4)
-	inputSubmitted                 = uint32(8)
-	editSubmit                     = uint32(1)
-	editCancel                     = uint32(2)
-	scrollFlagScrollbars           = uint32(1)
-	scrollFlagAlwaysScrollbars     = uint32(2)
-	scrollFlagFollow               = uint32(4)
-	scrollFlagSetOffset            = uint32(8)
-	scrollFlagSetOffsetX           = uint32(16)
-	scrollFlagsAll                 = uint32(31)
-	scrollStateAtEnd               = uint32(1)
-	scrollStateAtEndX              = uint32(2)
-	scrollStateFollowing           = uint32(4)
-	scrollStateRestored            = uint32(8)
-	scrollStateMaskAll             = uint32(15)
-	scrollToY                      = uint32(1)
-	scrollToX                      = uint32(2)
-	scrollToAll                    = uint32(3)
-	layoutPhaseMeasureWidth        = uint32(0)
-	layoutPhasePlaceWidth          = uint32(1)
-	layoutPhaseMeasureHeight       = uint32(2)
-	layoutPhasePlaceHeight         = uint32(3)
+	layoutMaskWidth                  = uint32(1)
+	layoutMaskHeight                 = uint32(2)
+	layoutMaskMinWidth               = uint32(4)
+	layoutMaskMaxWidth               = uint32(8)
+	layoutMaskMinHeight              = uint32(16)
+	layoutMaskMaxHeight              = uint32(32)
+	layoutMaskBasis                  = uint32(64)
+	layoutMaskGrow                   = uint32(128)
+	layoutMaskShrink                 = uint32(256)
+	layoutMaskGap                    = uint32(512)
+	layoutMaskPadTop                 = uint32(1024)
+	layoutMaskPadRight               = uint32(2048)
+	layoutMaskPadBottom              = uint32(4096)
+	layoutMaskPadLeft                = uint32(8192)
+	layoutMaskItems                  = uint32(16384)
+	layoutMaskJustify                = uint32(32768)
+	layoutMaskSelf                   = uint32(65536)
+	layoutMaskClip                   = uint32(131072)
+	layoutMaskAll                    = uint32(262143)
+	styleMaskBackground              = uint32(1)
+	styleMaskForeground              = uint32(2)
+	styleMaskBorderWidth             = uint32(4)
+	styleMaskBorderColor             = uint32(8)
+	styleMaskRadius                  = uint32(16)
+	styleMaskAll                     = uint32(31)
+	textMaskFontSize                 = uint32(1)
+	textMaskWeight                   = uint32(2)
+	textMaskColor                    = uint32(4)
+	textMaskMaxLines                 = uint32(8)
+	textMaskAll                      = uint32(15)
+	buttonVariantMax                 = uint32(8)
+	imageKindBytes                   = uint32(0)
+	imageKindPath                    = uint32(1)
+	imageKindMax                     = uint32(1)
+	colorTokenMax                    = uint32(24)
+	focusRequest                     = uint32(1)
+	focusAuto                        = uint32(2)
+	focusMaskAll                     = uint32(3)
+	controlRequestFocus              = uint32(1)
+	controlAutoFocus                 = uint32(2)
+	controlDisabled                  = uint32(4)
+	controlMaskAll                   = uint32(7)
+	animateNextFrame                 = uint32(0)
+	animateDuration                  = uint32(1)
+	animationLimit                   = uint32(256)
+	stateHovered                     = uint32(1)
+	statePressed                     = uint32(2)
+	stateFocused                     = uint32(4)
+	stateFocusVisible                = uint32(8)
+	stateDisabled                    = uint32(16)
+	modifierShift                    = uint32(1)
+	modifierControl                  = uint32(2)
+	modifierAlt                      = uint32(4)
+	modifierMeta                     = uint32(8)
+	shortcutPrimary                  = uint32(1)
+	shortcutMaskAll                  = uint32(1)
+	shortcutTriggered                = uint32(1)
+	roleMax                          = uint32(23)
+	tooltipSideMax                   = uint32(4)
+	menuFlagAbove                    = uint32(1)
+	menuFlagBeside                   = uint32(2)
+	menuMaskAll                      = uint32(3)
+	menuRowItem                      = uint32(0)
+	menuRowLabel                     = uint32(1)
+	menuRowSeparator                 = uint32(2)
+	menuRowMax                       = uint32(2)
+	menuItemDisabled                 = uint32(1)
+	menuItemDestructive              = uint32(2)
+	menuItemChecked                  = uint32(4)
+	menuItemUnchecked                = uint32(8)
+	menuItemChosen                   = uint32(16)
+	menuItemUnchosen                 = uint32(32)
+	menuItemMaskAll                  = uint32(63)
+	popoverFlagNoDismiss             = uint32(1)
+	popoverFlagConsumeOutsidePress   = uint32(2)
+	popoverFlagKeepOpenOnAnchor      = uint32(4)
+	popoverFlagMatchAnchorWidth      = uint32(8)
+	popoverFlagInstant               = uint32(16)
+	popoverMaskAll                   = uint32(31)
+	popoverSideMax                   = uint32(3)
+	dialogFlagNoClose                = uint32(1)
+	dialogMaskAll                    = uint32(1)
+	overlayStateOpen                 = uint32(1)
+	overlayStateDismissed            = uint32(2)
+	pathFillNonZero                  = uint32(0)
+	pathFillEvenOdd                  = uint32(1)
+	paintPathDashed                  = uint32(1)
+	choiceDisabled                   = uint32(1)
+	choiceInvalid                    = uint32(2)
+	choiceSetValue                   = uint32(4)
+	choiceClearable                  = uint32(8)
+	choiceArgsMaskAll                = uint32(15)
+	choiceFocused                    = uint32(1)
+	choiceChanged                    = uint32(2)
+	choiceChecked                    = uint32(4)
+	inputDisabled                    = uint32(1)
+	inputReadOnly                    = uint32(2)
+	inputSecure                      = uint32(4)
+	inputSetSelection                = uint32(8)
+	inputArgsMaskAll                 = uint32(15)
+	inputFocused                     = uint32(1)
+	inputComposing                   = uint32(2)
+	inputChanged                     = uint32(4)
+	inputSubmitted                   = uint32(8)
+	editSubmit                       = uint32(1)
+	editCancel                       = uint32(2)
+	treeNodeExpanded                 = uint32(1)
+	treeNodeSelected                 = uint32(2)
+	treeNodeDisabled                 = uint32(4)
+	treeNodeLoading                  = uint32(8)
+	treeNodeBranch                   = uint32(16)
+	treeNodeMaskAll                  = uint32(31)
+	treeCreateMaskRowHeight          = uint32(1)
+	treeCreateMaskIndent             = uint32(2)
+	treeCreateMaskSelectedColor      = uint32(4)
+	treeCreateMaskSelectedForeground = uint32(8)
+	treeCreateMaskAll                = uint32(15)
+	treeUpdateMaskLabel              = uint32(1)
+	treeUpdateMaskFlags              = uint32(2)
+	treeUpdateMaskHeight             = uint32(4)
+	treeUpdateMaskAll                = uint32(7)
+	treeFocusScroll                  = uint32(1)
+	treeFocusMaskAll                 = uint32(1)
+	treeScrollStart                  = uint32(0)
+	treeScrollCenter                 = uint32(1)
+	treeScrollEnd                    = uint32(2)
+	treeScrollNearest                = uint32(3)
+	treeStateHasFocus                = uint32(1)
+	treeStateToggled                 = uint32(2)
+	treeStateChosen                  = uint32(4)
+	scrollFlagScrollbars             = uint32(1)
+	scrollFlagAlwaysScrollbars       = uint32(2)
+	scrollFlagFollow                 = uint32(4)
+	scrollFlagSetOffset              = uint32(8)
+	scrollFlagSetOffsetX             = uint32(16)
+	scrollFlagsAll                   = uint32(31)
+	scrollStateAtEnd                 = uint32(1)
+	scrollStateAtEndX                = uint32(2)
+	scrollStateFollowing             = uint32(4)
+	scrollStateRestored              = uint32(8)
+	scrollStateMaskAll               = uint32(15)
+	scrollToY                        = uint32(1)
+	scrollToX                        = uint32(2)
+	scrollToAll                      = uint32(3)
+	layoutPhaseMeasureWidth          = uint32(0)
+	layoutPhasePlaceWidth            = uint32(1)
+	layoutPhaseMeasureHeight         = uint32(2)
+	layoutPhasePlaceHeight           = uint32(3)
 )
 
 // Go mirrors of the ABI structs. The header asserts the C layout and the
@@ -628,6 +652,100 @@ type editEventC struct {
 	Value    strC
 }
 
+type treeNodeC struct {
+	Label    uintptr
+	Key      uint32
+	Parent   uint32
+	Flags    uint32
+	Reserved uint32
+	Height   float32
+}
+
+type treeCreateArgsC struct {
+	Size               uint32
+	Mask               uint32
+	RowHeight          float32
+	Indent             float32
+	SelectedColor      colorC
+	SelectedForeground colorC
+}
+
+type treeHandleArgsC struct {
+	Size     uint32
+	Reserved uint32
+	Handle   uint64
+}
+
+type treeSetNodesArgsC struct {
+	Size      uint32
+	Reserved  uint32
+	Handle    uint64
+	NodeCount uint32
+	Reserved2 uint32
+	Nodes     uintptr
+}
+
+type treeUpdateNodeArgsC struct {
+	Size     uint32
+	Mask     uint32
+	Handle   uint64
+	Key      uint32
+	Flags    uint32
+	Height   float32
+	Reserved uint32
+	Label    uintptr
+}
+
+type treeSetExpandedArgsC struct {
+	Size     uint32
+	Reserved uint32
+	Handle   uint64
+	Key      uint32
+	Expanded uint32
+}
+
+type treeSelectArgsC struct {
+	Size     uint32
+	Reserved uint32
+	Handle   uint64
+	Key      uint32
+}
+
+type treeFocusArgsC struct {
+	Size     uint32
+	Flags    uint32
+	Handle   uint64
+	Key      uint32
+	Reserved uint32
+}
+
+type treeScrollToArgsC struct {
+	Size     uint32
+	Align    uint32
+	Handle   uint64
+	Key      uint32
+	Reserved uint32
+}
+
+type treeDeclareArgsC struct {
+	Size   uint32
+	Key    uint32
+	Handle uint64
+}
+
+type treeStateC struct {
+	Size        uint32
+	Flags       uint32
+	ToggledKey  uint32
+	ChosenKey   uint32
+	FocusedKey  uint32
+	SelectedKey uint32
+	FirstRow    int32
+	LastRow     int32
+	VisibleRows uint32
+	TotalNodes  uint32
+}
+
 type scrollArgsC struct {
 	Size      uint32
 	Key       uint32
@@ -733,480 +851,552 @@ type layoutSetArgsC struct {
 }
 
 const (
-	abiSizeVivaStr                            = 16
-	abiOffsetVivaStrData                      = 0
-	abiOffsetVivaStrLen                       = 8
-	abiOffsetVivaStrReserved                  = 12
-	abiSizeVivaBytes                          = 16
-	abiOffsetVivaBytesData                    = 0
-	abiOffsetVivaBytesLen                     = 8
-	abiOffsetVivaBytesReserved                = 12
-	abiSizeVivaBoxArgs                        = 32
-	abiOffsetVivaBoxArgsSize                  = 0
-	abiOffsetVivaBoxArgsKey                   = 4
-	abiOffsetVivaBoxArgsGrow                  = 8
-	abiOffsetVivaBoxArgsGap                   = 12
-	abiOffsetVivaBoxArgsChildren              = 16
-	abiOffsetVivaBoxArgsUser                  = 24
-	abiSizeVivaTextArgs                       = 16
-	abiOffsetVivaTextArgsSize                 = 0
-	abiOffsetVivaTextArgsKey                  = 4
-	abiOffsetVivaTextArgsText                 = 8
-	abiSizeVivaButtonArgs                     = 16
-	abiOffsetVivaButtonArgsSize               = 0
-	abiOffsetVivaButtonArgsKey                = 4
-	abiOffsetVivaButtonArgsLabel              = 8
-	abiSizeVivaRedrawArgs                     = 24
-	abiOffsetVivaRedrawArgsSize               = 0
-	abiOffsetVivaRedrawArgsReserved           = 4
-	abiOffsetVivaRedrawArgsOwner              = 8
-	abiOffsetVivaRedrawArgsGeneration         = 16
-	abiSizeVivaLayoutArgs                     = 80
-	abiOffsetVivaLayoutArgsSize               = 0
-	abiOffsetVivaLayoutArgsMask               = 4
-	abiOffsetVivaLayoutArgsWidth              = 8
-	abiOffsetVivaLayoutArgsHeight             = 12
-	abiOffsetVivaLayoutArgsMinWidth           = 16
-	abiOffsetVivaLayoutArgsMaxWidth           = 20
-	abiOffsetVivaLayoutArgsMinHeight          = 24
-	abiOffsetVivaLayoutArgsMaxHeight          = 28
-	abiOffsetVivaLayoutArgsBasis              = 32
-	abiOffsetVivaLayoutArgsGrow               = 36
-	abiOffsetVivaLayoutArgsShrink             = 40
-	abiOffsetVivaLayoutArgsGap                = 44
-	abiOffsetVivaLayoutArgsPadTop             = 48
-	abiOffsetVivaLayoutArgsPadRight           = 52
-	abiOffsetVivaLayoutArgsPadBottom          = 56
-	abiOffsetVivaLayoutArgsPadLeft            = 60
-	abiOffsetVivaLayoutArgsItems              = 64
-	abiOffsetVivaLayoutArgsJustify            = 68
-	abiOffsetVivaLayoutArgsSelf               = 72
-	abiOffsetVivaLayoutArgsClip               = 76
-	abiSizeVivaColor                          = 8
-	abiOffsetVivaColorR                       = 0
-	abiOffsetVivaColorG                       = 1
-	abiOffsetVivaColorB                       = 2
-	abiOffsetVivaColorA                       = 3
-	abiOffsetVivaColorToken                   = 4
-	abiSizeVivaStyleArgs                      = 40
-	abiOffsetVivaStyleArgsSize                = 0
-	abiOffsetVivaStyleArgsMask                = 4
-	abiOffsetVivaStyleArgsBackground          = 8
-	abiOffsetVivaStyleArgsForeground          = 16
-	abiOffsetVivaStyleArgsBorderColor         = 24
-	abiOffsetVivaStyleArgsBorderWidth         = 32
-	abiOffsetVivaStyleArgsRadius              = 36
-	abiSizeVivaParagraphArgs                  = 40
-	abiOffsetVivaParagraphArgsSize            = 0
-	abiOffsetVivaParagraphArgsMask            = 4
-	abiOffsetVivaParagraphArgsKey             = 8
-	abiOffsetVivaParagraphArgsMaxLines        = 12
-	abiOffsetVivaParagraphArgsText            = 16
-	abiOffsetVivaParagraphArgsFontSize        = 24
-	abiOffsetVivaParagraphArgsWeight          = 28
-	abiOffsetVivaParagraphArgsColor           = 32
-	abiSizeVivaPathCommand                    = 28
-	abiOffsetVivaPathCommandKind              = 0
-	abiOffsetVivaPathCommandX                 = 4
-	abiOffsetVivaPathCommandY                 = 8
-	abiOffsetVivaPathCommandC1X               = 12
-	abiOffsetVivaPathCommandC1Y               = 16
-	abiOffsetVivaPathCommandC2X               = 20
-	abiOffsetVivaPathCommandC2Y               = 24
-	abiSizeVivaIconArgs                       = 40
-	abiOffsetVivaIconArgsSize                 = 0
-	abiOffsetVivaIconArgsKey                  = 4
-	abiOffsetVivaIconArgsViewBox              = 8
-	abiOffsetVivaIconArgsViewHeight           = 12
-	abiOffsetVivaIconArgsStroke               = 16
-	abiOffsetVivaIconArgsCap                  = 20
-	abiOffsetVivaIconArgsJoin                 = 24
-	abiOffsetVivaIconArgsCommandCount         = 28
-	abiOffsetVivaIconArgsCommands             = 32
-	abiSizeVivaButtonVariantArgs              = 24
-	abiOffsetVivaButtonVariantArgsSize        = 0
-	abiOffsetVivaButtonVariantArgsKey         = 4
-	abiOffsetVivaButtonVariantArgsVariant     = 8
-	abiOffsetVivaButtonVariantArgsLabel       = 16
-	abiSizeVivaImageRegisterArgs              = 16
-	abiOffsetVivaImageRegisterArgsSize        = 0
-	abiOffsetVivaImageRegisterArgsKind        = 4
-	abiOffsetVivaImageRegisterArgsData        = 8
-	abiSizeVivaImageArgs                      = 16
-	abiOffsetVivaImageArgsSize                = 0
-	abiOffsetVivaImageArgsReserved            = 4
-	abiOffsetVivaImageArgsHandle              = 8
-	abiSizeVivaImageReleaseArgs               = 16
-	abiOffsetVivaImageReleaseArgsSize         = 0
-	abiOffsetVivaImageReleaseArgsReserved     = 4
-	abiOffsetVivaImageReleaseArgsHandle       = 8
-	abiSizeVivaLeafArgs                       = 8
-	abiOffsetVivaLeafArgsSize                 = 0
-	abiOffsetVivaLeafArgsReserved             = 4
-	abiSizeVivaKeyArgs                        = 16
-	abiOffsetVivaKeyArgsSize                  = 0
-	abiOffsetVivaKeyArgsReserved              = 4
-	abiOffsetVivaKeyArgsKey                   = 8
-	abiSizeVivaMemoArgs                       = 40
-	abiOffsetVivaMemoArgsSize                 = 0
-	abiOffsetVivaMemoArgsKey                  = 4
-	abiOffsetVivaMemoArgsGrow                 = 8
-	abiOffsetVivaMemoArgsGap                  = 12
-	abiOffsetVivaMemoArgsVersion              = 16
-	abiOffsetVivaMemoArgsChildren             = 24
-	abiOffsetVivaMemoArgsUser                 = 32
-	abiSizeVivaDrawArgs                       = 40
-	abiOffsetVivaDrawArgsSize                 = 0
-	abiOffsetVivaDrawArgsReserved             = 4
-	abiOffsetVivaDrawArgsOnPaint              = 8
-	abiOffsetVivaDrawArgsUser                 = 16
-	abiOffsetVivaDrawArgsOwner                = 24
-	abiOffsetVivaDrawArgsGeneration           = 32
-	abiSizeVivaPaintInfo                      = 24
-	abiOffsetVivaPaintInfoSize                = 0
-	abiOffsetVivaPaintInfoState               = 4
-	abiOffsetVivaPaintInfoWidth               = 8
-	abiOffsetVivaPaintInfoHeight              = 12
-	abiOffsetVivaPaintInfoOpacity             = 16
-	abiOffsetVivaPaintInfoReserved            = 20
-	abiSizeVivaPaintRectArgs                  = 32
-	abiOffsetVivaPaintRectArgsSize            = 0
-	abiOffsetVivaPaintRectArgsReserved        = 4
-	abiOffsetVivaPaintRectArgsX               = 8
-	abiOffsetVivaPaintRectArgsY               = 12
-	abiOffsetVivaPaintRectArgsWidth           = 16
-	abiOffsetVivaPaintRectArgsHeight          = 20
-	abiOffsetVivaPaintRectArgsColor           = 24
-	abiSizeVivaPaintRoundedArgs               = 36
-	abiOffsetVivaPaintRoundedArgsSize         = 0
-	abiOffsetVivaPaintRoundedArgsReserved     = 4
-	abiOffsetVivaPaintRoundedArgsX            = 8
-	abiOffsetVivaPaintRoundedArgsY            = 12
-	abiOffsetVivaPaintRoundedArgsWidth        = 16
-	abiOffsetVivaPaintRoundedArgsHeight       = 20
-	abiOffsetVivaPaintRoundedArgsRadius       = 24
-	abiOffsetVivaPaintRoundedArgsColor        = 28
-	abiSizeVivaPaintPathArgs                  = 80
-	abiOffsetVivaPaintPathArgsSize            = 0
-	abiOffsetVivaPaintPathArgsCommandCount    = 4
-	abiOffsetVivaPaintPathArgsFlags           = 8
-	abiOffsetVivaPaintPathArgsFillRule        = 12
-	abiOffsetVivaPaintPathArgsCap             = 16
-	abiOffsetVivaPaintPathArgsJoin            = 20
-	abiOffsetVivaPaintPathArgsX               = 24
-	abiOffsetVivaPaintPathArgsY               = 28
-	abiOffsetVivaPaintPathArgsWidth           = 32
-	abiOffsetVivaPaintPathArgsHeight          = 36
-	abiOffsetVivaPaintPathArgsViewBox         = 40
-	abiOffsetVivaPaintPathArgsViewHeight      = 44
-	abiOffsetVivaPaintPathArgsStrokeWidth     = 48
-	abiOffsetVivaPaintPathArgsFill            = 52
-	abiOffsetVivaPaintPathArgsStroke          = 60
-	abiOffsetVivaPaintPathArgsCommands        = 72
-	abiSizeVivaPaintTextArgs                  = 48
-	abiOffsetVivaPaintTextArgsSize            = 0
-	abiOffsetVivaPaintTextArgsAlign           = 4
-	abiOffsetVivaPaintTextArgsX               = 8
-	abiOffsetVivaPaintTextArgsY               = 12
-	abiOffsetVivaPaintTextArgsWidth           = 16
-	abiOffsetVivaPaintTextArgsHeight          = 20
-	abiOffsetVivaPaintTextArgsFontSize        = 24
-	abiOffsetVivaPaintTextArgsWeight          = 28
-	abiOffsetVivaPaintTextArgsText            = 32
-	abiOffsetVivaPaintTextArgsColor           = 40
-	abiSizeVivaPaintImageArgs                 = 32
-	abiOffsetVivaPaintImageArgsSize           = 0
-	abiOffsetVivaPaintImageArgsReserved       = 4
-	abiOffsetVivaPaintImageArgsHandle         = 8
-	abiOffsetVivaPaintImageArgsX              = 16
-	abiOffsetVivaPaintImageArgsY              = 20
-	abiOffsetVivaPaintImageArgsWidth          = 24
-	abiOffsetVivaPaintImageArgsHeight         = 28
-	abiSizeVivaFocusArgs                      = 48
-	abiOffsetVivaFocusArgsSize                = 0
-	abiOffsetVivaFocusArgsMask                = 4
-	abiOffsetVivaFocusArgsReserved            = 8
-	abiOffsetVivaFocusArgsReserved2           = 12
-	abiOffsetVivaFocusArgsOnFocus             = 16
-	abiOffsetVivaFocusArgsUser                = 24
-	abiOffsetVivaFocusArgsOwner               = 32
-	abiOffsetVivaFocusArgsGeneration          = 40
-	abiSizeVivaControlArgs                    = 56
-	abiOffsetVivaControlArgsSize              = 0
-	abiOffsetVivaControlArgsKey               = 4
-	abiOffsetVivaControlArgsRole              = 8
-	abiOffsetVivaControlArgsFlags             = 12
-	abiOffsetVivaControlArgsLabel             = 16
-	abiOffsetVivaControlArgsOnKey             = 24
-	abiOffsetVivaControlArgsKeyUser           = 32
-	abiOffsetVivaControlArgsOwner             = 40
-	abiOffsetVivaControlArgsGeneration        = 48
-	abiSizeVivaKeyEvent                       = 32
-	abiOffsetVivaKeyEventSize                 = 0
-	abiOffsetVivaKeyEventKey                  = 4
-	abiOffsetVivaKeyEventModifiers            = 8
-	abiOffsetVivaKeyEventReserved             = 12
-	abiOffsetVivaKeyEventText                 = 16
-	abiSizeVivaFocusEvent                     = 16
-	abiOffsetVivaFocusEventSize               = 0
-	abiOffsetVivaFocusEventKey                = 4
-	abiOffsetVivaFocusEventFocused            = 8
-	abiOffsetVivaFocusEventReserved           = 12
-	abiSizeVivaAfterArgs                      = 40
-	abiOffsetVivaAfterArgsSize                = 0
-	abiOffsetVivaAfterArgsReserved            = 4
-	abiOffsetVivaAfterArgsOwner               = 8
-	abiOffsetVivaAfterArgsGeneration          = 16
-	abiOffsetVivaAfterArgsCallback            = 24
-	abiOffsetVivaAfterArgsUser                = 32
-	abiSizeVivaCancelAfterArgs                = 32
-	abiOffsetVivaCancelAfterArgsSize          = 0
-	abiOffsetVivaCancelAfterArgsReserved      = 4
-	abiOffsetVivaCancelAfterArgsOwner         = 8
-	abiOffsetVivaCancelAfterArgsGeneration    = 16
-	abiOffsetVivaCancelAfterArgsToken         = 24
-	abiSizeVivaPlugin                         = 48
-	abiOffsetVivaPluginMajor                  = 0
-	abiOffsetVivaPluginMinor                  = 4
-	abiOffsetVivaPluginSize                   = 8
-	abiOffsetVivaPluginReserved               = 12
-	abiOffsetVivaPluginFeatures               = 16
-	abiOffsetVivaPluginDraw                   = 24
-	abiOffsetVivaPluginStop                   = 32
-	abiOffsetVivaPluginDestroy                = 40
-	abiSizeVivaTooltipArgs                    = 16
-	abiOffsetVivaTooltipArgsSize              = 0
-	abiOffsetVivaTooltipArgsSide              = 4
-	abiOffsetVivaTooltipArgsText              = 8
-	abiSizeVivaMenuArgs                       = 40
-	abiOffsetVivaMenuArgsSize                 = 0
-	abiOffsetVivaMenuArgsKey                  = 4
-	abiOffsetVivaMenuArgsAnchorKey            = 8
-	abiOffsetVivaMenuArgsFlags                = 12
-	abiOffsetVivaMenuArgsAlign                = 16
-	abiOffsetVivaMenuArgsOpen                 = 20
-	abiOffsetVivaMenuArgsItems                = 24
-	abiOffsetVivaMenuArgsUser                 = 32
-	abiSizeVivaContextMenuArgs                = 32
-	abiOffsetVivaContextMenuArgsSize          = 0
-	abiOffsetVivaContextMenuArgsTargetKey     = 4
-	abiOffsetVivaContextMenuArgsFlags         = 8
-	abiOffsetVivaContextMenuArgsReserved      = 12
-	abiOffsetVivaContextMenuArgsItems         = 16
-	abiOffsetVivaContextMenuArgsUser          = 24
-	abiSizeVivaMenuRowArgs                    = 40
-	abiOffsetVivaMenuRowArgsSize              = 0
-	abiOffsetVivaMenuRowArgsKind              = 4
-	abiOffsetVivaMenuRowArgsFlags             = 8
-	abiOffsetVivaMenuRowArgsReserved          = 12
-	abiOffsetVivaMenuRowArgsLabel             = 16
-	abiOffsetVivaMenuRowArgsSubmenu           = 24
-	abiOffsetVivaMenuRowArgsUser              = 32
-	abiSizeVivaPopoverArgs                    = 88
-	abiOffsetVivaPopoverArgsSize              = 0
-	abiOffsetVivaPopoverArgsKey               = 4
-	abiOffsetVivaPopoverArgsAnchorKey         = 8
-	abiOffsetVivaPopoverArgsFlags             = 12
-	abiOffsetVivaPopoverArgsSide              = 16
-	abiOffsetVivaPopoverArgsAlign             = 20
-	abiOffsetVivaPopoverArgsOpen              = 24
-	abiOffsetVivaPopoverArgsOffset            = 28
-	abiOffsetVivaPopoverArgsAlignOffset       = 32
-	abiOffsetVivaPopoverArgsWidth             = 36
-	abiOffsetVivaPopoverArgsPadding           = 40
-	abiOffsetVivaPopoverArgsMargin            = 44
-	abiOffsetVivaPopoverArgsTitleWeight       = 48
-	abiOffsetVivaPopoverArgsReserved          = 52
-	abiOffsetVivaPopoverArgsTitle             = 56
-	abiOffsetVivaPopoverArgsDescription       = 64
-	abiOffsetVivaPopoverArgsBody              = 72
-	abiOffsetVivaPopoverArgsUser              = 80
-	abiSizeVivaDialogArgs                     = 80
-	abiOffsetVivaDialogArgsSize               = 0
-	abiOffsetVivaDialogArgsKey                = 4
-	abiOffsetVivaDialogArgsFlags              = 8
-	abiOffsetVivaDialogArgsReserved           = 12
-	abiOffsetVivaDialogArgsWidth              = 16
-	abiOffsetVivaDialogArgsHeight             = 20
-	abiOffsetVivaDialogArgsOpen               = 24
-	abiOffsetVivaDialogArgsReserved2          = 28
-	abiOffsetVivaDialogArgsTitle              = 32
-	abiOffsetVivaDialogArgsDescription        = 40
-	abiOffsetVivaDialogArgsBody               = 48
-	abiOffsetVivaDialogArgsBodyUser           = 56
-	abiOffsetVivaDialogArgsFooter             = 64
-	abiOffsetVivaDialogArgsFooterUser         = 72
-	abiSizeVivaShortcutArgs                   = 40
-	abiOffsetVivaShortcutArgsSize             = 0
-	abiOffsetVivaShortcutArgsKey              = 4
-	abiOffsetVivaShortcutArgsModifiers        = 8
-	abiOffsetVivaShortcutArgsFlags            = 12
-	abiOffsetVivaShortcutArgsOwner            = 16
-	abiOffsetVivaShortcutArgsGeneration       = 24
-	abiOffsetVivaShortcutArgsChord            = 32
-	abiSizeVivaDragSourceArgs                 = 40
-	abiOffsetVivaDragSourceArgsSize           = 0
-	abiOffsetVivaDragSourceArgsID             = 4
-	abiOffsetVivaDragSourceArgsAnchorKey      = 8
-	abiOffsetVivaDragSourceArgsFlags          = 12
-	abiOffsetVivaDragSourceArgsOwner          = 16
-	abiOffsetVivaDragSourceArgsGeneration     = 24
-	abiOffsetVivaDragSourceArgsData           = 32
-	abiSizeVivaDragTargetArgs                 = 56
-	abiOffsetVivaDragTargetArgsSize           = 0
-	abiOffsetVivaDragTargetArgsID             = 4
-	abiOffsetVivaDragTargetArgsAnchorKey      = 8
-	abiOffsetVivaDragTargetArgsFlags          = 12
-	abiOffsetVivaDragTargetArgsOwner          = 16
-	abiOffsetVivaDragTargetArgsGeneration     = 24
-	abiOffsetVivaDragTargetArgsOnAccept       = 32
-	abiOffsetVivaDragTargetArgsOnDrop         = 40
-	abiOffsetVivaDragTargetArgsUser           = 48
-	abiSizeVivaDragEvent                      = 32
-	abiOffsetVivaDragEventSize                = 0
-	abiOffsetVivaDragEventSourceID            = 4
-	abiOffsetVivaDragEventTargetID            = 8
-	abiOffsetVivaDragEventReserved            = 12
-	abiOffsetVivaDragEventData                = 16
-	abiSizeVivaTextInputArgs                  = 96
-	abiOffsetVivaTextInputArgsSize            = 0
-	abiOffsetVivaTextInputArgsKey             = 4
-	abiOffsetVivaTextInputArgsFlags           = 8
-	abiOffsetVivaTextInputArgsReserved        = 12
-	abiOffsetVivaTextInputArgsLabel           = 16
-	abiOffsetVivaTextInputArgsPlaceholder     = 24
-	abiOffsetVivaTextInputArgsValue           = 32
-	abiOffsetVivaTextInputArgsSelectionStart  = 40
-	abiOffsetVivaTextInputArgsSelectionEnd    = 44
-	abiOffsetVivaTextInputArgsOnSubmit        = 48
-	abiOffsetVivaTextInputArgsSubmitUser      = 56
-	abiOffsetVivaTextInputArgsOnCancel        = 64
-	abiOffsetVivaTextInputArgsCancelUser      = 72
-	abiOffsetVivaTextInputArgsOwner           = 80
-	abiOffsetVivaTextInputArgsGeneration      = 88
-	abiSizeVivaChoiceArgs                     = 64
-	abiOffsetVivaChoiceArgsSize               = 0
-	abiOffsetVivaChoiceArgsKey                = 4
-	abiOffsetVivaChoiceArgsFlags              = 8
-	abiOffsetVivaChoiceArgsValue              = 12
-	abiOffsetVivaChoiceArgsLabel              = 16
-	abiOffsetVivaChoiceArgsPlaceholder        = 24
-	abiOffsetVivaChoiceArgsOptions            = 32
-	abiOffsetVivaChoiceArgsCount              = 40
-	abiOffsetVivaChoiceArgsReserved           = 44
-	abiOffsetVivaChoiceArgsOwner              = 48
-	abiOffsetVivaChoiceArgsGeneration         = 56
-	abiSizeVivaClipboardArgs                  = 16
-	abiOffsetVivaClipboardArgsSize            = 0
-	abiOffsetVivaClipboardArgsReserved        = 4
-	abiOffsetVivaClipboardArgsText            = 8
-	abiSizeVivaClipboardText                  = 24
-	abiOffsetVivaClipboardTextSize            = 0
-	abiOffsetVivaClipboardTextReserved        = 4
-	abiOffsetVivaClipboardTextValue           = 8
-	abiSizeVivaChoiceState                    = 16
-	abiOffsetVivaChoiceStateSize              = 0
-	abiOffsetVivaChoiceStateFlags             = 4
-	abiOffsetVivaChoiceStateValue             = 8
-	abiOffsetVivaChoiceStateReserved          = 12
-	abiSizeVivaInputState                     = 48
-	abiOffsetVivaInputStateSize               = 0
-	abiOffsetVivaInputStateFlags              = 4
-	abiOffsetVivaInputStateValue              = 8
-	abiOffsetVivaInputStateSelectionStart     = 24
-	abiOffsetVivaInputStateSelectionEnd       = 28
-	abiOffsetVivaInputStateCaret              = 32
-	abiOffsetVivaInputStateCompositionStart   = 36
-	abiOffsetVivaInputStateCompositionEnd     = 40
-	abiOffsetVivaInputStateReserved           = 44
-	abiSizeVivaEditEvent                      = 32
-	abiOffsetVivaEditEventSize                = 0
-	abiOffsetVivaEditEventKey                 = 4
-	abiOffsetVivaEditEventAction              = 8
-	abiOffsetVivaEditEventReserved            = 12
-	abiOffsetVivaEditEventValue               = 16
-	abiSizeVivaScrollArgs                     = 48
-	abiOffsetVivaScrollArgsSize               = 0
-	abiOffsetVivaScrollArgsKey                = 4
-	abiOffsetVivaScrollArgsFlags              = 8
-	abiOffsetVivaScrollArgsDirection          = 12
-	abiOffsetVivaScrollArgsGrow               = 16
-	abiOffsetVivaScrollArgsGap                = 20
-	abiOffsetVivaScrollArgsOffset             = 24
-	abiOffsetVivaScrollArgsOffsetX            = 28
-	abiOffsetVivaScrollArgsChildren           = 32
-	abiOffsetVivaScrollArgsUser               = 40
-	abiSizeVivaScrollState                    = 32
-	abiOffsetVivaScrollStateSize              = 0
-	abiOffsetVivaScrollStateFlags             = 4
-	abiOffsetVivaScrollStateOffset            = 8
-	abiOffsetVivaScrollStateOffsetX           = 12
-	abiOffsetVivaScrollStateContent           = 16
-	abiOffsetVivaScrollStateViewport          = 20
-	abiOffsetVivaScrollStateContentWidth      = 24
-	abiOffsetVivaScrollStateViewportWidth     = 28
-	abiSizeVivaScrollToArgs                   = 24
-	abiOffsetVivaScrollToArgsSize             = 0
-	abiOffsetVivaScrollToArgsKey              = 4
-	abiOffsetVivaScrollToArgsFlags            = 8
-	abiOffsetVivaScrollToArgsReserved         = 12
-	abiOffsetVivaScrollToArgsOffset           = 16
-	abiOffsetVivaScrollToArgsOffsetX          = 20
-	abiSizeVivaScrollToKeyArgs                = 24
-	abiOffsetVivaScrollToKeyArgsSize          = 0
-	abiOffsetVivaScrollToKeyArgsKey           = 4
-	abiOffsetVivaScrollToKeyArgsFlags         = 8
-	abiOffsetVivaScrollToKeyArgsReserved      = 12
-	abiOffsetVivaScrollToKeyArgsTargetKey     = 16
-	abiSizeVivaListArgs                       = 48
-	abiOffsetVivaListArgsSize                 = 0
-	abiOffsetVivaListArgsKey                  = 4
-	abiOffsetVivaListArgsFlags                = 8
-	abiOffsetVivaListArgsRowCount             = 12
-	abiOffsetVivaListArgsGrow                 = 16
-	abiOffsetVivaListArgsRowHeight            = 20
-	abiOffsetVivaListArgsReserved             = 24
-	abiOffsetVivaListArgsRowCallback          = 32
-	abiOffsetVivaListArgsUser                 = 40
-	abiSizeVivaAnimateArgs                    = 48
-	abiOffsetVivaAnimateArgsSize              = 0
-	abiOffsetVivaAnimateArgsKey               = 4
-	abiOffsetVivaAnimateArgsMode              = 8
-	abiOffsetVivaAnimateArgsReserved          = 12
-	abiOffsetVivaAnimateArgsVersion           = 16
-	abiOffsetVivaAnimateArgsDurationNS        = 24
-	abiOffsetVivaAnimateArgsCallback          = 32
-	abiOffsetVivaAnimateArgsUser              = 40
-	abiSizeVivaCustomLayoutArgs               = 56
-	abiOffsetVivaCustomLayoutArgsSize         = 0
-	abiOffsetVivaCustomLayoutArgsKey          = 4
-	abiOffsetVivaCustomLayoutArgsChildren     = 8
-	abiOffsetVivaCustomLayoutArgsChildrenUser = 16
-	abiOffsetVivaCustomLayoutArgsOnLayout     = 24
-	abiOffsetVivaCustomLayoutArgsLayoutUser   = 32
-	abiOffsetVivaCustomLayoutArgsOwner        = 40
-	abiOffsetVivaCustomLayoutArgsGeneration   = 48
-	abiSizeVivaLayoutInfo                     = 40
-	abiOffsetVivaLayoutInfoSize               = 0
-	abiOffsetVivaLayoutInfoPhase              = 4
-	abiOffsetVivaLayoutInfoChildCount         = 8
-	abiOffsetVivaLayoutInfoReserved           = 12
-	abiOffsetVivaLayoutInfoX                  = 16
-	abiOffsetVivaLayoutInfoY                  = 20
-	abiOffsetVivaLayoutInfoWidth              = 24
-	abiOffsetVivaLayoutInfoHeight             = 28
-	abiOffsetVivaLayoutInfoContentWidth       = 32
-	abiOffsetVivaLayoutInfoResult             = 36
-	abiSizeVivaLayoutQueryArgs                = 8
-	abiOffsetVivaLayoutQueryArgsSize          = 0
-	abiOffsetVivaLayoutQueryArgsReserved      = 4
-	abiSizeVivaLayoutChildArgs                = 8
-	abiOffsetVivaLayoutChildArgsSize          = 0
-	abiOffsetVivaLayoutChildArgsIndex         = 4
-	abiSizeVivaLayoutSetArgs                  = 12
-	abiOffsetVivaLayoutSetArgsSize            = 0
-	abiOffsetVivaLayoutSetArgsIndex           = 4
-	abiOffsetVivaLayoutSetArgsValue           = 8
+	abiSizeVivaStr                                = 16
+	abiOffsetVivaStrData                          = 0
+	abiOffsetVivaStrLen                           = 8
+	abiOffsetVivaStrReserved                      = 12
+	abiSizeVivaBytes                              = 16
+	abiOffsetVivaBytesData                        = 0
+	abiOffsetVivaBytesLen                         = 8
+	abiOffsetVivaBytesReserved                    = 12
+	abiSizeVivaBoxArgs                            = 32
+	abiOffsetVivaBoxArgsSize                      = 0
+	abiOffsetVivaBoxArgsKey                       = 4
+	abiOffsetVivaBoxArgsGrow                      = 8
+	abiOffsetVivaBoxArgsGap                       = 12
+	abiOffsetVivaBoxArgsChildren                  = 16
+	abiOffsetVivaBoxArgsUser                      = 24
+	abiSizeVivaTextArgs                           = 16
+	abiOffsetVivaTextArgsSize                     = 0
+	abiOffsetVivaTextArgsKey                      = 4
+	abiOffsetVivaTextArgsText                     = 8
+	abiSizeVivaButtonArgs                         = 16
+	abiOffsetVivaButtonArgsSize                   = 0
+	abiOffsetVivaButtonArgsKey                    = 4
+	abiOffsetVivaButtonArgsLabel                  = 8
+	abiSizeVivaRedrawArgs                         = 24
+	abiOffsetVivaRedrawArgsSize                   = 0
+	abiOffsetVivaRedrawArgsReserved               = 4
+	abiOffsetVivaRedrawArgsOwner                  = 8
+	abiOffsetVivaRedrawArgsGeneration             = 16
+	abiSizeVivaLayoutArgs                         = 80
+	abiOffsetVivaLayoutArgsSize                   = 0
+	abiOffsetVivaLayoutArgsMask                   = 4
+	abiOffsetVivaLayoutArgsWidth                  = 8
+	abiOffsetVivaLayoutArgsHeight                 = 12
+	abiOffsetVivaLayoutArgsMinWidth               = 16
+	abiOffsetVivaLayoutArgsMaxWidth               = 20
+	abiOffsetVivaLayoutArgsMinHeight              = 24
+	abiOffsetVivaLayoutArgsMaxHeight              = 28
+	abiOffsetVivaLayoutArgsBasis                  = 32
+	abiOffsetVivaLayoutArgsGrow                   = 36
+	abiOffsetVivaLayoutArgsShrink                 = 40
+	abiOffsetVivaLayoutArgsGap                    = 44
+	abiOffsetVivaLayoutArgsPadTop                 = 48
+	abiOffsetVivaLayoutArgsPadRight               = 52
+	abiOffsetVivaLayoutArgsPadBottom              = 56
+	abiOffsetVivaLayoutArgsPadLeft                = 60
+	abiOffsetVivaLayoutArgsItems                  = 64
+	abiOffsetVivaLayoutArgsJustify                = 68
+	abiOffsetVivaLayoutArgsSelf                   = 72
+	abiOffsetVivaLayoutArgsClip                   = 76
+	abiSizeVivaColor                              = 8
+	abiOffsetVivaColorR                           = 0
+	abiOffsetVivaColorG                           = 1
+	abiOffsetVivaColorB                           = 2
+	abiOffsetVivaColorA                           = 3
+	abiOffsetVivaColorToken                       = 4
+	abiSizeVivaStyleArgs                          = 40
+	abiOffsetVivaStyleArgsSize                    = 0
+	abiOffsetVivaStyleArgsMask                    = 4
+	abiOffsetVivaStyleArgsBackground              = 8
+	abiOffsetVivaStyleArgsForeground              = 16
+	abiOffsetVivaStyleArgsBorderColor             = 24
+	abiOffsetVivaStyleArgsBorderWidth             = 32
+	abiOffsetVivaStyleArgsRadius                  = 36
+	abiSizeVivaParagraphArgs                      = 40
+	abiOffsetVivaParagraphArgsSize                = 0
+	abiOffsetVivaParagraphArgsMask                = 4
+	abiOffsetVivaParagraphArgsKey                 = 8
+	abiOffsetVivaParagraphArgsMaxLines            = 12
+	abiOffsetVivaParagraphArgsText                = 16
+	abiOffsetVivaParagraphArgsFontSize            = 24
+	abiOffsetVivaParagraphArgsWeight              = 28
+	abiOffsetVivaParagraphArgsColor               = 32
+	abiSizeVivaPathCommand                        = 28
+	abiOffsetVivaPathCommandKind                  = 0
+	abiOffsetVivaPathCommandX                     = 4
+	abiOffsetVivaPathCommandY                     = 8
+	abiOffsetVivaPathCommandC1X                   = 12
+	abiOffsetVivaPathCommandC1Y                   = 16
+	abiOffsetVivaPathCommandC2X                   = 20
+	abiOffsetVivaPathCommandC2Y                   = 24
+	abiSizeVivaIconArgs                           = 40
+	abiOffsetVivaIconArgsSize                     = 0
+	abiOffsetVivaIconArgsKey                      = 4
+	abiOffsetVivaIconArgsViewBox                  = 8
+	abiOffsetVivaIconArgsViewHeight               = 12
+	abiOffsetVivaIconArgsStroke                   = 16
+	abiOffsetVivaIconArgsCap                      = 20
+	abiOffsetVivaIconArgsJoin                     = 24
+	abiOffsetVivaIconArgsCommandCount             = 28
+	abiOffsetVivaIconArgsCommands                 = 32
+	abiSizeVivaButtonVariantArgs                  = 24
+	abiOffsetVivaButtonVariantArgsSize            = 0
+	abiOffsetVivaButtonVariantArgsKey             = 4
+	abiOffsetVivaButtonVariantArgsVariant         = 8
+	abiOffsetVivaButtonVariantArgsLabel           = 16
+	abiSizeVivaImageRegisterArgs                  = 16
+	abiOffsetVivaImageRegisterArgsSize            = 0
+	abiOffsetVivaImageRegisterArgsKind            = 4
+	abiOffsetVivaImageRegisterArgsData            = 8
+	abiSizeVivaImageArgs                          = 16
+	abiOffsetVivaImageArgsSize                    = 0
+	abiOffsetVivaImageArgsReserved                = 4
+	abiOffsetVivaImageArgsHandle                  = 8
+	abiSizeVivaImageReleaseArgs                   = 16
+	abiOffsetVivaImageReleaseArgsSize             = 0
+	abiOffsetVivaImageReleaseArgsReserved         = 4
+	abiOffsetVivaImageReleaseArgsHandle           = 8
+	abiSizeVivaLeafArgs                           = 8
+	abiOffsetVivaLeafArgsSize                     = 0
+	abiOffsetVivaLeafArgsReserved                 = 4
+	abiSizeVivaKeyArgs                            = 16
+	abiOffsetVivaKeyArgsSize                      = 0
+	abiOffsetVivaKeyArgsReserved                  = 4
+	abiOffsetVivaKeyArgsKey                       = 8
+	abiSizeVivaMemoArgs                           = 40
+	abiOffsetVivaMemoArgsSize                     = 0
+	abiOffsetVivaMemoArgsKey                      = 4
+	abiOffsetVivaMemoArgsGrow                     = 8
+	abiOffsetVivaMemoArgsGap                      = 12
+	abiOffsetVivaMemoArgsVersion                  = 16
+	abiOffsetVivaMemoArgsChildren                 = 24
+	abiOffsetVivaMemoArgsUser                     = 32
+	abiSizeVivaDrawArgs                           = 40
+	abiOffsetVivaDrawArgsSize                     = 0
+	abiOffsetVivaDrawArgsReserved                 = 4
+	abiOffsetVivaDrawArgsOnPaint                  = 8
+	abiOffsetVivaDrawArgsUser                     = 16
+	abiOffsetVivaDrawArgsOwner                    = 24
+	abiOffsetVivaDrawArgsGeneration               = 32
+	abiSizeVivaPaintInfo                          = 24
+	abiOffsetVivaPaintInfoSize                    = 0
+	abiOffsetVivaPaintInfoState                   = 4
+	abiOffsetVivaPaintInfoWidth                   = 8
+	abiOffsetVivaPaintInfoHeight                  = 12
+	abiOffsetVivaPaintInfoOpacity                 = 16
+	abiOffsetVivaPaintInfoReserved                = 20
+	abiSizeVivaPaintRectArgs                      = 32
+	abiOffsetVivaPaintRectArgsSize                = 0
+	abiOffsetVivaPaintRectArgsReserved            = 4
+	abiOffsetVivaPaintRectArgsX                   = 8
+	abiOffsetVivaPaintRectArgsY                   = 12
+	abiOffsetVivaPaintRectArgsWidth               = 16
+	abiOffsetVivaPaintRectArgsHeight              = 20
+	abiOffsetVivaPaintRectArgsColor               = 24
+	abiSizeVivaPaintRoundedArgs                   = 36
+	abiOffsetVivaPaintRoundedArgsSize             = 0
+	abiOffsetVivaPaintRoundedArgsReserved         = 4
+	abiOffsetVivaPaintRoundedArgsX                = 8
+	abiOffsetVivaPaintRoundedArgsY                = 12
+	abiOffsetVivaPaintRoundedArgsWidth            = 16
+	abiOffsetVivaPaintRoundedArgsHeight           = 20
+	abiOffsetVivaPaintRoundedArgsRadius           = 24
+	abiOffsetVivaPaintRoundedArgsColor            = 28
+	abiSizeVivaPaintPathArgs                      = 80
+	abiOffsetVivaPaintPathArgsSize                = 0
+	abiOffsetVivaPaintPathArgsCommandCount        = 4
+	abiOffsetVivaPaintPathArgsFlags               = 8
+	abiOffsetVivaPaintPathArgsFillRule            = 12
+	abiOffsetVivaPaintPathArgsCap                 = 16
+	abiOffsetVivaPaintPathArgsJoin                = 20
+	abiOffsetVivaPaintPathArgsX                   = 24
+	abiOffsetVivaPaintPathArgsY                   = 28
+	abiOffsetVivaPaintPathArgsWidth               = 32
+	abiOffsetVivaPaintPathArgsHeight              = 36
+	abiOffsetVivaPaintPathArgsViewBox             = 40
+	abiOffsetVivaPaintPathArgsViewHeight          = 44
+	abiOffsetVivaPaintPathArgsStrokeWidth         = 48
+	abiOffsetVivaPaintPathArgsFill                = 52
+	abiOffsetVivaPaintPathArgsStroke              = 60
+	abiOffsetVivaPaintPathArgsCommands            = 72
+	abiSizeVivaPaintTextArgs                      = 48
+	abiOffsetVivaPaintTextArgsSize                = 0
+	abiOffsetVivaPaintTextArgsAlign               = 4
+	abiOffsetVivaPaintTextArgsX                   = 8
+	abiOffsetVivaPaintTextArgsY                   = 12
+	abiOffsetVivaPaintTextArgsWidth               = 16
+	abiOffsetVivaPaintTextArgsHeight              = 20
+	abiOffsetVivaPaintTextArgsFontSize            = 24
+	abiOffsetVivaPaintTextArgsWeight              = 28
+	abiOffsetVivaPaintTextArgsText                = 32
+	abiOffsetVivaPaintTextArgsColor               = 40
+	abiSizeVivaPaintImageArgs                     = 32
+	abiOffsetVivaPaintImageArgsSize               = 0
+	abiOffsetVivaPaintImageArgsReserved           = 4
+	abiOffsetVivaPaintImageArgsHandle             = 8
+	abiOffsetVivaPaintImageArgsX                  = 16
+	abiOffsetVivaPaintImageArgsY                  = 20
+	abiOffsetVivaPaintImageArgsWidth              = 24
+	abiOffsetVivaPaintImageArgsHeight             = 28
+	abiSizeVivaFocusArgs                          = 48
+	abiOffsetVivaFocusArgsSize                    = 0
+	abiOffsetVivaFocusArgsMask                    = 4
+	abiOffsetVivaFocusArgsReserved                = 8
+	abiOffsetVivaFocusArgsReserved2               = 12
+	abiOffsetVivaFocusArgsOnFocus                 = 16
+	abiOffsetVivaFocusArgsUser                    = 24
+	abiOffsetVivaFocusArgsOwner                   = 32
+	abiOffsetVivaFocusArgsGeneration              = 40
+	abiSizeVivaControlArgs                        = 56
+	abiOffsetVivaControlArgsSize                  = 0
+	abiOffsetVivaControlArgsKey                   = 4
+	abiOffsetVivaControlArgsRole                  = 8
+	abiOffsetVivaControlArgsFlags                 = 12
+	abiOffsetVivaControlArgsLabel                 = 16
+	abiOffsetVivaControlArgsOnKey                 = 24
+	abiOffsetVivaControlArgsKeyUser               = 32
+	abiOffsetVivaControlArgsOwner                 = 40
+	abiOffsetVivaControlArgsGeneration            = 48
+	abiSizeVivaKeyEvent                           = 32
+	abiOffsetVivaKeyEventSize                     = 0
+	abiOffsetVivaKeyEventKey                      = 4
+	abiOffsetVivaKeyEventModifiers                = 8
+	abiOffsetVivaKeyEventReserved                 = 12
+	abiOffsetVivaKeyEventText                     = 16
+	abiSizeVivaFocusEvent                         = 16
+	abiOffsetVivaFocusEventSize                   = 0
+	abiOffsetVivaFocusEventKey                    = 4
+	abiOffsetVivaFocusEventFocused                = 8
+	abiOffsetVivaFocusEventReserved               = 12
+	abiSizeVivaAfterArgs                          = 40
+	abiOffsetVivaAfterArgsSize                    = 0
+	abiOffsetVivaAfterArgsReserved                = 4
+	abiOffsetVivaAfterArgsOwner                   = 8
+	abiOffsetVivaAfterArgsGeneration              = 16
+	abiOffsetVivaAfterArgsCallback                = 24
+	abiOffsetVivaAfterArgsUser                    = 32
+	abiSizeVivaCancelAfterArgs                    = 32
+	abiOffsetVivaCancelAfterArgsSize              = 0
+	abiOffsetVivaCancelAfterArgsReserved          = 4
+	abiOffsetVivaCancelAfterArgsOwner             = 8
+	abiOffsetVivaCancelAfterArgsGeneration        = 16
+	abiOffsetVivaCancelAfterArgsToken             = 24
+	abiSizeVivaPlugin                             = 48
+	abiOffsetVivaPluginMajor                      = 0
+	abiOffsetVivaPluginMinor                      = 4
+	abiOffsetVivaPluginSize                       = 8
+	abiOffsetVivaPluginReserved                   = 12
+	abiOffsetVivaPluginFeatures                   = 16
+	abiOffsetVivaPluginDraw                       = 24
+	abiOffsetVivaPluginStop                       = 32
+	abiOffsetVivaPluginDestroy                    = 40
+	abiSizeVivaTooltipArgs                        = 16
+	abiOffsetVivaTooltipArgsSize                  = 0
+	abiOffsetVivaTooltipArgsSide                  = 4
+	abiOffsetVivaTooltipArgsText                  = 8
+	abiSizeVivaMenuArgs                           = 40
+	abiOffsetVivaMenuArgsSize                     = 0
+	abiOffsetVivaMenuArgsKey                      = 4
+	abiOffsetVivaMenuArgsAnchorKey                = 8
+	abiOffsetVivaMenuArgsFlags                    = 12
+	abiOffsetVivaMenuArgsAlign                    = 16
+	abiOffsetVivaMenuArgsOpen                     = 20
+	abiOffsetVivaMenuArgsItems                    = 24
+	abiOffsetVivaMenuArgsUser                     = 32
+	abiSizeVivaContextMenuArgs                    = 32
+	abiOffsetVivaContextMenuArgsSize              = 0
+	abiOffsetVivaContextMenuArgsTargetKey         = 4
+	abiOffsetVivaContextMenuArgsFlags             = 8
+	abiOffsetVivaContextMenuArgsReserved          = 12
+	abiOffsetVivaContextMenuArgsItems             = 16
+	abiOffsetVivaContextMenuArgsUser              = 24
+	abiSizeVivaMenuRowArgs                        = 40
+	abiOffsetVivaMenuRowArgsSize                  = 0
+	abiOffsetVivaMenuRowArgsKind                  = 4
+	abiOffsetVivaMenuRowArgsFlags                 = 8
+	abiOffsetVivaMenuRowArgsReserved              = 12
+	abiOffsetVivaMenuRowArgsLabel                 = 16
+	abiOffsetVivaMenuRowArgsSubmenu               = 24
+	abiOffsetVivaMenuRowArgsUser                  = 32
+	abiSizeVivaPopoverArgs                        = 88
+	abiOffsetVivaPopoverArgsSize                  = 0
+	abiOffsetVivaPopoverArgsKey                   = 4
+	abiOffsetVivaPopoverArgsAnchorKey             = 8
+	abiOffsetVivaPopoverArgsFlags                 = 12
+	abiOffsetVivaPopoverArgsSide                  = 16
+	abiOffsetVivaPopoverArgsAlign                 = 20
+	abiOffsetVivaPopoverArgsOpen                  = 24
+	abiOffsetVivaPopoverArgsOffset                = 28
+	abiOffsetVivaPopoverArgsAlignOffset           = 32
+	abiOffsetVivaPopoverArgsWidth                 = 36
+	abiOffsetVivaPopoverArgsPadding               = 40
+	abiOffsetVivaPopoverArgsMargin                = 44
+	abiOffsetVivaPopoverArgsTitleWeight           = 48
+	abiOffsetVivaPopoverArgsReserved              = 52
+	abiOffsetVivaPopoverArgsTitle                 = 56
+	abiOffsetVivaPopoverArgsDescription           = 64
+	abiOffsetVivaPopoverArgsBody                  = 72
+	abiOffsetVivaPopoverArgsUser                  = 80
+	abiSizeVivaDialogArgs                         = 80
+	abiOffsetVivaDialogArgsSize                   = 0
+	abiOffsetVivaDialogArgsKey                    = 4
+	abiOffsetVivaDialogArgsFlags                  = 8
+	abiOffsetVivaDialogArgsReserved               = 12
+	abiOffsetVivaDialogArgsWidth                  = 16
+	abiOffsetVivaDialogArgsHeight                 = 20
+	abiOffsetVivaDialogArgsOpen                   = 24
+	abiOffsetVivaDialogArgsReserved2              = 28
+	abiOffsetVivaDialogArgsTitle                  = 32
+	abiOffsetVivaDialogArgsDescription            = 40
+	abiOffsetVivaDialogArgsBody                   = 48
+	abiOffsetVivaDialogArgsBodyUser               = 56
+	abiOffsetVivaDialogArgsFooter                 = 64
+	abiOffsetVivaDialogArgsFooterUser             = 72
+	abiSizeVivaShortcutArgs                       = 40
+	abiOffsetVivaShortcutArgsSize                 = 0
+	abiOffsetVivaShortcutArgsKey                  = 4
+	abiOffsetVivaShortcutArgsModifiers            = 8
+	abiOffsetVivaShortcutArgsFlags                = 12
+	abiOffsetVivaShortcutArgsOwner                = 16
+	abiOffsetVivaShortcutArgsGeneration           = 24
+	abiOffsetVivaShortcutArgsChord                = 32
+	abiSizeVivaDragSourceArgs                     = 40
+	abiOffsetVivaDragSourceArgsSize               = 0
+	abiOffsetVivaDragSourceArgsID                 = 4
+	abiOffsetVivaDragSourceArgsAnchorKey          = 8
+	abiOffsetVivaDragSourceArgsFlags              = 12
+	abiOffsetVivaDragSourceArgsOwner              = 16
+	abiOffsetVivaDragSourceArgsGeneration         = 24
+	abiOffsetVivaDragSourceArgsData               = 32
+	abiSizeVivaDragTargetArgs                     = 56
+	abiOffsetVivaDragTargetArgsSize               = 0
+	abiOffsetVivaDragTargetArgsID                 = 4
+	abiOffsetVivaDragTargetArgsAnchorKey          = 8
+	abiOffsetVivaDragTargetArgsFlags              = 12
+	abiOffsetVivaDragTargetArgsOwner              = 16
+	abiOffsetVivaDragTargetArgsGeneration         = 24
+	abiOffsetVivaDragTargetArgsOnAccept           = 32
+	abiOffsetVivaDragTargetArgsOnDrop             = 40
+	abiOffsetVivaDragTargetArgsUser               = 48
+	abiSizeVivaDragEvent                          = 32
+	abiOffsetVivaDragEventSize                    = 0
+	abiOffsetVivaDragEventSourceID                = 4
+	abiOffsetVivaDragEventTargetID                = 8
+	abiOffsetVivaDragEventReserved                = 12
+	abiOffsetVivaDragEventData                    = 16
+	abiSizeVivaTextInputArgs                      = 96
+	abiOffsetVivaTextInputArgsSize                = 0
+	abiOffsetVivaTextInputArgsKey                 = 4
+	abiOffsetVivaTextInputArgsFlags               = 8
+	abiOffsetVivaTextInputArgsReserved            = 12
+	abiOffsetVivaTextInputArgsLabel               = 16
+	abiOffsetVivaTextInputArgsPlaceholder         = 24
+	abiOffsetVivaTextInputArgsValue               = 32
+	abiOffsetVivaTextInputArgsSelectionStart      = 40
+	abiOffsetVivaTextInputArgsSelectionEnd        = 44
+	abiOffsetVivaTextInputArgsOnSubmit            = 48
+	abiOffsetVivaTextInputArgsSubmitUser          = 56
+	abiOffsetVivaTextInputArgsOnCancel            = 64
+	abiOffsetVivaTextInputArgsCancelUser          = 72
+	abiOffsetVivaTextInputArgsOwner               = 80
+	abiOffsetVivaTextInputArgsGeneration          = 88
+	abiSizeVivaChoiceArgs                         = 64
+	abiOffsetVivaChoiceArgsSize                   = 0
+	abiOffsetVivaChoiceArgsKey                    = 4
+	abiOffsetVivaChoiceArgsFlags                  = 8
+	abiOffsetVivaChoiceArgsValue                  = 12
+	abiOffsetVivaChoiceArgsLabel                  = 16
+	abiOffsetVivaChoiceArgsPlaceholder            = 24
+	abiOffsetVivaChoiceArgsOptions                = 32
+	abiOffsetVivaChoiceArgsCount                  = 40
+	abiOffsetVivaChoiceArgsReserved               = 44
+	abiOffsetVivaChoiceArgsOwner                  = 48
+	abiOffsetVivaChoiceArgsGeneration             = 56
+	abiSizeVivaClipboardArgs                      = 16
+	abiOffsetVivaClipboardArgsSize                = 0
+	abiOffsetVivaClipboardArgsReserved            = 4
+	abiOffsetVivaClipboardArgsText                = 8
+	abiSizeVivaClipboardText                      = 24
+	abiOffsetVivaClipboardTextSize                = 0
+	abiOffsetVivaClipboardTextReserved            = 4
+	abiOffsetVivaClipboardTextValue               = 8
+	abiSizeVivaChoiceState                        = 16
+	abiOffsetVivaChoiceStateSize                  = 0
+	abiOffsetVivaChoiceStateFlags                 = 4
+	abiOffsetVivaChoiceStateValue                 = 8
+	abiOffsetVivaChoiceStateReserved              = 12
+	abiSizeVivaInputState                         = 48
+	abiOffsetVivaInputStateSize                   = 0
+	abiOffsetVivaInputStateFlags                  = 4
+	abiOffsetVivaInputStateValue                  = 8
+	abiOffsetVivaInputStateSelectionStart         = 24
+	abiOffsetVivaInputStateSelectionEnd           = 28
+	abiOffsetVivaInputStateCaret                  = 32
+	abiOffsetVivaInputStateCompositionStart       = 36
+	abiOffsetVivaInputStateCompositionEnd         = 40
+	abiOffsetVivaInputStateReserved               = 44
+	abiSizeVivaEditEvent                          = 32
+	abiOffsetVivaEditEventSize                    = 0
+	abiOffsetVivaEditEventKey                     = 4
+	abiOffsetVivaEditEventAction                  = 8
+	abiOffsetVivaEditEventReserved                = 12
+	abiOffsetVivaEditEventValue                   = 16
+	abiSizeVivaTreeNode                           = 32
+	abiOffsetVivaTreeNodeLabel                    = 0
+	abiOffsetVivaTreeNodeKey                      = 8
+	abiOffsetVivaTreeNodeParent                   = 12
+	abiOffsetVivaTreeNodeFlags                    = 16
+	abiOffsetVivaTreeNodeReserved                 = 20
+	abiOffsetVivaTreeNodeHeight                   = 24
+	abiSizeVivaTreeCreateArgs                     = 32
+	abiOffsetVivaTreeCreateArgsSize               = 0
+	abiOffsetVivaTreeCreateArgsMask               = 4
+	abiOffsetVivaTreeCreateArgsRowHeight          = 8
+	abiOffsetVivaTreeCreateArgsIndent             = 12
+	abiOffsetVivaTreeCreateArgsSelectedColor      = 16
+	abiOffsetVivaTreeCreateArgsSelectedForeground = 24
+	abiSizeVivaTreeHandleArgs                     = 16
+	abiOffsetVivaTreeHandleArgsSize               = 0
+	abiOffsetVivaTreeHandleArgsReserved           = 4
+	abiOffsetVivaTreeHandleArgsHandle             = 8
+	abiSizeVivaTreeSetNodesArgs                   = 32
+	abiOffsetVivaTreeSetNodesArgsSize             = 0
+	abiOffsetVivaTreeSetNodesArgsReserved         = 4
+	abiOffsetVivaTreeSetNodesArgsHandle           = 8
+	abiOffsetVivaTreeSetNodesArgsNodeCount        = 16
+	abiOffsetVivaTreeSetNodesArgsReserved2        = 20
+	abiOffsetVivaTreeSetNodesArgsNodes            = 24
+	abiSizeVivaTreeUpdateNodeArgs                 = 40
+	abiOffsetVivaTreeUpdateNodeArgsSize           = 0
+	abiOffsetVivaTreeUpdateNodeArgsMask           = 4
+	abiOffsetVivaTreeUpdateNodeArgsHandle         = 8
+	abiOffsetVivaTreeUpdateNodeArgsKey            = 16
+	abiOffsetVivaTreeUpdateNodeArgsFlags          = 20
+	abiOffsetVivaTreeUpdateNodeArgsHeight         = 24
+	abiOffsetVivaTreeUpdateNodeArgsReserved       = 28
+	abiOffsetVivaTreeUpdateNodeArgsLabel          = 32
+	abiSizeVivaTreeSetExpandedArgs                = 24
+	abiOffsetVivaTreeSetExpandedArgsSize          = 0
+	abiOffsetVivaTreeSetExpandedArgsReserved      = 4
+	abiOffsetVivaTreeSetExpandedArgsHandle        = 8
+	abiOffsetVivaTreeSetExpandedArgsKey           = 16
+	abiOffsetVivaTreeSetExpandedArgsExpanded      = 20
+	abiSizeVivaTreeSelectArgs                     = 24
+	abiOffsetVivaTreeSelectArgsSize               = 0
+	abiOffsetVivaTreeSelectArgsReserved           = 4
+	abiOffsetVivaTreeSelectArgsHandle             = 8
+	abiOffsetVivaTreeSelectArgsKey                = 16
+	abiSizeVivaTreeFocusArgs                      = 24
+	abiOffsetVivaTreeFocusArgsSize                = 0
+	abiOffsetVivaTreeFocusArgsFlags               = 4
+	abiOffsetVivaTreeFocusArgsHandle              = 8
+	abiOffsetVivaTreeFocusArgsKey                 = 16
+	abiOffsetVivaTreeFocusArgsReserved            = 20
+	abiSizeVivaTreeScrollToArgs                   = 24
+	abiOffsetVivaTreeScrollToArgsSize             = 0
+	abiOffsetVivaTreeScrollToArgsAlign            = 4
+	abiOffsetVivaTreeScrollToArgsHandle           = 8
+	abiOffsetVivaTreeScrollToArgsKey              = 16
+	abiOffsetVivaTreeScrollToArgsReserved         = 20
+	abiSizeVivaTreeDeclareArgs                    = 16
+	abiOffsetVivaTreeDeclareArgsSize              = 0
+	abiOffsetVivaTreeDeclareArgsKey               = 4
+	abiOffsetVivaTreeDeclareArgsHandle            = 8
+	abiSizeVivaTreeState                          = 40
+	abiOffsetVivaTreeStateSize                    = 0
+	abiOffsetVivaTreeStateFlags                   = 4
+	abiOffsetVivaTreeStateToggledKey              = 8
+	abiOffsetVivaTreeStateChosenKey               = 12
+	abiOffsetVivaTreeStateFocusedKey              = 16
+	abiOffsetVivaTreeStateSelectedKey             = 20
+	abiOffsetVivaTreeStateFirstRow                = 24
+	abiOffsetVivaTreeStateLastRow                 = 28
+	abiOffsetVivaTreeStateVisibleRows             = 32
+	abiOffsetVivaTreeStateTotalNodes              = 36
+	abiSizeVivaScrollArgs                         = 48
+	abiOffsetVivaScrollArgsSize                   = 0
+	abiOffsetVivaScrollArgsKey                    = 4
+	abiOffsetVivaScrollArgsFlags                  = 8
+	abiOffsetVivaScrollArgsDirection              = 12
+	abiOffsetVivaScrollArgsGrow                   = 16
+	abiOffsetVivaScrollArgsGap                    = 20
+	abiOffsetVivaScrollArgsOffset                 = 24
+	abiOffsetVivaScrollArgsOffsetX                = 28
+	abiOffsetVivaScrollArgsChildren               = 32
+	abiOffsetVivaScrollArgsUser                   = 40
+	abiSizeVivaScrollState                        = 32
+	abiOffsetVivaScrollStateSize                  = 0
+	abiOffsetVivaScrollStateFlags                 = 4
+	abiOffsetVivaScrollStateOffset                = 8
+	abiOffsetVivaScrollStateOffsetX               = 12
+	abiOffsetVivaScrollStateContent               = 16
+	abiOffsetVivaScrollStateViewport              = 20
+	abiOffsetVivaScrollStateContentWidth          = 24
+	abiOffsetVivaScrollStateViewportWidth         = 28
+	abiSizeVivaScrollToArgs                       = 24
+	abiOffsetVivaScrollToArgsSize                 = 0
+	abiOffsetVivaScrollToArgsKey                  = 4
+	abiOffsetVivaScrollToArgsFlags                = 8
+	abiOffsetVivaScrollToArgsReserved             = 12
+	abiOffsetVivaScrollToArgsOffset               = 16
+	abiOffsetVivaScrollToArgsOffsetX              = 20
+	abiSizeVivaScrollToKeyArgs                    = 24
+	abiOffsetVivaScrollToKeyArgsSize              = 0
+	abiOffsetVivaScrollToKeyArgsKey               = 4
+	abiOffsetVivaScrollToKeyArgsFlags             = 8
+	abiOffsetVivaScrollToKeyArgsReserved          = 12
+	abiOffsetVivaScrollToKeyArgsTargetKey         = 16
+	abiSizeVivaListArgs                           = 48
+	abiOffsetVivaListArgsSize                     = 0
+	abiOffsetVivaListArgsKey                      = 4
+	abiOffsetVivaListArgsFlags                    = 8
+	abiOffsetVivaListArgsRowCount                 = 12
+	abiOffsetVivaListArgsGrow                     = 16
+	abiOffsetVivaListArgsRowHeight                = 20
+	abiOffsetVivaListArgsReserved                 = 24
+	abiOffsetVivaListArgsRowCallback              = 32
+	abiOffsetVivaListArgsUser                     = 40
+	abiSizeVivaAnimateArgs                        = 48
+	abiOffsetVivaAnimateArgsSize                  = 0
+	abiOffsetVivaAnimateArgsKey                   = 4
+	abiOffsetVivaAnimateArgsMode                  = 8
+	abiOffsetVivaAnimateArgsReserved              = 12
+	abiOffsetVivaAnimateArgsVersion               = 16
+	abiOffsetVivaAnimateArgsDurationNS            = 24
+	abiOffsetVivaAnimateArgsCallback              = 32
+	abiOffsetVivaAnimateArgsUser                  = 40
+	abiSizeVivaCustomLayoutArgs                   = 56
+	abiOffsetVivaCustomLayoutArgsSize             = 0
+	abiOffsetVivaCustomLayoutArgsKey              = 4
+	abiOffsetVivaCustomLayoutArgsChildren         = 8
+	abiOffsetVivaCustomLayoutArgsChildrenUser     = 16
+	abiOffsetVivaCustomLayoutArgsOnLayout         = 24
+	abiOffsetVivaCustomLayoutArgsLayoutUser       = 32
+	abiOffsetVivaCustomLayoutArgsOwner            = 40
+	abiOffsetVivaCustomLayoutArgsGeneration       = 48
+	abiSizeVivaLayoutInfo                         = 40
+	abiOffsetVivaLayoutInfoSize                   = 0
+	abiOffsetVivaLayoutInfoPhase                  = 4
+	abiOffsetVivaLayoutInfoChildCount             = 8
+	abiOffsetVivaLayoutInfoReserved               = 12
+	abiOffsetVivaLayoutInfoX                      = 16
+	abiOffsetVivaLayoutInfoY                      = 20
+	abiOffsetVivaLayoutInfoWidth                  = 24
+	abiOffsetVivaLayoutInfoHeight                 = 28
+	abiOffsetVivaLayoutInfoContentWidth           = 32
+	abiOffsetVivaLayoutInfoResult                 = 36
+	abiSizeVivaLayoutQueryArgs                    = 8
+	abiOffsetVivaLayoutQueryArgsSize              = 0
+	abiOffsetVivaLayoutQueryArgsReserved          = 4
+	abiSizeVivaLayoutChildArgs                    = 8
+	abiOffsetVivaLayoutChildArgsSize              = 0
+	abiOffsetVivaLayoutChildArgsIndex             = 4
+	abiSizeVivaLayoutSetArgs                      = 12
+	abiOffsetVivaLayoutSetArgsSize                = 0
+	abiOffsetVivaLayoutSetArgsIndex               = 4
+	abiOffsetVivaLayoutSetArgsValue               = 8
 )
 
 // Compile-time size and offset assertions. A negative array length fails to
@@ -1996,6 +2186,150 @@ var (
 	_ [int(unsafe.Offsetof(editEventC{}.Reserved)) - abiOffsetVivaEditEventReserved]struct{}
 	_ [abiOffsetVivaEditEventValue - int(unsafe.Offsetof(editEventC{}.Value))]struct{}
 	_ [int(unsafe.Offsetof(editEventC{}.Value)) - abiOffsetVivaEditEventValue]struct{}
+	_ [abiSizeVivaTreeNode - int(unsafe.Sizeof(treeNodeC{}))]struct{}
+	_ [int(unsafe.Sizeof(treeNodeC{})) - abiSizeVivaTreeNode]struct{}
+	_ [abiOffsetVivaTreeNodeLabel - int(unsafe.Offsetof(treeNodeC{}.Label))]struct{}
+	_ [int(unsafe.Offsetof(treeNodeC{}.Label)) - abiOffsetVivaTreeNodeLabel]struct{}
+	_ [abiOffsetVivaTreeNodeKey - int(unsafe.Offsetof(treeNodeC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(treeNodeC{}.Key)) - abiOffsetVivaTreeNodeKey]struct{}
+	_ [abiOffsetVivaTreeNodeParent - int(unsafe.Offsetof(treeNodeC{}.Parent))]struct{}
+	_ [int(unsafe.Offsetof(treeNodeC{}.Parent)) - abiOffsetVivaTreeNodeParent]struct{}
+	_ [abiOffsetVivaTreeNodeFlags - int(unsafe.Offsetof(treeNodeC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(treeNodeC{}.Flags)) - abiOffsetVivaTreeNodeFlags]struct{}
+	_ [abiOffsetVivaTreeNodeReserved - int(unsafe.Offsetof(treeNodeC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(treeNodeC{}.Reserved)) - abiOffsetVivaTreeNodeReserved]struct{}
+	_ [abiOffsetVivaTreeNodeHeight - int(unsafe.Offsetof(treeNodeC{}.Height))]struct{}
+	_ [int(unsafe.Offsetof(treeNodeC{}.Height)) - abiOffsetVivaTreeNodeHeight]struct{}
+	_ [abiSizeVivaTreeCreateArgs - int(unsafe.Sizeof(treeCreateArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(treeCreateArgsC{})) - abiSizeVivaTreeCreateArgs]struct{}
+	_ [abiOffsetVivaTreeCreateArgsSize - int(unsafe.Offsetof(treeCreateArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(treeCreateArgsC{}.Size)) - abiOffsetVivaTreeCreateArgsSize]struct{}
+	_ [abiOffsetVivaTreeCreateArgsMask - int(unsafe.Offsetof(treeCreateArgsC{}.Mask))]struct{}
+	_ [int(unsafe.Offsetof(treeCreateArgsC{}.Mask)) - abiOffsetVivaTreeCreateArgsMask]struct{}
+	_ [abiOffsetVivaTreeCreateArgsRowHeight - int(unsafe.Offsetof(treeCreateArgsC{}.RowHeight))]struct{}
+	_ [int(unsafe.Offsetof(treeCreateArgsC{}.RowHeight)) - abiOffsetVivaTreeCreateArgsRowHeight]struct{}
+	_ [abiOffsetVivaTreeCreateArgsIndent - int(unsafe.Offsetof(treeCreateArgsC{}.Indent))]struct{}
+	_ [int(unsafe.Offsetof(treeCreateArgsC{}.Indent)) - abiOffsetVivaTreeCreateArgsIndent]struct{}
+	_ [abiOffsetVivaTreeCreateArgsSelectedColor - int(unsafe.Offsetof(treeCreateArgsC{}.SelectedColor))]struct{}
+	_ [int(unsafe.Offsetof(treeCreateArgsC{}.SelectedColor)) - abiOffsetVivaTreeCreateArgsSelectedColor]struct{}
+	_ [abiOffsetVivaTreeCreateArgsSelectedForeground - int(unsafe.Offsetof(treeCreateArgsC{}.SelectedForeground))]struct{}
+	_ [int(unsafe.Offsetof(treeCreateArgsC{}.SelectedForeground)) - abiOffsetVivaTreeCreateArgsSelectedForeground]struct{}
+	_ [abiSizeVivaTreeHandleArgs - int(unsafe.Sizeof(treeHandleArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(treeHandleArgsC{})) - abiSizeVivaTreeHandleArgs]struct{}
+	_ [abiOffsetVivaTreeHandleArgsSize - int(unsafe.Offsetof(treeHandleArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(treeHandleArgsC{}.Size)) - abiOffsetVivaTreeHandleArgsSize]struct{}
+	_ [abiOffsetVivaTreeHandleArgsReserved - int(unsafe.Offsetof(treeHandleArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(treeHandleArgsC{}.Reserved)) - abiOffsetVivaTreeHandleArgsReserved]struct{}
+	_ [abiOffsetVivaTreeHandleArgsHandle - int(unsafe.Offsetof(treeHandleArgsC{}.Handle))]struct{}
+	_ [int(unsafe.Offsetof(treeHandleArgsC{}.Handle)) - abiOffsetVivaTreeHandleArgsHandle]struct{}
+	_ [abiSizeVivaTreeSetNodesArgs - int(unsafe.Sizeof(treeSetNodesArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(treeSetNodesArgsC{})) - abiSizeVivaTreeSetNodesArgs]struct{}
+	_ [abiOffsetVivaTreeSetNodesArgsSize - int(unsafe.Offsetof(treeSetNodesArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(treeSetNodesArgsC{}.Size)) - abiOffsetVivaTreeSetNodesArgsSize]struct{}
+	_ [abiOffsetVivaTreeSetNodesArgsReserved - int(unsafe.Offsetof(treeSetNodesArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(treeSetNodesArgsC{}.Reserved)) - abiOffsetVivaTreeSetNodesArgsReserved]struct{}
+	_ [abiOffsetVivaTreeSetNodesArgsHandle - int(unsafe.Offsetof(treeSetNodesArgsC{}.Handle))]struct{}
+	_ [int(unsafe.Offsetof(treeSetNodesArgsC{}.Handle)) - abiOffsetVivaTreeSetNodesArgsHandle]struct{}
+	_ [abiOffsetVivaTreeSetNodesArgsNodeCount - int(unsafe.Offsetof(treeSetNodesArgsC{}.NodeCount))]struct{}
+	_ [int(unsafe.Offsetof(treeSetNodesArgsC{}.NodeCount)) - abiOffsetVivaTreeSetNodesArgsNodeCount]struct{}
+	_ [abiOffsetVivaTreeSetNodesArgsReserved2 - int(unsafe.Offsetof(treeSetNodesArgsC{}.Reserved2))]struct{}
+	_ [int(unsafe.Offsetof(treeSetNodesArgsC{}.Reserved2)) - abiOffsetVivaTreeSetNodesArgsReserved2]struct{}
+	_ [abiOffsetVivaTreeSetNodesArgsNodes - int(unsafe.Offsetof(treeSetNodesArgsC{}.Nodes))]struct{}
+	_ [int(unsafe.Offsetof(treeSetNodesArgsC{}.Nodes)) - abiOffsetVivaTreeSetNodesArgsNodes]struct{}
+	_ [abiSizeVivaTreeUpdateNodeArgs - int(unsafe.Sizeof(treeUpdateNodeArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(treeUpdateNodeArgsC{})) - abiSizeVivaTreeUpdateNodeArgs]struct{}
+	_ [abiOffsetVivaTreeUpdateNodeArgsSize - int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Size)) - abiOffsetVivaTreeUpdateNodeArgsSize]struct{}
+	_ [abiOffsetVivaTreeUpdateNodeArgsMask - int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Mask))]struct{}
+	_ [int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Mask)) - abiOffsetVivaTreeUpdateNodeArgsMask]struct{}
+	_ [abiOffsetVivaTreeUpdateNodeArgsHandle - int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Handle))]struct{}
+	_ [int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Handle)) - abiOffsetVivaTreeUpdateNodeArgsHandle]struct{}
+	_ [abiOffsetVivaTreeUpdateNodeArgsKey - int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Key)) - abiOffsetVivaTreeUpdateNodeArgsKey]struct{}
+	_ [abiOffsetVivaTreeUpdateNodeArgsFlags - int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Flags)) - abiOffsetVivaTreeUpdateNodeArgsFlags]struct{}
+	_ [abiOffsetVivaTreeUpdateNodeArgsHeight - int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Height))]struct{}
+	_ [int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Height)) - abiOffsetVivaTreeUpdateNodeArgsHeight]struct{}
+	_ [abiOffsetVivaTreeUpdateNodeArgsReserved - int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Reserved)) - abiOffsetVivaTreeUpdateNodeArgsReserved]struct{}
+	_ [abiOffsetVivaTreeUpdateNodeArgsLabel - int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Label))]struct{}
+	_ [int(unsafe.Offsetof(treeUpdateNodeArgsC{}.Label)) - abiOffsetVivaTreeUpdateNodeArgsLabel]struct{}
+	_ [abiSizeVivaTreeSetExpandedArgs - int(unsafe.Sizeof(treeSetExpandedArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(treeSetExpandedArgsC{})) - abiSizeVivaTreeSetExpandedArgs]struct{}
+	_ [abiOffsetVivaTreeSetExpandedArgsSize - int(unsafe.Offsetof(treeSetExpandedArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(treeSetExpandedArgsC{}.Size)) - abiOffsetVivaTreeSetExpandedArgsSize]struct{}
+	_ [abiOffsetVivaTreeSetExpandedArgsReserved - int(unsafe.Offsetof(treeSetExpandedArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(treeSetExpandedArgsC{}.Reserved)) - abiOffsetVivaTreeSetExpandedArgsReserved]struct{}
+	_ [abiOffsetVivaTreeSetExpandedArgsHandle - int(unsafe.Offsetof(treeSetExpandedArgsC{}.Handle))]struct{}
+	_ [int(unsafe.Offsetof(treeSetExpandedArgsC{}.Handle)) - abiOffsetVivaTreeSetExpandedArgsHandle]struct{}
+	_ [abiOffsetVivaTreeSetExpandedArgsKey - int(unsafe.Offsetof(treeSetExpandedArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(treeSetExpandedArgsC{}.Key)) - abiOffsetVivaTreeSetExpandedArgsKey]struct{}
+	_ [abiOffsetVivaTreeSetExpandedArgsExpanded - int(unsafe.Offsetof(treeSetExpandedArgsC{}.Expanded))]struct{}
+	_ [int(unsafe.Offsetof(treeSetExpandedArgsC{}.Expanded)) - abiOffsetVivaTreeSetExpandedArgsExpanded]struct{}
+	_ [abiSizeVivaTreeSelectArgs - int(unsafe.Sizeof(treeSelectArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(treeSelectArgsC{})) - abiSizeVivaTreeSelectArgs]struct{}
+	_ [abiOffsetVivaTreeSelectArgsSize - int(unsafe.Offsetof(treeSelectArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(treeSelectArgsC{}.Size)) - abiOffsetVivaTreeSelectArgsSize]struct{}
+	_ [abiOffsetVivaTreeSelectArgsReserved - int(unsafe.Offsetof(treeSelectArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(treeSelectArgsC{}.Reserved)) - abiOffsetVivaTreeSelectArgsReserved]struct{}
+	_ [abiOffsetVivaTreeSelectArgsHandle - int(unsafe.Offsetof(treeSelectArgsC{}.Handle))]struct{}
+	_ [int(unsafe.Offsetof(treeSelectArgsC{}.Handle)) - abiOffsetVivaTreeSelectArgsHandle]struct{}
+	_ [abiOffsetVivaTreeSelectArgsKey - int(unsafe.Offsetof(treeSelectArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(treeSelectArgsC{}.Key)) - abiOffsetVivaTreeSelectArgsKey]struct{}
+	_ [abiSizeVivaTreeFocusArgs - int(unsafe.Sizeof(treeFocusArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(treeFocusArgsC{})) - abiSizeVivaTreeFocusArgs]struct{}
+	_ [abiOffsetVivaTreeFocusArgsSize - int(unsafe.Offsetof(treeFocusArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(treeFocusArgsC{}.Size)) - abiOffsetVivaTreeFocusArgsSize]struct{}
+	_ [abiOffsetVivaTreeFocusArgsFlags - int(unsafe.Offsetof(treeFocusArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(treeFocusArgsC{}.Flags)) - abiOffsetVivaTreeFocusArgsFlags]struct{}
+	_ [abiOffsetVivaTreeFocusArgsHandle - int(unsafe.Offsetof(treeFocusArgsC{}.Handle))]struct{}
+	_ [int(unsafe.Offsetof(treeFocusArgsC{}.Handle)) - abiOffsetVivaTreeFocusArgsHandle]struct{}
+	_ [abiOffsetVivaTreeFocusArgsKey - int(unsafe.Offsetof(treeFocusArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(treeFocusArgsC{}.Key)) - abiOffsetVivaTreeFocusArgsKey]struct{}
+	_ [abiOffsetVivaTreeFocusArgsReserved - int(unsafe.Offsetof(treeFocusArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(treeFocusArgsC{}.Reserved)) - abiOffsetVivaTreeFocusArgsReserved]struct{}
+	_ [abiSizeVivaTreeScrollToArgs - int(unsafe.Sizeof(treeScrollToArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(treeScrollToArgsC{})) - abiSizeVivaTreeScrollToArgs]struct{}
+	_ [abiOffsetVivaTreeScrollToArgsSize - int(unsafe.Offsetof(treeScrollToArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(treeScrollToArgsC{}.Size)) - abiOffsetVivaTreeScrollToArgsSize]struct{}
+	_ [abiOffsetVivaTreeScrollToArgsAlign - int(unsafe.Offsetof(treeScrollToArgsC{}.Align))]struct{}
+	_ [int(unsafe.Offsetof(treeScrollToArgsC{}.Align)) - abiOffsetVivaTreeScrollToArgsAlign]struct{}
+	_ [abiOffsetVivaTreeScrollToArgsHandle - int(unsafe.Offsetof(treeScrollToArgsC{}.Handle))]struct{}
+	_ [int(unsafe.Offsetof(treeScrollToArgsC{}.Handle)) - abiOffsetVivaTreeScrollToArgsHandle]struct{}
+	_ [abiOffsetVivaTreeScrollToArgsKey - int(unsafe.Offsetof(treeScrollToArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(treeScrollToArgsC{}.Key)) - abiOffsetVivaTreeScrollToArgsKey]struct{}
+	_ [abiOffsetVivaTreeScrollToArgsReserved - int(unsafe.Offsetof(treeScrollToArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(treeScrollToArgsC{}.Reserved)) - abiOffsetVivaTreeScrollToArgsReserved]struct{}
+	_ [abiSizeVivaTreeDeclareArgs - int(unsafe.Sizeof(treeDeclareArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(treeDeclareArgsC{})) - abiSizeVivaTreeDeclareArgs]struct{}
+	_ [abiOffsetVivaTreeDeclareArgsSize - int(unsafe.Offsetof(treeDeclareArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(treeDeclareArgsC{}.Size)) - abiOffsetVivaTreeDeclareArgsSize]struct{}
+	_ [abiOffsetVivaTreeDeclareArgsKey - int(unsafe.Offsetof(treeDeclareArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(treeDeclareArgsC{}.Key)) - abiOffsetVivaTreeDeclareArgsKey]struct{}
+	_ [abiOffsetVivaTreeDeclareArgsHandle - int(unsafe.Offsetof(treeDeclareArgsC{}.Handle))]struct{}
+	_ [int(unsafe.Offsetof(treeDeclareArgsC{}.Handle)) - abiOffsetVivaTreeDeclareArgsHandle]struct{}
+	_ [abiSizeVivaTreeState - int(unsafe.Sizeof(treeStateC{}))]struct{}
+	_ [int(unsafe.Sizeof(treeStateC{})) - abiSizeVivaTreeState]struct{}
+	_ [abiOffsetVivaTreeStateSize - int(unsafe.Offsetof(treeStateC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(treeStateC{}.Size)) - abiOffsetVivaTreeStateSize]struct{}
+	_ [abiOffsetVivaTreeStateFlags - int(unsafe.Offsetof(treeStateC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(treeStateC{}.Flags)) - abiOffsetVivaTreeStateFlags]struct{}
+	_ [abiOffsetVivaTreeStateToggledKey - int(unsafe.Offsetof(treeStateC{}.ToggledKey))]struct{}
+	_ [int(unsafe.Offsetof(treeStateC{}.ToggledKey)) - abiOffsetVivaTreeStateToggledKey]struct{}
+	_ [abiOffsetVivaTreeStateChosenKey - int(unsafe.Offsetof(treeStateC{}.ChosenKey))]struct{}
+	_ [int(unsafe.Offsetof(treeStateC{}.ChosenKey)) - abiOffsetVivaTreeStateChosenKey]struct{}
+	_ [abiOffsetVivaTreeStateFocusedKey - int(unsafe.Offsetof(treeStateC{}.FocusedKey))]struct{}
+	_ [int(unsafe.Offsetof(treeStateC{}.FocusedKey)) - abiOffsetVivaTreeStateFocusedKey]struct{}
+	_ [abiOffsetVivaTreeStateSelectedKey - int(unsafe.Offsetof(treeStateC{}.SelectedKey))]struct{}
+	_ [int(unsafe.Offsetof(treeStateC{}.SelectedKey)) - abiOffsetVivaTreeStateSelectedKey]struct{}
+	_ [abiOffsetVivaTreeStateFirstRow - int(unsafe.Offsetof(treeStateC{}.FirstRow))]struct{}
+	_ [int(unsafe.Offsetof(treeStateC{}.FirstRow)) - abiOffsetVivaTreeStateFirstRow]struct{}
+	_ [abiOffsetVivaTreeStateLastRow - int(unsafe.Offsetof(treeStateC{}.LastRow))]struct{}
+	_ [int(unsafe.Offsetof(treeStateC{}.LastRow)) - abiOffsetVivaTreeStateLastRow]struct{}
+	_ [abiOffsetVivaTreeStateVisibleRows - int(unsafe.Offsetof(treeStateC{}.VisibleRows))]struct{}
+	_ [int(unsafe.Offsetof(treeStateC{}.VisibleRows)) - abiOffsetVivaTreeStateVisibleRows]struct{}
+	_ [abiOffsetVivaTreeStateTotalNodes - int(unsafe.Offsetof(treeStateC{}.TotalNodes))]struct{}
+	_ [int(unsafe.Offsetof(treeStateC{}.TotalNodes)) - abiOffsetVivaTreeStateTotalNodes]struct{}
 	_ [abiSizeVivaScrollArgs - int(unsafe.Sizeof(scrollArgsC{}))]struct{}
 	_ [int(unsafe.Sizeof(scrollArgsC{})) - abiSizeVivaScrollArgs]struct{}
 	_ [abiOffsetVivaScrollArgsSize - int(unsafe.Offsetof(scrollArgsC{}.Size))]struct{}

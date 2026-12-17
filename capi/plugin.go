@@ -503,6 +503,7 @@ func (i *Instance) disableLocked() error {
 		time.Sleep(time.Millisecond)
 	}
 	releaseImageResources(i)
+	releaseTreeResources(i)
 	var firstErr error
 	stats.pluginStop.Add(1)
 	if st := callTwo(i.stopFn, uint64(i.inst), 0); st != statusOK {

@@ -256,6 +256,16 @@ type Counters struct {
 	ScrollRestores       int64
 	List                 int64
 	ListRows             int64
+	TreeCreate           int64
+	TreeRelease          int64
+	TreeSetNodes         int64
+	TreeUpdateNode       int64
+	TreeSetExpanded      int64
+	TreeSelect           int64
+	TreeFocus            int64
+	TreeScroll           int64
+	TreeDeclare          int64
+	TreeState            int64
 }
 
 type counters struct {
@@ -344,18 +354,22 @@ type counters struct {
 	scrollRestores       atomic.Int64
 	list                 atomic.Int64
 	listRows             atomic.Int64
-	CustomLayout         int64
-	LayoutCallbacks      int64
-	LayoutRejected       int64
-	LayoutCallbackErrors int64
-	LayoutQueries        int64
-	LayoutSets           int64
 	customLayout         atomic.Int64
 	layoutCallbacks      atomic.Int64
 	layoutRejected       atomic.Int64
 	layoutCallbackErrors atomic.Int64
 	layoutQueries        atomic.Int64
 	layoutSets           atomic.Int64
+	treeCreate           atomic.Int64
+	treeRelease          atomic.Int64
+	treeSetNodes         atomic.Int64
+	treeUpdateNode       atomic.Int64
+	treeSetExpanded      atomic.Int64
+	treeSelect           atomic.Int64
+	treeFocus            atomic.Int64
+	treeScroll           atomic.Int64
+	treeDeclare          atomic.Int64
+	treeState            atomic.Int64
 }
 
 var stats counters
@@ -443,5 +457,15 @@ func Stats() Counters {
 		LayoutCallbackErrors: stats.layoutCallbackErrors.Load(),
 		LayoutQueries:        stats.layoutQueries.Load(),
 		LayoutSets:           stats.layoutSets.Load(),
+		TreeCreate:           stats.treeCreate.Load(),
+		TreeRelease:          stats.treeRelease.Load(),
+		TreeSetNodes:         stats.treeSetNodes.Load(),
+		TreeUpdateNode:       stats.treeUpdateNode.Load(),
+		TreeSetExpanded:      stats.treeSetExpanded.Load(),
+		TreeSelect:           stats.treeSelect.Load(),
+		TreeFocus:            stats.treeFocus.Load(),
+		TreeScroll:           stats.treeScroll.Load(),
+		TreeDeclare:          stats.treeDeclare.Load(),
+		TreeState:            stats.treeState.Load(),
 	}
 }

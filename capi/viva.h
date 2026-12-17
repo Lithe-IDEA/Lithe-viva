@@ -493,6 +493,68 @@ typedef uint64_t VivaCtx; /* opaque context borrowed only during its callback */
 #define VIVA_EDIT_SUBMIT 1u
 /* edit action: Escape cancelled editing */
 #define VIVA_EDIT_CANCEL 2u
+/* node is expanded */
+#define VIVA_TREE_NODE_EXPANDED 1u
+/* node is selected */
+#define VIVA_TREE_NODE_SELECTED 2u
+/* node row is disabled */
+#define VIVA_TREE_NODE_DISABLED 4u
+/* node branch is loading children */
+#define VIVA_TREE_NODE_LOADING 8u
+/* node is a branch even before it has children */
+#define VIVA_TREE_NODE_BRANCH 16u
+/* every tree node flag */
+#define VIVA_TREE_NODE_MASK_ALL 31u
+/* row_height is set */
+#define VIVA_TREE_CREATE_ROW_HEIGHT 1u
+/* indent is set */
+#define VIVA_TREE_CREATE_INDENT 2u
+/* selected_color is set */
+#define VIVA_TREE_CREATE_SELECTED_COLOR 4u
+/* selected_foreground is set */
+#define VIVA_TREE_CREATE_SELECTED_FOREGROUND 8u
+/* every tree create option */
+#define VIVA_TREE_CREATE_MASK_ALL 15u
+/* label is updated */
+#define VIVA_TREE_UPDATE_LABEL 1u
+/* flags are updated */
+#define VIVA_TREE_UPDATE_FLAGS 2u
+/* height is updated */
+#define VIVA_TREE_UPDATE_HEIGHT 4u
+/* every tree node update field */
+#define VIVA_TREE_UPDATE_MASK_ALL 7u
+/* scroll the focused row into view */
+#define VIVA_TREE_FOCUS_SCROLL 1u
+/* every tree focus flag */
+#define VIVA_TREE_FOCUS_MASK_ALL 1u
+/* align the row at the start edge */
+#define VIVA_TREE_SCROLL_START 0u
+/* align the row in the middle */
+#define VIVA_TREE_SCROLL_CENTER 1u
+/* align the row at the end edge */
+#define VIVA_TREE_SCROLL_END 2u
+/* scroll just enough to show the row */
+#define VIVA_TREE_SCROLL_NEAREST 3u
+/* a row holds keyboard focus */
+#define VIVA_TREE_STATE_HAS_FOCUS 1u
+/* toggled_key names a node toggled by the user */
+#define VIVA_TREE_STATE_TOGGLED 2u
+/* chosen_key names a node chosen by the user */
+#define VIVA_TREE_STATE_CHOSEN 4u
+/* maximum nodes in one tree model */
+#define VIVA_TREE_MAX_NODES 4096u
+/* maximum node depth from a root at depth 0 */
+#define VIVA_TREE_MAX_DEPTH 31u
+/* maximum UTF-8 bytes in one node label */
+#define VIVA_TREE_MAX_LABEL_BYTES 4096u
+/* maximum UTF-8 bytes across every label in one tree model */
+#define VIVA_TREE_MAX_LABEL_TOTAL_BYTES 524288u
+/* maximum live tree resources per plugin instance */
+#define VIVA_TREE_MAX_TREES 8u
+/* maximum row height in logical pixels */
+#define VIVA_TREE_MAX_HEIGHT 4096u
+/* maximum indent per depth in logical pixels */
+#define VIVA_TREE_MAX_INDENT 1024u
 /* scrolls up and down only */
 #define VIVA_SCROLL_DIRECTION_VERTICAL 0u
 /* scrolls up and down and left and right (Viva Box.Sideways); horizontal-only is not offered by Viva */
@@ -609,6 +671,24 @@ typedef uint64_t VivaCtx; /* opaque context borrowed only during its callback */
 #define VIVA_OP_MEMO 224u
 /* Attaches a paint callback to the next element declared in the current scope; the callback paints in element-local coordinates. */
 #define VIVA_OP_DRAW 192u
+/* Creates a host-held tree resource with an empty node model and writes its opaque handle through out. */
+#define VIVA_OP_TREE_CREATE 256u
+/* Explicitly releases a tree resource handle registered in this slot generation. */
+#define VIVA_OP_TREE_RELEASE 257u
+/* Replaces a tree's generic node model atomically, rejecting duplicate keys, cycles, missing parents and depths past VIVA_TREE_MAX_DEPTH. */
+#define VIVA_OP_TREE_SET_NODES 258u
+/* Updates one existing node's label, flags or row height by stable key; selecting a node keeps a single selection. */
+#define VIVA_OP_TREE_UPDATE_NODE 259u
+/* Sets whether one existing node is expanded, updating the visible rows by stable key. */
+#define VIVA_OP_TREE_SET_EXPANDED 260u
+/* Selects one existing node, or clears the selection when key is zero. */
+#define VIVA_OP_TREE_SELECT 261u
+/* Requests native keyboard focus on a visible node by stable key, optionally scrolling it into view; key zero clears the pending request and list choice. */
+#define VIVA_OP_TREE_FOCUS 262u
+/* Scrolls the tree so a visible node is aligned at the start, center, end or nearest edge; key zero with VIVA_TREE_SCROLL_END scrolls to the end. */
+#define VIVA_OP_TREE_SCROLL_TO 263u
+/* Declares the native ui.Tree at the tree's next grouped layout/style and writes its event and state snapshot. */
+#define VIVA_OP_TREE_DECLARE 264u
 /* Paints a solid rectangle in the current element's local coordinates during its paint callback. */
 #define VIVA_OP_PAINT_RECT 193u
 /* Paints a rounded rectangle in the current element's local coordinates during its paint callback. */
@@ -637,6 +717,8 @@ typedef uint64_t VivaCtx; /* opaque context borrowed only during its callback */
 #define VIVA_OP_CLIPBOARD_SET 135u
 /* Reads the page host's clipboard text into a pinned snapshot valid until the enclosing draw callback returns; VIVA_ERR_LIMIT above 64 KiB text, 1 MiB borrowed-output bytes or 256 non-empty snapshots per draw callback; VIVA_ERR_NOT_ACTIVE when the host offers no clipboard. */
 #define VIVA_OP_CLIPBOARD_GET 136u
+/* Queries a tree's host-held state without declaring it; event keys are zero and the last declaration's visible range is reported. */
+#define VIVA_OP_TREE_STATE 265u
 /* Declares a vertical or sideways Scroll area whose host-owned offset is read through out and restored across gaps, disable and enable. */
 #define VIVA_OP_SCROLL 96u
 /* Programmatically scrolls the Scroll area with key in the current parent scope, setting its vertical and/or horizontal offset. */
@@ -1268,6 +1350,111 @@ typedef struct VivaEditEvent {
     VivaStr value; /* current text (snapshot valid only during the callback) */
 } VivaEditEvent;
 
+/* One node of a generic flat tree model. key is a stable nonzero item number in 1..2^31-1; parent is 0 for a root or the key of another node in the same array; flags are VIVA_TREE_NODE_* bits; height is a row height in logical pixels, or 0 for the tree row height. */
+typedef struct VivaTreeNode {
+    const VivaStr *label; /* borrowed row label span */
+    uint32_t key; /* stable node key */
+    uint32_t parent; /* parent node key, or 0 for a root */
+    uint32_t flags; /* VIVA_TREE_NODE_* state flags */
+    uint32_t reserved; /* reserved */
+    float height; /* row height in logical pixels */
+} VivaTreeNode;
+
+/* Arguments of VIVA_OP_TREE_CREATE. mask selects which options are set; an unset field keeps the native ui.Tree default. */
+typedef struct VivaTreeCreateArgs {
+    uint32_t size; /* sizeof(VivaTreeCreateArgs) */
+    uint32_t mask; /* which tree options are set */
+    float row_height; /* default row height in logical pixels */
+    float indent; /* indent per tree depth in logical pixels */
+    VivaColor selected_color; /* selected row background color */
+    VivaColor selected_foreground; /* selected row disclosure ink color */
+} VivaTreeCreateArgs;
+
+/* Arguments of VIVA_OP_TREE_RELEASE and VIVA_OP_TREE_STATE. */
+typedef struct VivaTreeHandleArgs {
+    uint32_t size; /* sizeof(VivaTreeHandleArgs) */
+    uint32_t reserved; /* reserved */
+    uint64_t handle; /* tree resource handle */
+} VivaTreeHandleArgs;
+
+/* Arguments of VIVA_OP_TREE_SET_NODES. An array of node_count nodes replaces the model atomically when every node validates; zero nodes clears the model. */
+typedef struct VivaTreeSetNodesArgs {
+    uint32_t size; /* sizeof(VivaTreeSetNodesArgs) */
+    uint32_t reserved; /* reserved */
+    uint64_t handle; /* tree resource handle */
+    uint32_t node_count; /* number of nodes in nodes */
+    uint32_t reserved2; /* reserved */
+    const VivaTreeNode *nodes; /* array of node_count nodes, or NULL when node_count is zero */
+} VivaTreeSetNodesArgs;
+
+/* Arguments of VIVA_OP_TREE_UPDATE_NODE. mask selects which node fields are updated; flags replaces the node's full flag set. */
+typedef struct VivaTreeUpdateNodeArgs {
+    uint32_t size; /* sizeof(VivaTreeUpdateNodeArgs) */
+    uint32_t mask; /* which node fields are updated */
+    uint64_t handle; /* tree resource handle */
+    uint32_t key; /* node key to update */
+    uint32_t flags; /* new node flags */
+    float height; /* new row height in logical pixels */
+    uint32_t reserved; /* reserved */
+    const VivaStr *label; /* new row label */
+} VivaTreeUpdateNodeArgs;
+
+/* Arguments of VIVA_OP_TREE_SET_EXPANDED. */
+typedef struct VivaTreeSetExpandedArgs {
+    uint32_t size; /* sizeof(VivaTreeSetExpandedArgs) */
+    uint32_t reserved; /* reserved */
+    uint64_t handle; /* tree resource handle */
+    uint32_t key; /* node key */
+    uint32_t expanded; /* 0 collapses, 1 expands */
+} VivaTreeSetExpandedArgs;
+
+/* Arguments of VIVA_OP_TREE_SELECT. key zero clears the selection. */
+typedef struct VivaTreeSelectArgs {
+    uint32_t size; /* sizeof(VivaTreeSelectArgs) */
+    uint32_t reserved; /* reserved */
+    uint64_t handle; /* tree resource handle */
+    uint32_t key; /* node key to select */
+} VivaTreeSelectArgs;
+
+/* Arguments of VIVA_OP_TREE_FOCUS. flags selects optional scrolling of the focused row into view. */
+typedef struct VivaTreeFocusArgs {
+    uint32_t size; /* sizeof(VivaTreeFocusArgs) */
+    uint32_t flags; /* focus flags */
+    uint64_t handle; /* tree resource handle */
+    uint32_t key; /* node key to focus */
+    uint32_t reserved; /* reserved */
+} VivaTreeFocusArgs;
+
+/* Arguments of VIVA_OP_TREE_SCROLL_TO. align is one of VIVA_TREE_SCROLL_START/CENTER/END/NEAREST; key zero is allowed only with VIVA_TREE_SCROLL_END and scrolls to the end. */
+typedef struct VivaTreeScrollToArgs {
+    uint32_t size; /* sizeof(VivaTreeScrollToArgs) */
+    uint32_t align; /* where the row is placed in the viewport */
+    uint64_t handle; /* tree resource handle */
+    uint32_t key; /* node key to reveal */
+    uint32_t reserved; /* reserved */
+} VivaTreeScrollToArgs;
+
+/* Arguments of VIVA_OP_TREE_DECLARE. key is the stable element key among the parent scope's children. */
+typedef struct VivaTreeDeclareArgs {
+    uint32_t size; /* sizeof(VivaTreeDeclareArgs) */
+    uint32_t key; /* stable key among the parent scope's children */
+    uint64_t handle; /* tree resource handle */
+} VivaTreeDeclareArgs;
+
+/* Snapshot written by VIVA_OP_TREE_DECLARE and VIVA_OP_TREE_STATE. flags holds VIVA_TREE_STATE_* bits; first_row and last_row are the rows the last declaration showed, -1 when none; visible_rows and total_nodes describe the host model at the end of the call. */
+typedef struct VivaTreeState {
+    uint32_t size; /* sizeof(VivaTreeState) */
+    uint32_t flags; /* focus and event flags */
+    uint32_t toggled_key; /* key of the row toggled by the user */
+    uint32_t chosen_key; /* key of the row chosen by the user */
+    uint32_t focused_key; /* key of the focused row */
+    uint32_t selected_key; /* key of the selected node */
+    int32_t first_row; /* first row shown by the last declaration */
+    int32_t last_row; /* last row shown by the last declaration */
+    uint32_t visible_rows; /* visible flattened row count */
+    uint32_t total_nodes; /* total node count */
+} VivaTreeState;
+
 /* Arguments of VIVA_OP_SCROLL. */
 typedef struct VivaScrollArgs {
     uint32_t size; /* sizeof(VivaScrollArgs) */
@@ -1488,6 +1675,60 @@ static inline VivaStatus viva_stack(VivaCall call, VivaCtx ctx, uint32_t key, fl
 static inline VivaStatus viva_slot(VivaCall call, VivaCtx ctx) {
     VivaLeafArgs args = {(uint32_t)sizeof(VivaLeafArgs), 0u};
     return call(ctx, VIVA_OP_SLOT, &args, NULL);
+}
+
+static inline VivaStatus viva_tree_create(VivaCall call, VivaCtx ctx, const VivaTreeCreateArgs *args,
+                                          uint64_t *handle) {
+    return call(ctx, VIVA_OP_TREE_CREATE, args, handle);
+}
+
+static inline VivaStatus viva_tree_release(VivaCall call, VivaCtx ctx, uint64_t handle) {
+    VivaTreeHandleArgs args = {(uint32_t)sizeof(VivaTreeHandleArgs), 0u, handle};
+    return call(ctx, VIVA_OP_TREE_RELEASE, &args, NULL);
+}
+
+static inline VivaStatus viva_tree_set_nodes(VivaCall call, VivaCtx ctx, uint64_t handle,
+                                             const VivaTreeNode *nodes, uint32_t count) {
+    VivaTreeSetNodesArgs args = {(uint32_t)sizeof(VivaTreeSetNodesArgs), 0u, handle, count, 0u, nodes};
+    return call(ctx, VIVA_OP_TREE_SET_NODES, &args, NULL);
+}
+
+static inline VivaStatus viva_tree_update_node(VivaCall call, VivaCtx ctx, const VivaTreeUpdateNodeArgs *args) {
+    return call(ctx, VIVA_OP_TREE_UPDATE_NODE, args, NULL);
+}
+
+static inline VivaStatus viva_tree_set_expanded(VivaCall call, VivaCtx ctx, uint64_t handle,
+                                                uint32_t key, uint32_t expanded) {
+    VivaTreeSetExpandedArgs args = {(uint32_t)sizeof(VivaTreeSetExpandedArgs), 0u, handle, key, expanded};
+    return call(ctx, VIVA_OP_TREE_SET_EXPANDED, &args, NULL);
+}
+
+static inline VivaStatus viva_tree_select(VivaCall call, VivaCtx ctx, uint64_t handle, uint32_t key) {
+    VivaTreeSelectArgs args = {(uint32_t)sizeof(VivaTreeSelectArgs), 0u, handle, key};
+    return call(ctx, VIVA_OP_TREE_SELECT, &args, NULL);
+}
+
+static inline VivaStatus viva_tree_focus(VivaCall call, VivaCtx ctx, uint64_t handle,
+                                         uint32_t key, uint32_t flags) {
+    VivaTreeFocusArgs args = {(uint32_t)sizeof(VivaTreeFocusArgs), flags, handle, key, 0u};
+    return call(ctx, VIVA_OP_TREE_FOCUS, &args, NULL);
+}
+
+static inline VivaStatus viva_tree_scroll_to(VivaCall call, VivaCtx ctx, uint64_t handle,
+                                             uint32_t key, uint32_t align) {
+    VivaTreeScrollToArgs args = {(uint32_t)sizeof(VivaTreeScrollToArgs), align, handle, key, 0u};
+    return call(ctx, VIVA_OP_TREE_SCROLL_TO, &args, NULL);
+}
+
+static inline VivaStatus viva_tree_declare(VivaCall call, VivaCtx ctx, uint32_t key, uint64_t handle,
+                                           VivaTreeState *state) {
+    VivaTreeDeclareArgs args = {(uint32_t)sizeof(VivaTreeDeclareArgs), key, handle};
+    return call(ctx, VIVA_OP_TREE_DECLARE, &args, state);
+}
+
+static inline VivaStatus viva_tree_state(VivaCall call, VivaCtx ctx, uint64_t handle, VivaTreeState *state) {
+    VivaTreeHandleArgs args = {(uint32_t)sizeof(VivaTreeHandleArgs), 0u, handle};
+    return call(ctx, VIVA_OP_TREE_STATE, &args, state);
 }
 
 static inline VivaStatus viva_key(VivaCall call, VivaCtx ctx, const char *key, uint32_t len) {
@@ -2089,6 +2330,78 @@ VIVA_STATIC_ASSERT(offsetof(VivaEditEvent, key) == 4, "VivaEditEvent.key");
 VIVA_STATIC_ASSERT(offsetof(VivaEditEvent, action) == 8, "VivaEditEvent.action");
 VIVA_STATIC_ASSERT(offsetof(VivaEditEvent, reserved) == 12, "VivaEditEvent.reserved");
 VIVA_STATIC_ASSERT(offsetof(VivaEditEvent, value) == 16, "VivaEditEvent.value");
+VIVA_STATIC_ASSERT(sizeof(VivaTreeNode) == 32, "VivaTreeNode size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeNode, label) == 0, "VivaTreeNode.label");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeNode, key) == 8, "VivaTreeNode.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeNode, parent) == 12, "VivaTreeNode.parent");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeNode, flags) == 16, "VivaTreeNode.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeNode, reserved) == 20, "VivaTreeNode.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeNode, height) == 24, "VivaTreeNode.height");
+VIVA_STATIC_ASSERT(sizeof(VivaTreeCreateArgs) == 32, "VivaTreeCreateArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeCreateArgs, size) == 0, "VivaTreeCreateArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeCreateArgs, mask) == 4, "VivaTreeCreateArgs.mask");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeCreateArgs, row_height) == 8, "VivaTreeCreateArgs.row_height");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeCreateArgs, indent) == 12, "VivaTreeCreateArgs.indent");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeCreateArgs, selected_color) == 16, "VivaTreeCreateArgs.selected_color");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeCreateArgs, selected_foreground) == 24, "VivaTreeCreateArgs.selected_foreground");
+VIVA_STATIC_ASSERT(sizeof(VivaTreeHandleArgs) == 16, "VivaTreeHandleArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeHandleArgs, size) == 0, "VivaTreeHandleArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeHandleArgs, reserved) == 4, "VivaTreeHandleArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeHandleArgs, handle) == 8, "VivaTreeHandleArgs.handle");
+VIVA_STATIC_ASSERT(sizeof(VivaTreeSetNodesArgs) == 32, "VivaTreeSetNodesArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSetNodesArgs, size) == 0, "VivaTreeSetNodesArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSetNodesArgs, reserved) == 4, "VivaTreeSetNodesArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSetNodesArgs, handle) == 8, "VivaTreeSetNodesArgs.handle");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSetNodesArgs, node_count) == 16, "VivaTreeSetNodesArgs.node_count");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSetNodesArgs, reserved2) == 20, "VivaTreeSetNodesArgs.reserved2");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSetNodesArgs, nodes) == 24, "VivaTreeSetNodesArgs.nodes");
+VIVA_STATIC_ASSERT(sizeof(VivaTreeUpdateNodeArgs) == 40, "VivaTreeUpdateNodeArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeUpdateNodeArgs, size) == 0, "VivaTreeUpdateNodeArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeUpdateNodeArgs, mask) == 4, "VivaTreeUpdateNodeArgs.mask");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeUpdateNodeArgs, handle) == 8, "VivaTreeUpdateNodeArgs.handle");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeUpdateNodeArgs, key) == 16, "VivaTreeUpdateNodeArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeUpdateNodeArgs, flags) == 20, "VivaTreeUpdateNodeArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeUpdateNodeArgs, height) == 24, "VivaTreeUpdateNodeArgs.height");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeUpdateNodeArgs, reserved) == 28, "VivaTreeUpdateNodeArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeUpdateNodeArgs, label) == 32, "VivaTreeUpdateNodeArgs.label");
+VIVA_STATIC_ASSERT(sizeof(VivaTreeSetExpandedArgs) == 24, "VivaTreeSetExpandedArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSetExpandedArgs, size) == 0, "VivaTreeSetExpandedArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSetExpandedArgs, reserved) == 4, "VivaTreeSetExpandedArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSetExpandedArgs, handle) == 8, "VivaTreeSetExpandedArgs.handle");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSetExpandedArgs, key) == 16, "VivaTreeSetExpandedArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSetExpandedArgs, expanded) == 20, "VivaTreeSetExpandedArgs.expanded");
+VIVA_STATIC_ASSERT(sizeof(VivaTreeSelectArgs) == 24, "VivaTreeSelectArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSelectArgs, size) == 0, "VivaTreeSelectArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSelectArgs, reserved) == 4, "VivaTreeSelectArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSelectArgs, handle) == 8, "VivaTreeSelectArgs.handle");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeSelectArgs, key) == 16, "VivaTreeSelectArgs.key");
+VIVA_STATIC_ASSERT(sizeof(VivaTreeFocusArgs) == 24, "VivaTreeFocusArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeFocusArgs, size) == 0, "VivaTreeFocusArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeFocusArgs, flags) == 4, "VivaTreeFocusArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeFocusArgs, handle) == 8, "VivaTreeFocusArgs.handle");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeFocusArgs, key) == 16, "VivaTreeFocusArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeFocusArgs, reserved) == 20, "VivaTreeFocusArgs.reserved");
+VIVA_STATIC_ASSERT(sizeof(VivaTreeScrollToArgs) == 24, "VivaTreeScrollToArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeScrollToArgs, size) == 0, "VivaTreeScrollToArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeScrollToArgs, align) == 4, "VivaTreeScrollToArgs.align");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeScrollToArgs, handle) == 8, "VivaTreeScrollToArgs.handle");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeScrollToArgs, key) == 16, "VivaTreeScrollToArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeScrollToArgs, reserved) == 20, "VivaTreeScrollToArgs.reserved");
+VIVA_STATIC_ASSERT(sizeof(VivaTreeDeclareArgs) == 16, "VivaTreeDeclareArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeDeclareArgs, size) == 0, "VivaTreeDeclareArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeDeclareArgs, key) == 4, "VivaTreeDeclareArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeDeclareArgs, handle) == 8, "VivaTreeDeclareArgs.handle");
+VIVA_STATIC_ASSERT(sizeof(VivaTreeState) == 40, "VivaTreeState size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeState, size) == 0, "VivaTreeState.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeState, flags) == 4, "VivaTreeState.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeState, toggled_key) == 8, "VivaTreeState.toggled_key");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeState, chosen_key) == 12, "VivaTreeState.chosen_key");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeState, focused_key) == 16, "VivaTreeState.focused_key");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeState, selected_key) == 20, "VivaTreeState.selected_key");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeState, first_row) == 24, "VivaTreeState.first_row");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeState, last_row) == 28, "VivaTreeState.last_row");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeState, visible_rows) == 32, "VivaTreeState.visible_rows");
+VIVA_STATIC_ASSERT(offsetof(VivaTreeState, total_nodes) == 36, "VivaTreeState.total_nodes");
 VIVA_STATIC_ASSERT(sizeof(VivaScrollArgs) == 48, "VivaScrollArgs size");
 VIVA_STATIC_ASSERT(offsetof(VivaScrollArgs, size) == 0, "VivaScrollArgs.size");
 VIVA_STATIC_ASSERT(offsetof(VivaScrollArgs, key) == 4, "VivaScrollArgs.key");

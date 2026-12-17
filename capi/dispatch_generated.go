@@ -42,6 +42,15 @@ const (
 	opDropTarget         = uint32(168)
 	opMemo               = uint32(224)
 	opDraw               = uint32(192)
+	opTreeCreate         = uint32(256)
+	opTreeRelease        = uint32(257)
+	opTreeSetNodes       = uint32(258)
+	opTreeUpdateNode     = uint32(259)
+	opTreeSetExpanded    = uint32(260)
+	opTreeSelect         = uint32(261)
+	opTreeFocus          = uint32(262)
+	opTreeScrollTo       = uint32(263)
+	opTreeDeclare        = uint32(264)
 	opPaintRect          = uint32(193)
 	opPaintRounded       = uint32(194)
 	opPaintPath          = uint32(195)
@@ -56,6 +65,7 @@ const (
 	opCombobox           = uint32(134)
 	opClipboardSet       = uint32(135)
 	opClipboardGet       = uint32(136)
+	opTreeState          = uint32(265)
 	opScroll             = uint32(96)
 	opScrollTo           = uint32(97)
 	opScrollToKey        = uint32(98)
@@ -147,6 +157,24 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiMemo(ctx, args, callerThread)
 	case opDraw:
 		return apiDraw(ctx, args, callerThread)
+	case opTreeCreate:
+		return apiTreeCreate(ctx, args, out, callerThread)
+	case opTreeRelease:
+		return apiTreeRelease(ctx, args, callerThread)
+	case opTreeSetNodes:
+		return apiTreeSetNodes(ctx, args, callerThread)
+	case opTreeUpdateNode:
+		return apiTreeUpdateNode(ctx, args, callerThread)
+	case opTreeSetExpanded:
+		return apiTreeSetExpanded(ctx, args, callerThread)
+	case opTreeSelect:
+		return apiTreeSelect(ctx, args, callerThread)
+	case opTreeFocus:
+		return apiTreeFocus(ctx, args, callerThread)
+	case opTreeScrollTo:
+		return apiTreeScrollTo(ctx, args, callerThread)
+	case opTreeDeclare:
+		return apiTreeDeclare(ctx, args, out, callerThread)
 	case opPaintRect:
 		return apiPaintRect(ctx, args, callerThread)
 	case opPaintRounded:
@@ -175,6 +203,8 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiClipboardSet(ctx, args, callerThread)
 	case opClipboardGet:
 		return apiClipboardGet(ctx, args, out, callerThread)
+	case opTreeState:
+		return apiTreeState(ctx, args, out, callerThread)
 	case opScroll:
 		return apiScroll(ctx, args, out, callerThread)
 	case opScrollTo:
