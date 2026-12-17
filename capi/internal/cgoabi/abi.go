@@ -1,3 +1,5 @@
+//go:build capi_cgo && (darwin || linux || windows)
+
 // Package cgoabi is the cgo trampoline for the experimental C ABI: one
 // exported entry that C plugins call for every declaration, and two helpers
 // that call a plugin's C function pointers.

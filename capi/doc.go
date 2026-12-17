@@ -1,3 +1,5 @@
+//go:build darwin || linux || windows
+
 // Package capi is the experimental in-process C ABI of issue #107: a shared
 // library written in C can declare ordinary Viva controls in a Viva page.
 //

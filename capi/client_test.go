@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 package capi_test
 
 import (
