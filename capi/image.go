@@ -162,13 +162,17 @@ func registerImageResource(s *scope, img *Image) (uint64, int32) {
 // zero handle is an invalid argument; an unknown, released or other-generation
 // handle is stale.
 func lookupImageResource(s *scope, handle uint64) (*imageEntry, int32) {
+	return lookupImageResourceFor(s.inst, s.lifecycle, handle)
+}
+
+func lookupImageResourceFor(inst *Instance, lifecycle uint64, handle uint64) (*imageEntry, int32) {
 	if handle == 0 {
 		return nil, statusInvalidArg
 	}
 	imageRegistry.mu.Lock()
 	entry := imageRegistry.byHandle[handle]
 	imageRegistry.mu.Unlock()
-	if entry == nil || entry.inst != s.inst || entry.gen != s.lifecycle {
+	if entry == nil || entry.inst != inst || entry.gen != lifecycle {
 		return nil, statusStaleCtx
 	}
 	return entry, statusOK
@@ -304,6 +308,7 @@ func apiImage(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	}
 	layout, hasLayout := s.takeLayout()
 	style, hasStyle := s.takeStyle()
+	draw, hasDraw := s.takeDraw()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -331,6 +336,7 @@ func apiImage(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	if hasStyle {
 		box = applyStyle(box, style)
 	}
+	box = s.applyDraw(box, draw, hasDraw)
 	stats.image.Add(1)
 	return statusOK
 }

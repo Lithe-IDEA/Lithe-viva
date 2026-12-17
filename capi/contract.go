@@ -32,6 +32,7 @@ const (
 	statusIncompatible = int32(6)
 	statusNotActive    = int32(7)
 	statusInternal     = int32(8)
+	statusWrongPhase   = int32(9)
 )
 
 // Per-call and per-frame budgets. They are deliberately small: a plugin
@@ -59,6 +60,7 @@ const (
 	StatusIncompatible = Status(statusIncompatible)
 	StatusNotActive    = Status(statusNotActive)
 	StatusInternal     = Status(statusInternal)
+	StatusWrongPhase   = Status(statusWrongPhase)
 )
 
 func (s Status) String() string {
@@ -81,6 +83,8 @@ func (s Status) String() string {
 		return "NOT_ACTIVE"
 	case statusInternal:
 		return "INTERNAL"
+	case statusWrongPhase:
+		return "WRONG_PHASE"
 	default:
 		return fmt.Sprintf("STATUS(%d)", int32(s))
 	}
@@ -188,12 +192,22 @@ type Counters struct {
 	Control             int64
 	Key                 int64
 	Focus               int64
+	Draw                int64
+	DrawCallbacks       int64
+	DrawRejected        int64
+	DrawCallbackErrors  int64
+	PaintRect           int64
+	PaintRounded        int64
+	PaintPath           int64
+	PaintText           int64
+	PaintImage          int64
 	ChildCallbacks      int64
 	RejectedStaleCtx    int64
 	RejectedWrongThread int64
 	RejectedInactive    int64
 	RejectedInvalid     int64
 	RejectedLimit       int64
+	RejectedWrongPhase  int64
 	RedrawAccepted      int64
 	RedrawCoalesced     int64
 	RedrawStale         int64
@@ -239,12 +253,22 @@ type counters struct {
 	control             atomic.Int64
 	key                 atomic.Int64
 	focus               atomic.Int64
+	draw                atomic.Int64
+	drawCallbacks       atomic.Int64
+	drawRejected        atomic.Int64
+	drawCallbackErrors  atomic.Int64
+	paintRect           atomic.Int64
+	paintRounded        atomic.Int64
+	paintPath           atomic.Int64
+	paintText           atomic.Int64
+	paintImage          atomic.Int64
 	childCallbacks      atomic.Int64
 	rejectedStale       atomic.Int64
 	rejectedWrongThread atomic.Int64
 	rejectedInactive    atomic.Int64
 	rejectedInvalid     atomic.Int64
 	rejectedLimit       atomic.Int64
+	rejectedWrongPhase  atomic.Int64
 	redrawAccepted      atomic.Int64
 	redrawCoalesced     atomic.Int64
 	redrawStale         atomic.Int64
@@ -294,12 +318,22 @@ func Stats() Counters {
 		Control:             stats.control.Load(),
 		Key:                 stats.key.Load(),
 		Focus:               stats.focus.Load(),
+		Draw:                stats.draw.Load(),
+		DrawCallbacks:       stats.drawCallbacks.Load(),
+		DrawRejected:        stats.drawRejected.Load(),
+		DrawCallbackErrors:  stats.drawCallbackErrors.Load(),
+		PaintRect:           stats.paintRect.Load(),
+		PaintRounded:        stats.paintRounded.Load(),
+		PaintPath:           stats.paintPath.Load(),
+		PaintText:           stats.paintText.Load(),
+		PaintImage:          stats.paintImage.Load(),
 		ChildCallbacks:      stats.childCallbacks.Load(),
 		RejectedStaleCtx:    stats.rejectedStale.Load(),
 		RejectedWrongThread: stats.rejectedWrongThread.Load(),
 		RejectedInactive:    stats.rejectedInactive.Load(),
 		RejectedInvalid:     stats.rejectedInvalid.Load(),
 		RejectedLimit:       stats.rejectedLimit.Load(),
+		RejectedWrongPhase:  stats.rejectedWrongPhase.Load(),
 		RedrawAccepted:      stats.redrawAccepted.Load(),
 		RedrawCoalesced:     stats.redrawCoalesced.Load(),
 		RedrawStale:         stats.redrawStale.Load(),

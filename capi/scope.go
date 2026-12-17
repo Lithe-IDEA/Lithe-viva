@@ -44,26 +44,34 @@ type scope struct {
 	// pendingKey is the explicit stable string key set by VIVA_OP_KEY for the
 	// next element declared in this scope. pendingFocus is the focus request
 	// and callback set by VIVA_OP_FOCUS for that same element.
-	pendingKey    string
-	hasPendingKey bool
-	pendingFocus  focusValues
-	hasFocus      bool
+	pendingKey     string
+	hasPendingKey  bool
+	pendingFocus   focusValues
+	hasFocus       bool
+	pendingDraw    drawValues
+	hasPendingDraw bool
 }
 
 var scopes struct {
 	mu   sync.RWMutex
 	byID map[uint32]*scope
-	next atomic.Uint64
+}
+
+// contextSeq hands out one identity sequence for every kind of borrowed
+// context (declaration scope, paint scope, layout scope). The low half is the
+// slot and the high half the generation, so a context number is unique across
+// all registries and a reused slot never matches an old context.
+var contextSeq atomic.Uint64
+
+func nextContextID() (id, gen uint32, ctx uint64) {
+	n := contextSeq.Add(1)
+	return uint32(n), uint32(n >> 32), n
 }
 
 // registerScope publishes s and returns the opaque context value the plugin
-// receives. The low half is the slot, the high half the generation, so a slot
-// number reused later never matches an old context.
+// receives.
 func registerScope(s *scope) uint64 {
-	n := scopes.next.Add(1)
-	s.id = uint32(n)
-	s.gen = uint32(n >> 32)
-	s.ctx = uint64(s.gen)<<32 | uint64(s.id)
+	s.id, s.gen, s.ctx = nextContextID()
 	s.active.Store(true)
 	scopes.mu.Lock()
 	if scopes.byID == nil {
@@ -93,10 +101,31 @@ func lookupScope(ctx uint64) (*scope, int32) {
 	scopes.mu.RLock()
 	s := scopes.byID[id]
 	scopes.mu.RUnlock()
-	if s == nil || s.gen != gen || !s.active.Load() {
-		return nil, statusStaleCtx
+	if s != nil && s.gen == gen && s.active.Load() {
+		return s, statusOK
 	}
-	return s, statusOK
+	if activeOtherContext(ctx) {
+		stats.rejectedWrongPhase.Add(1)
+		return nil, statusWrongPhase
+	}
+	return nil, statusStaleCtx
+}
+
+// activeOtherContext reports whether ctx names a live paint or layout context,
+// so a declaration call made during the paint or layout phase reads as the
+// wrong phase rather than a stale context.
+func activeOtherContext(ctx uint64) bool {
+	return paintContextLive(ctx) || layoutContextLive(ctx)
+}
+
+// scopeContextLive reports whether ctx names a live declaration scope, without
+// the wrong-phase translation lookupScope applies.
+func scopeContextLive(ctx uint64) bool {
+	id, gen := uint32(ctx), uint32(ctx>>32)
+	scopes.mu.RLock()
+	s := scopes.byID[id]
+	scopes.mu.RUnlock()
+	return s != nil && s.gen == gen && s.active.Load()
 }
 
 // check answers whether a call may declare UI right now: the context must be
@@ -216,6 +245,26 @@ func (s *scope) rejectPendingKey() bool {
 	return true
 }
 
+func (s *scope) takeDraw() (drawValues, bool) {
+	if !s.hasPendingDraw {
+		return drawValues{}, false
+	}
+	d := s.pendingDraw
+	s.pendingDraw = drawValues{}
+	s.hasPendingDraw = false
+	return d, true
+}
+
+func (s *scope) rejectPendingDraw() bool {
+	if !s.hasPendingDraw {
+		return false
+	}
+	s.pendingDraw = drawValues{}
+	s.hasPendingDraw = false
+	stats.rejectedInvalid.Add(1)
+	return true
+}
+
 func (s *scope) takeFocus() (focusValues, bool) {
 	if !s.hasFocus {
 		return focusValues{}, false
@@ -301,6 +350,9 @@ func (s *scope) callChildren(children, user uintptr) (childStatus int32) {
 		dangling = true
 	}
 	if s.rejectPendingFocus() {
+		dangling = true
+	}
+	if s.rejectPendingDraw() {
 		dangling = true
 	}
 	if dangling && childStatus == statusOK {

@@ -38,6 +38,7 @@ var (
 
 	clientPath         string
 	interactClientPath string
+	canvasClientPath   string
 	clientLib          library
 	clientSyms         = map[string]uintptr{}
 )
@@ -83,11 +84,14 @@ func buildClient() (path, dir string, err error) {
 		return "", "", err
 	}
 	name, interactName := "libviva_client.so", "libviva_interact.so"
+	canvasName := "libviva_canvas.so"
 	switch runtime.GOOS {
 	case "darwin":
 		name, interactName = "libviva_client.dylib", "libviva_interact.dylib"
+		canvasName = "libviva_canvas.dylib"
 	case "windows":
 		name, interactName = "libviva_client.dll", "libviva_interact.dll"
+		canvasName = "libviva_canvas.dll"
 	}
 	path, err = compileClient(root, dir, "viva_client.c", name)
 	if err != nil {
@@ -95,6 +99,11 @@ func buildClient() (path, dir string, err error) {
 		return "", "", err
 	}
 	interactClientPath, err = compileClient(root, dir, "viva_interact_client.c", interactName)
+	if err != nil {
+		os.RemoveAll(dir)
+		return "", "", err
+	}
+	canvasClientPath, err = compileClient(root, dir, "viva_canvas_client.c", canvasName)
 	if err != nil {
 		os.RemoveAll(dir)
 		return "", "", err
@@ -152,6 +161,33 @@ func runTests(m *testing.M) int {
 				name = "libviva_interact.so"
 			}
 			interactClientPath, err = compileClient(root, interactDir, "viva_interact_client.c", name)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+		}
+	}
+	canvasDir := ""
+	if canvasClientPath == "" {
+		if fromEnv := os.Getenv("VIVA_CAPI_CANVAS_LIB"); fromEnv != "" {
+			canvasClientPath = fromEnv
+		} else {
+			root, err := filepath.Abs(".")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			canvasDir, err = os.MkdirTemp("", "viva-capi-canvas-")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			defer os.RemoveAll(canvasDir)
+			name := "libviva_canvas.dylib"
+			if runtime.GOOS != "darwin" {
+				name = "libviva_canvas.so"
+			}
+			canvasClientPath, err = compileClient(root, canvasDir, "viva_canvas_client.c", name)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				return 1

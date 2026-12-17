@@ -60,6 +60,9 @@ const (
 	modifierAlt          = uint32(4)
 	modifierMeta         = uint32(8)
 	roleMax              = uint32(23)
+	pathFillNonZero      = uint32(0)
+	pathFillEvenOdd      = uint32(1)
+	paintPathDashed      = uint32(1)
 )
 
 // Go mirrors of the ABI structs. The header asserts the C layout and the
@@ -274,6 +277,87 @@ type pluginTableC struct {
 	Destroy  uintptr
 }
 
+type drawArgsC struct {
+	Size       uint32
+	Reserved   uint32
+	Callback   uintptr
+	User       uintptr
+	Owner      uint64
+	Generation uint64
+}
+
+type paintInfoC struct {
+	Size     uint32
+	State    uint32
+	Width    float32
+	Height   float32
+	Opacity  float32
+	Reserved uint32
+}
+
+type paintRectArgsC struct {
+	Size     uint32
+	Reserved uint32
+	X        float32
+	Y        float32
+	Width    float32
+	Height   float32
+	Color    colorC
+}
+
+type paintRoundedArgsC struct {
+	Size     uint32
+	Reserved uint32
+	X        float32
+	Y        float32
+	Width    float32
+	Height   float32
+	Radius   float32
+	Color    colorC
+}
+
+type paintPathArgsC struct {
+	Size         uint32
+	CommandCount uint32
+	Flags        uint32
+	FillRule     uint32
+	Cap          uint32
+	Join         uint32
+	X            float32
+	Y            float32
+	Width        float32
+	Height       float32
+	ViewBox      float32
+	ViewHeight   float32
+	StrokeWidth  float32
+	Fill         colorC
+	Stroke       colorC
+	Commands     uintptr
+}
+
+type paintTextArgsC struct {
+	Size     uint32
+	Align    uint32
+	X        float32
+	Y        float32
+	Width    float32
+	Height   float32
+	FontSize float32
+	Weight   float32
+	Text     uintptr
+	Color    colorC
+}
+
+type paintImageArgsC struct {
+	Size     uint32
+	Reserved uint32
+	Handle   uint64
+	X        float32
+	Y        float32
+	Width    float32
+	Height   float32
+}
+
 const (
 	abiSizeVivaStr                         = 16
 	abiOffsetVivaStrData                   = 0
@@ -437,6 +521,73 @@ const (
 	abiOffsetVivaPluginDraw                = 24
 	abiOffsetVivaPluginStop                = 32
 	abiOffsetVivaPluginDestroy             = 40
+	abiSizeVivaDrawArgs                    = 40
+	abiOffsetVivaDrawArgsSize              = 0
+	abiOffsetVivaDrawArgsReserved          = 4
+	abiOffsetVivaDrawArgsCallback          = 8
+	abiOffsetVivaDrawArgsUser              = 16
+	abiOffsetVivaDrawArgsOwner             = 24
+	abiOffsetVivaDrawArgsGeneration        = 32
+	abiSizeVivaPaintInfo                   = 24
+	abiOffsetVivaPaintInfoSize             = 0
+	abiOffsetVivaPaintInfoState            = 4
+	abiOffsetVivaPaintInfoWidth            = 8
+	abiOffsetVivaPaintInfoHeight           = 12
+	abiOffsetVivaPaintInfoOpacity          = 16
+	abiOffsetVivaPaintInfoReserved         = 20
+	abiSizeVivaPaintRectArgs               = 32
+	abiOffsetVivaPaintRectArgsSize         = 0
+	abiOffsetVivaPaintRectArgsReserved     = 4
+	abiOffsetVivaPaintRectArgsX            = 8
+	abiOffsetVivaPaintRectArgsY            = 12
+	abiOffsetVivaPaintRectArgsWidth        = 16
+	abiOffsetVivaPaintRectArgsHeight       = 20
+	abiOffsetVivaPaintRectArgsColor        = 24
+	abiSizeVivaPaintRoundedArgs            = 36
+	abiOffsetVivaPaintRoundedArgsSize      = 0
+	abiOffsetVivaPaintRoundedArgsReserved  = 4
+	abiOffsetVivaPaintRoundedArgsX         = 8
+	abiOffsetVivaPaintRoundedArgsY         = 12
+	abiOffsetVivaPaintRoundedArgsWidth     = 16
+	abiOffsetVivaPaintRoundedArgsHeight    = 20
+	abiOffsetVivaPaintRoundedArgsRadius    = 24
+	abiOffsetVivaPaintRoundedArgsColor     = 28
+	abiSizeVivaPaintPathArgs               = 80
+	abiOffsetVivaPaintPathArgsSize         = 0
+	abiOffsetVivaPaintPathArgsCommandCount = 4
+	abiOffsetVivaPaintPathArgsFlags        = 8
+	abiOffsetVivaPaintPathArgsFillRule     = 12
+	abiOffsetVivaPaintPathArgsCap          = 16
+	abiOffsetVivaPaintPathArgsJoin         = 20
+	abiOffsetVivaPaintPathArgsX            = 24
+	abiOffsetVivaPaintPathArgsY            = 28
+	abiOffsetVivaPaintPathArgsWidth        = 32
+	abiOffsetVivaPaintPathArgsHeight       = 36
+	abiOffsetVivaPaintPathArgsViewBox      = 40
+	abiOffsetVivaPaintPathArgsViewHeight   = 44
+	abiOffsetVivaPaintPathArgsStrokeWidth  = 48
+	abiOffsetVivaPaintPathArgsFill         = 52
+	abiOffsetVivaPaintPathArgsStroke       = 60
+	abiOffsetVivaPaintPathArgsCommands     = 72
+	abiSizeVivaPaintTextArgs               = 48
+	abiOffsetVivaPaintTextArgsSize         = 0
+	abiOffsetVivaPaintTextArgsAlign        = 4
+	abiOffsetVivaPaintTextArgsX            = 8
+	abiOffsetVivaPaintTextArgsY            = 12
+	abiOffsetVivaPaintTextArgsWidth        = 16
+	abiOffsetVivaPaintTextArgsHeight       = 20
+	abiOffsetVivaPaintTextArgsFontSize     = 24
+	abiOffsetVivaPaintTextArgsWeight       = 28
+	abiOffsetVivaPaintTextArgsText         = 32
+	abiOffsetVivaPaintTextArgsColor        = 40
+	abiSizeVivaPaintImageArgs              = 32
+	abiOffsetVivaPaintImageArgsSize        = 0
+	abiOffsetVivaPaintImageArgsReserved    = 4
+	abiOffsetVivaPaintImageArgsHandle      = 8
+	abiOffsetVivaPaintImageArgsX           = 16
+	abiOffsetVivaPaintImageArgsY           = 20
+	abiOffsetVivaPaintImageArgsWidth       = 24
+	abiOffsetVivaPaintImageArgsHeight      = 28
 )
 
 // Compile-time size and offset assertions. A negative array length fails to
@@ -766,4 +917,138 @@ var (
 	_ [int(unsafe.Offsetof(pluginTableC{}.Stop)) - abiOffsetVivaPluginStop]struct{}
 	_ [abiOffsetVivaPluginDestroy - int(unsafe.Offsetof(pluginTableC{}.Destroy))]struct{}
 	_ [int(unsafe.Offsetof(pluginTableC{}.Destroy)) - abiOffsetVivaPluginDestroy]struct{}
+	_ [abiSizeVivaDrawArgs - int(unsafe.Sizeof(drawArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(drawArgsC{})) - abiSizeVivaDrawArgs]struct{}
+	_ [abiOffsetVivaDrawArgsSize - int(unsafe.Offsetof(drawArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(drawArgsC{}.Size)) - abiOffsetVivaDrawArgsSize]struct{}
+	_ [abiOffsetVivaDrawArgsReserved - int(unsafe.Offsetof(drawArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(drawArgsC{}.Reserved)) - abiOffsetVivaDrawArgsReserved]struct{}
+	_ [abiOffsetVivaDrawArgsCallback - int(unsafe.Offsetof(drawArgsC{}.Callback))]struct{}
+	_ [int(unsafe.Offsetof(drawArgsC{}.Callback)) - abiOffsetVivaDrawArgsCallback]struct{}
+	_ [abiOffsetVivaDrawArgsUser - int(unsafe.Offsetof(drawArgsC{}.User))]struct{}
+	_ [int(unsafe.Offsetof(drawArgsC{}.User)) - abiOffsetVivaDrawArgsUser]struct{}
+	_ [abiOffsetVivaDrawArgsOwner - int(unsafe.Offsetof(drawArgsC{}.Owner))]struct{}
+	_ [int(unsafe.Offsetof(drawArgsC{}.Owner)) - abiOffsetVivaDrawArgsOwner]struct{}
+	_ [abiOffsetVivaDrawArgsGeneration - int(unsafe.Offsetof(drawArgsC{}.Generation))]struct{}
+	_ [int(unsafe.Offsetof(drawArgsC{}.Generation)) - abiOffsetVivaDrawArgsGeneration]struct{}
+	_ [abiSizeVivaPaintInfo - int(unsafe.Sizeof(paintInfoC{}))]struct{}
+	_ [int(unsafe.Sizeof(paintInfoC{})) - abiSizeVivaPaintInfo]struct{}
+	_ [abiOffsetVivaPaintInfoSize - int(unsafe.Offsetof(paintInfoC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(paintInfoC{}.Size)) - abiOffsetVivaPaintInfoSize]struct{}
+	_ [abiOffsetVivaPaintInfoState - int(unsafe.Offsetof(paintInfoC{}.State))]struct{}
+	_ [int(unsafe.Offsetof(paintInfoC{}.State)) - abiOffsetVivaPaintInfoState]struct{}
+	_ [abiOffsetVivaPaintInfoWidth - int(unsafe.Offsetof(paintInfoC{}.Width))]struct{}
+	_ [int(unsafe.Offsetof(paintInfoC{}.Width)) - abiOffsetVivaPaintInfoWidth]struct{}
+	_ [abiOffsetVivaPaintInfoHeight - int(unsafe.Offsetof(paintInfoC{}.Height))]struct{}
+	_ [int(unsafe.Offsetof(paintInfoC{}.Height)) - abiOffsetVivaPaintInfoHeight]struct{}
+	_ [abiOffsetVivaPaintInfoOpacity - int(unsafe.Offsetof(paintInfoC{}.Opacity))]struct{}
+	_ [int(unsafe.Offsetof(paintInfoC{}.Opacity)) - abiOffsetVivaPaintInfoOpacity]struct{}
+	_ [abiOffsetVivaPaintInfoReserved - int(unsafe.Offsetof(paintInfoC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(paintInfoC{}.Reserved)) - abiOffsetVivaPaintInfoReserved]struct{}
+	_ [abiSizeVivaPaintRectArgs - int(unsafe.Sizeof(paintRectArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(paintRectArgsC{})) - abiSizeVivaPaintRectArgs]struct{}
+	_ [abiOffsetVivaPaintRectArgsSize - int(unsafe.Offsetof(paintRectArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(paintRectArgsC{}.Size)) - abiOffsetVivaPaintRectArgsSize]struct{}
+	_ [abiOffsetVivaPaintRectArgsReserved - int(unsafe.Offsetof(paintRectArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(paintRectArgsC{}.Reserved)) - abiOffsetVivaPaintRectArgsReserved]struct{}
+	_ [abiOffsetVivaPaintRectArgsX - int(unsafe.Offsetof(paintRectArgsC{}.X))]struct{}
+	_ [int(unsafe.Offsetof(paintRectArgsC{}.X)) - abiOffsetVivaPaintRectArgsX]struct{}
+	_ [abiOffsetVivaPaintRectArgsY - int(unsafe.Offsetof(paintRectArgsC{}.Y))]struct{}
+	_ [int(unsafe.Offsetof(paintRectArgsC{}.Y)) - abiOffsetVivaPaintRectArgsY]struct{}
+	_ [abiOffsetVivaPaintRectArgsWidth - int(unsafe.Offsetof(paintRectArgsC{}.Width))]struct{}
+	_ [int(unsafe.Offsetof(paintRectArgsC{}.Width)) - abiOffsetVivaPaintRectArgsWidth]struct{}
+	_ [abiOffsetVivaPaintRectArgsHeight - int(unsafe.Offsetof(paintRectArgsC{}.Height))]struct{}
+	_ [int(unsafe.Offsetof(paintRectArgsC{}.Height)) - abiOffsetVivaPaintRectArgsHeight]struct{}
+	_ [abiOffsetVivaPaintRectArgsColor - int(unsafe.Offsetof(paintRectArgsC{}.Color))]struct{}
+	_ [int(unsafe.Offsetof(paintRectArgsC{}.Color)) - abiOffsetVivaPaintRectArgsColor]struct{}
+	_ [abiSizeVivaPaintRoundedArgs - int(unsafe.Sizeof(paintRoundedArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(paintRoundedArgsC{})) - abiSizeVivaPaintRoundedArgs]struct{}
+	_ [abiOffsetVivaPaintRoundedArgsSize - int(unsafe.Offsetof(paintRoundedArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(paintRoundedArgsC{}.Size)) - abiOffsetVivaPaintRoundedArgsSize]struct{}
+	_ [abiOffsetVivaPaintRoundedArgsReserved - int(unsafe.Offsetof(paintRoundedArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(paintRoundedArgsC{}.Reserved)) - abiOffsetVivaPaintRoundedArgsReserved]struct{}
+	_ [abiOffsetVivaPaintRoundedArgsX - int(unsafe.Offsetof(paintRoundedArgsC{}.X))]struct{}
+	_ [int(unsafe.Offsetof(paintRoundedArgsC{}.X)) - abiOffsetVivaPaintRoundedArgsX]struct{}
+	_ [abiOffsetVivaPaintRoundedArgsY - int(unsafe.Offsetof(paintRoundedArgsC{}.Y))]struct{}
+	_ [int(unsafe.Offsetof(paintRoundedArgsC{}.Y)) - abiOffsetVivaPaintRoundedArgsY]struct{}
+	_ [abiOffsetVivaPaintRoundedArgsWidth - int(unsafe.Offsetof(paintRoundedArgsC{}.Width))]struct{}
+	_ [int(unsafe.Offsetof(paintRoundedArgsC{}.Width)) - abiOffsetVivaPaintRoundedArgsWidth]struct{}
+	_ [abiOffsetVivaPaintRoundedArgsHeight - int(unsafe.Offsetof(paintRoundedArgsC{}.Height))]struct{}
+	_ [int(unsafe.Offsetof(paintRoundedArgsC{}.Height)) - abiOffsetVivaPaintRoundedArgsHeight]struct{}
+	_ [abiOffsetVivaPaintRoundedArgsRadius - int(unsafe.Offsetof(paintRoundedArgsC{}.Radius))]struct{}
+	_ [int(unsafe.Offsetof(paintRoundedArgsC{}.Radius)) - abiOffsetVivaPaintRoundedArgsRadius]struct{}
+	_ [abiOffsetVivaPaintRoundedArgsColor - int(unsafe.Offsetof(paintRoundedArgsC{}.Color))]struct{}
+	_ [int(unsafe.Offsetof(paintRoundedArgsC{}.Color)) - abiOffsetVivaPaintRoundedArgsColor]struct{}
+	_ [abiSizeVivaPaintPathArgs - int(unsafe.Sizeof(paintPathArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(paintPathArgsC{})) - abiSizeVivaPaintPathArgs]struct{}
+	_ [abiOffsetVivaPaintPathArgsSize - int(unsafe.Offsetof(paintPathArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.Size)) - abiOffsetVivaPaintPathArgsSize]struct{}
+	_ [abiOffsetVivaPaintPathArgsCommandCount - int(unsafe.Offsetof(paintPathArgsC{}.CommandCount))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.CommandCount)) - abiOffsetVivaPaintPathArgsCommandCount]struct{}
+	_ [abiOffsetVivaPaintPathArgsFlags - int(unsafe.Offsetof(paintPathArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.Flags)) - abiOffsetVivaPaintPathArgsFlags]struct{}
+	_ [abiOffsetVivaPaintPathArgsFillRule - int(unsafe.Offsetof(paintPathArgsC{}.FillRule))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.FillRule)) - abiOffsetVivaPaintPathArgsFillRule]struct{}
+	_ [abiOffsetVivaPaintPathArgsCap - int(unsafe.Offsetof(paintPathArgsC{}.Cap))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.Cap)) - abiOffsetVivaPaintPathArgsCap]struct{}
+	_ [abiOffsetVivaPaintPathArgsJoin - int(unsafe.Offsetof(paintPathArgsC{}.Join))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.Join)) - abiOffsetVivaPaintPathArgsJoin]struct{}
+	_ [abiOffsetVivaPaintPathArgsX - int(unsafe.Offsetof(paintPathArgsC{}.X))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.X)) - abiOffsetVivaPaintPathArgsX]struct{}
+	_ [abiOffsetVivaPaintPathArgsY - int(unsafe.Offsetof(paintPathArgsC{}.Y))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.Y)) - abiOffsetVivaPaintPathArgsY]struct{}
+	_ [abiOffsetVivaPaintPathArgsWidth - int(unsafe.Offsetof(paintPathArgsC{}.Width))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.Width)) - abiOffsetVivaPaintPathArgsWidth]struct{}
+	_ [abiOffsetVivaPaintPathArgsHeight - int(unsafe.Offsetof(paintPathArgsC{}.Height))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.Height)) - abiOffsetVivaPaintPathArgsHeight]struct{}
+	_ [abiOffsetVivaPaintPathArgsViewBox - int(unsafe.Offsetof(paintPathArgsC{}.ViewBox))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.ViewBox)) - abiOffsetVivaPaintPathArgsViewBox]struct{}
+	_ [abiOffsetVivaPaintPathArgsViewHeight - int(unsafe.Offsetof(paintPathArgsC{}.ViewHeight))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.ViewHeight)) - abiOffsetVivaPaintPathArgsViewHeight]struct{}
+	_ [abiOffsetVivaPaintPathArgsStrokeWidth - int(unsafe.Offsetof(paintPathArgsC{}.StrokeWidth))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.StrokeWidth)) - abiOffsetVivaPaintPathArgsStrokeWidth]struct{}
+	_ [abiOffsetVivaPaintPathArgsFill - int(unsafe.Offsetof(paintPathArgsC{}.Fill))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.Fill)) - abiOffsetVivaPaintPathArgsFill]struct{}
+	_ [abiOffsetVivaPaintPathArgsStroke - int(unsafe.Offsetof(paintPathArgsC{}.Stroke))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.Stroke)) - abiOffsetVivaPaintPathArgsStroke]struct{}
+	_ [abiOffsetVivaPaintPathArgsCommands - int(unsafe.Offsetof(paintPathArgsC{}.Commands))]struct{}
+	_ [int(unsafe.Offsetof(paintPathArgsC{}.Commands)) - abiOffsetVivaPaintPathArgsCommands]struct{}
+	_ [abiSizeVivaPaintTextArgs - int(unsafe.Sizeof(paintTextArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(paintTextArgsC{})) - abiSizeVivaPaintTextArgs]struct{}
+	_ [abiOffsetVivaPaintTextArgsSize - int(unsafe.Offsetof(paintTextArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(paintTextArgsC{}.Size)) - abiOffsetVivaPaintTextArgsSize]struct{}
+	_ [abiOffsetVivaPaintTextArgsAlign - int(unsafe.Offsetof(paintTextArgsC{}.Align))]struct{}
+	_ [int(unsafe.Offsetof(paintTextArgsC{}.Align)) - abiOffsetVivaPaintTextArgsAlign]struct{}
+	_ [abiOffsetVivaPaintTextArgsX - int(unsafe.Offsetof(paintTextArgsC{}.X))]struct{}
+	_ [int(unsafe.Offsetof(paintTextArgsC{}.X)) - abiOffsetVivaPaintTextArgsX]struct{}
+	_ [abiOffsetVivaPaintTextArgsY - int(unsafe.Offsetof(paintTextArgsC{}.Y))]struct{}
+	_ [int(unsafe.Offsetof(paintTextArgsC{}.Y)) - abiOffsetVivaPaintTextArgsY]struct{}
+	_ [abiOffsetVivaPaintTextArgsWidth - int(unsafe.Offsetof(paintTextArgsC{}.Width))]struct{}
+	_ [int(unsafe.Offsetof(paintTextArgsC{}.Width)) - abiOffsetVivaPaintTextArgsWidth]struct{}
+	_ [abiOffsetVivaPaintTextArgsHeight - int(unsafe.Offsetof(paintTextArgsC{}.Height))]struct{}
+	_ [int(unsafe.Offsetof(paintTextArgsC{}.Height)) - abiOffsetVivaPaintTextArgsHeight]struct{}
+	_ [abiOffsetVivaPaintTextArgsFontSize - int(unsafe.Offsetof(paintTextArgsC{}.FontSize))]struct{}
+	_ [int(unsafe.Offsetof(paintTextArgsC{}.FontSize)) - abiOffsetVivaPaintTextArgsFontSize]struct{}
+	_ [abiOffsetVivaPaintTextArgsWeight - int(unsafe.Offsetof(paintTextArgsC{}.Weight))]struct{}
+	_ [int(unsafe.Offsetof(paintTextArgsC{}.Weight)) - abiOffsetVivaPaintTextArgsWeight]struct{}
+	_ [abiOffsetVivaPaintTextArgsText - int(unsafe.Offsetof(paintTextArgsC{}.Text))]struct{}
+	_ [int(unsafe.Offsetof(paintTextArgsC{}.Text)) - abiOffsetVivaPaintTextArgsText]struct{}
+	_ [abiOffsetVivaPaintTextArgsColor - int(unsafe.Offsetof(paintTextArgsC{}.Color))]struct{}
+	_ [int(unsafe.Offsetof(paintTextArgsC{}.Color)) - abiOffsetVivaPaintTextArgsColor]struct{}
+	_ [abiSizeVivaPaintImageArgs - int(unsafe.Sizeof(paintImageArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(paintImageArgsC{})) - abiSizeVivaPaintImageArgs]struct{}
+	_ [abiOffsetVivaPaintImageArgsSize - int(unsafe.Offsetof(paintImageArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(paintImageArgsC{}.Size)) - abiOffsetVivaPaintImageArgsSize]struct{}
+	_ [abiOffsetVivaPaintImageArgsReserved - int(unsafe.Offsetof(paintImageArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(paintImageArgsC{}.Reserved)) - abiOffsetVivaPaintImageArgsReserved]struct{}
+	_ [abiOffsetVivaPaintImageArgsHandle - int(unsafe.Offsetof(paintImageArgsC{}.Handle))]struct{}
+	_ [int(unsafe.Offsetof(paintImageArgsC{}.Handle)) - abiOffsetVivaPaintImageArgsHandle]struct{}
+	_ [abiOffsetVivaPaintImageArgsX - int(unsafe.Offsetof(paintImageArgsC{}.X))]struct{}
+	_ [int(unsafe.Offsetof(paintImageArgsC{}.X)) - abiOffsetVivaPaintImageArgsX]struct{}
+	_ [abiOffsetVivaPaintImageArgsY - int(unsafe.Offsetof(paintImageArgsC{}.Y))]struct{}
+	_ [int(unsafe.Offsetof(paintImageArgsC{}.Y)) - abiOffsetVivaPaintImageArgsY]struct{}
+	_ [abiOffsetVivaPaintImageArgsWidth - int(unsafe.Offsetof(paintImageArgsC{}.Width))]struct{}
+	_ [int(unsafe.Offsetof(paintImageArgsC{}.Width)) - abiOffsetVivaPaintImageArgsWidth]struct{}
+	_ [abiOffsetVivaPaintImageArgsHeight - int(unsafe.Offsetof(paintImageArgsC{}.Height))]struct{}
+	_ [int(unsafe.Offsetof(paintImageArgsC{}.Height)) - abiOffsetVivaPaintImageArgsHeight]struct{}
 )

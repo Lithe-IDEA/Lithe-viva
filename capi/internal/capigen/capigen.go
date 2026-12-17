@@ -341,6 +341,13 @@ func renderHeader(spec abi.Spec, structs []layoutStruct) []byte {
  *   - children(ctx, user) is called synchronously while the container is
  *     declared. When it returns, the host is back in the parent scope, even
  *     when it returned an error.
+ *   - The paint callback registered with VIVA_OP_DRAW runs while the page
+ *     paints the element, with a paint context borrowed for that call only.
+ *     Paint operations are valid only during a paint callback and declaration
+ *     or paint operations called in the other phase fail with
+ *     VIVA_ERR_WRONG_PHASE; a context used after its callback returns is
+ *     stale (VIVA_ERR_STALE_CTX). Coordinates are element-local logical
+ *     pixels; the host translates them into the element's place on the page.
  *   - viva_request_redraw may be called from any thread. It never declares
  *     UI; it bumps the slot's revision so the host declares the slot again.
  *     Requests carrying a stale generation are rejected. A request accepted
@@ -380,7 +387,7 @@ func renderHeader(spec abi.Spec, structs []layoutStruct) []byte {
 #endif
 
 typedef int32_t VivaStatus;
-typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
+typedef uint64_t VivaCtx; /* opaque context borrowed only during its callback */
 
 #define VIVA_OK ((VivaStatus)0)
 #define VIVA_ERR_INVALID_ARG ((VivaStatus)1)
@@ -391,6 +398,7 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_ERR_INCOMPATIBLE ((VivaStatus)6)
 #define VIVA_ERR_NOT_ACTIVE ((VivaStatus)7)
 #define VIVA_ERR_INTERNAL ((VivaStatus)8)
+#define VIVA_ERR_WRONG_PHASE ((VivaStatus)9)
 
 #define VIVA_ABI_MAJOR 1u
 #define VIVA_ABI_MINOR 1u
@@ -425,9 +433,15 @@ typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
    unloaded plugin. */
 typedef struct VivaKeyEvent VivaKeyEvent;
 typedef struct VivaFocusEvent VivaFocusEvent;
+typedef struct VivaPaintInfo VivaPaintInfo;
 typedef int32_t (VIVA_CALL *VivaKeyCallback)(uint64_t owner, uint64_t generation, const VivaKeyEvent *event, void *user);
 typedef void (VIVA_CALL *VivaFocusCallback)(uint64_t owner, uint64_t generation, const VivaFocusEvent *event, void *user);
 typedef void (VIVA_CALL *VivaDeferredCallback)(uint64_t owner, uint64_t generation, uint64_t token, void *user);
+
+/* Paint callbacks. ctx is a paint context valid only while the callback runs;
+   paint operations reject it once it returns and reject any other phase. */
+typedef VivaStatus (VIVA_CALL *VivaPaintCallback)(VivaCtx ctx, uint64_t owner, uint64_t generation,
+                                                   const VivaPaintInfo *info, void *user);
 
 `)
 	for _, s := range structs {
@@ -564,6 +578,30 @@ static inline VivaStatus viva_after(VivaCall call, uint64_t owner, uint64_t gene
 static inline VivaStatus viva_cancel_after(VivaCall call, uint64_t owner, uint64_t generation, uint64_t token) {
     VivaCancelAfterArgs args = {(uint32_t)sizeof(VivaCancelAfterArgs), 0u, owner, generation, token};
     return call((VivaCtx)0, VIVA_OP_CANCEL_AFTER, &args, NULL);
+}
+
+static inline VivaStatus viva_draw(VivaCall call, VivaCtx ctx, const VivaDrawArgs *draw) {
+    return call(ctx, VIVA_OP_DRAW, draw, NULL);
+}
+
+static inline VivaStatus viva_paint_rect(VivaCall call, VivaCtx ctx, const VivaPaintRectArgs *rect) {
+    return call(ctx, VIVA_OP_PAINT_RECT, rect, NULL);
+}
+
+static inline VivaStatus viva_paint_rounded(VivaCall call, VivaCtx ctx, const VivaPaintRoundedArgs *rounded) {
+    return call(ctx, VIVA_OP_PAINT_ROUNDED, rounded, NULL);
+}
+
+static inline VivaStatus viva_paint_path(VivaCall call, VivaCtx ctx, const VivaPaintPathArgs *path) {
+    return call(ctx, VIVA_OP_PAINT_PATH, path, NULL);
+}
+
+static inline VivaStatus viva_paint_text(VivaCall call, VivaCtx ctx, const VivaPaintTextArgs *text) {
+    return call(ctx, VIVA_OP_PAINT_TEXT, text, NULL);
+}
+
+static inline VivaStatus viva_paint_image(VivaCall call, VivaCtx ctx, const VivaPaintImageArgs *image) {
+    return call(ctx, VIVA_OP_PAINT_IMAGE, image, NULL);
 }
 
 /* The ABI is checked at compile time: a plugin built against a different

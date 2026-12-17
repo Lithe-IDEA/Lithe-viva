@@ -31,6 +31,12 @@ const (
 	opControl       = uint32(66)
 	opAfter         = uint32(67)
 	opCancelAfter   = uint32(68)
+	opDraw          = uint32(192)
+	opPaintRect     = uint32(193)
+	opPaintRounded  = uint32(194)
+	opPaintPath     = uint32(195)
+	opPaintText     = uint32(196)
+	opPaintImage    = uint32(197)
 )
 
 // dispatch is the one entry a plugin calls for everything it declares. Both
@@ -86,6 +92,18 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiAfter(args, out)
 	case opCancelAfter:
 		return apiCancelAfter(args)
+	case opDraw:
+		return apiDraw(ctx, args, callerThread)
+	case opPaintRect:
+		return apiPaintRect(ctx, args, callerThread)
+	case opPaintRounded:
+		return apiPaintRounded(ctx, args, callerThread)
+	case opPaintPath:
+		return apiPaintPath(ctx, args, callerThread)
+	case opPaintText:
+		return apiPaintText(ctx, args, callerThread)
+	case opPaintImage:
+		return apiPaintImage(ctx, args, callerThread)
 	default:
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg

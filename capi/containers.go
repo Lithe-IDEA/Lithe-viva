@@ -32,6 +32,7 @@ func apiContainer(ctx uint64, kind containerKind, argsPtr unsafe.Pointer, caller
 	}
 	layout, hasLayout := s.takeLayout()
 	style, hasStyle := s.takeStyle()
+	draw, hasDraw := s.takeDraw()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -72,6 +73,7 @@ func apiContainer(ctx uint64, kind containerKind, argsPtr unsafe.Pointer, caller
 	if code = s.applyFocus(box, args.key); code != statusOK {
 		return code
 	}
+	box = s.applyDraw(box, draw, hasDraw)
 	if args.children == 0 {
 		return statusOK
 	}
@@ -130,6 +132,7 @@ func apiLeaf(ctx uint64, kind leafKind, argsPtr unsafe.Pointer, callerThread int
 	}
 	layout, hasLayout := s.takeLayout()
 	style, hasStyle := s.takeStyle()
+	draw, hasDraw := s.takeDraw()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -158,6 +161,7 @@ func apiLeaf(ctx uint64, kind leafKind, argsPtr unsafe.Pointer, callerThread int
 	if hasStyle {
 		box = applyStyle(box, style)
 	}
+	box = s.applyDraw(box, draw, hasDraw)
 	return statusOK
 }
 

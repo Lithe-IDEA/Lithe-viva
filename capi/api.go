@@ -34,6 +34,7 @@ func apiText(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	}
 	layout, hasLayout := s.takeLayout()
 	style, hasStyle := s.takeStyle()
+	draw, hasDraw := s.takeDraw()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -57,6 +58,7 @@ func apiText(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	if hasStyle {
 		box = applyStyle(box, style)
 	}
+	box = s.applyDraw(box, draw, hasDraw)
 	return statusOK
 }
 
@@ -73,6 +75,7 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	}
 	layout, hasLayout := s.takeLayout()
 	style, hasStyle := s.takeStyle()
+	draw, hasDraw := s.takeDraw()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -102,6 +105,7 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	if code = s.applyFocus(button, key); code != statusOK {
 		return code
 	}
+	button = s.applyDraw(button, draw, hasDraw)
 	if button.Clicked() {
 		clicked = 1
 	}

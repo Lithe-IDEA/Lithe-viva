@@ -323,6 +323,9 @@ func (i *Instance) draw() error {
 	if s.rejectPendingFocus() {
 		return errors.New("capi: focus was left pending when draw returned")
 	}
+	if s.rejectPendingDraw() {
+		return errors.New("capi: draw was left pending when draw returned")
+	}
 	if status != statusOK {
 		return fmt.Errorf("capi: plugin draw returned %s", Status(status))
 	}
