@@ -239,6 +239,12 @@ type counters struct {
 	control             atomic.Int64
 	key                 atomic.Int64
 	focus               atomic.Int64
+	tooltip             atomic.Int64
+	menu                atomic.Int64
+	contextMenu         atomic.Int64
+	menuRow             atomic.Int64
+	popover             atomic.Int64
+	dialog              atomic.Int64
 	childCallbacks      atomic.Int64
 	rejectedStale       atomic.Int64
 	rejectedWrongThread atomic.Int64

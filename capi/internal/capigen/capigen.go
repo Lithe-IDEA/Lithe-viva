@@ -563,6 +563,32 @@ static inline VivaStatus viva_cancel_after(VivaCall call, uint64_t owner, uint64
     return call((VivaCtx)0, VIVA_OP_CANCEL_AFTER, &args, NULL);
 }
 
+static inline VivaStatus viva_tooltip(VivaCall call, VivaCtx ctx, uint32_t side, const char *text, uint32_t len) {
+    VivaStr str = {text, len, 0u};
+    VivaTooltipArgs args = {(uint32_t)sizeof(VivaTooltipArgs), side, &str};
+    return call(ctx, VIVA_OP_TOOLTIP, &args, NULL);
+}
+
+static inline VivaStatus viva_menu(VivaCall call, VivaCtx ctx, const VivaMenuArgs *args, uint32_t *state) {
+    return call(ctx, VIVA_OP_MENU, args, state);
+}
+
+static inline VivaStatus viva_context_menu(VivaCall call, VivaCtx ctx, const VivaContextMenuArgs *args) {
+    return call(ctx, VIVA_OP_CONTEXT_MENU, args, NULL);
+}
+
+static inline VivaStatus viva_menu_row(VivaCall call, VivaCtx ctx, const VivaMenuRowArgs *args, uint32_t *clicked) {
+    return call(ctx, VIVA_OP_MENU_ROW, args, clicked);
+}
+
+static inline VivaStatus viva_popover(VivaCall call, VivaCtx ctx, const VivaPopoverArgs *args, uint32_t *state) {
+    return call(ctx, VIVA_OP_POPOVER, args, state);
+}
+
+static inline VivaStatus viva_dialog(VivaCall call, VivaCtx ctx, const VivaDialogArgs *args, uint32_t *state) {
+    return call(ctx, VIVA_OP_DIALOG, args, state);
+}
+
 /* The ABI is checked at compile time: a plugin built against a different
    layout of these structs does not compile. */
 #if defined(__cplusplus)

@@ -74,6 +74,29 @@ type Instance struct {
 	// a draw and are cancelled when the slot drains.
 	deferredMu sync.Mutex
 	deferred   map[uint64]*deferredEntry
+
+	// overlayMu guards the host-owned open bools of this slot's menus,
+	// popovers and dialogs. Viva keeps the pointer across paints, so the bool
+	// lives here instead of in the plugin.
+	overlayMu sync.Mutex
+	overlays  map[overlayKey]*overlayState
+}
+
+type overlayKind uint8
+
+const (
+	overlayMenu overlayKind = iota
+	overlayPopover
+	overlayDialog
+)
+
+type overlayKey struct {
+	kind overlayKind
+	key  uint32
+}
+
+type overlayState struct {
+	open bool
 }
 
 var (
@@ -323,6 +346,9 @@ func (i *Instance) draw() error {
 	if s.rejectPendingFocus() {
 		return errors.New("capi: focus was left pending when draw returned")
 	}
+	if s.rejectPendingTooltip() {
+		return errors.New("capi: tooltip was left pending when draw returned")
+	}
 	if status != statusOK {
 		return fmt.Errorf("capi: plugin draw returned %s", Status(status))
 	}
@@ -387,6 +413,7 @@ func (i *Instance) disableLocked() error {
 	i.active.Store(false)
 	i.leaseMu.Unlock()
 	i.cancelAllDeferred()
+	i.clearOverlays()
 	i.resetFocus()
 	deadline := time.Now().Add(2 * time.Second)
 	for {

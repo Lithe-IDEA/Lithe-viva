@@ -288,6 +288,7 @@ func apiButtonVariant(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int6
 	}
 	layout, hasLayout := s.takeLayout()
 	style, hasStyle := s.takeStyle()
+	tip, hasTip := s.takeTooltip()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -312,9 +313,13 @@ func apiButtonVariant(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int6
 	if hasStyle {
 		button = applyStyle(button, style)
 	}
+	if button, code = s.applyTooltip(button, tip, hasTip); code != statusOK {
+		return code
+	}
 	if code = s.applyFocus(button, key); code != statusOK {
 		return code
 	}
+	s.recordAnchor(key, button)
 	stats.buttonVariant.Add(1)
 	clicked := uint32(0)
 	if button.Clicked() {

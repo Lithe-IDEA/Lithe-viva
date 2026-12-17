@@ -31,6 +31,12 @@ const (
 	opControl       = uint32(66)
 	opAfter         = uint32(67)
 	opCancelAfter   = uint32(68)
+	opTooltip       = uint32(160)
+	opMenu          = uint32(161)
+	opContextMenu   = uint32(162)
+	opMenuRow       = uint32(163)
+	opPopover       = uint32(164)
+	opDialog        = uint32(165)
 )
 
 // dispatch is the one entry a plugin calls for everything it declares. Both
@@ -86,6 +92,18 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiAfter(args, out)
 	case opCancelAfter:
 		return apiCancelAfter(args)
+	case opTooltip:
+		return apiTooltip(ctx, args, callerThread)
+	case opMenu:
+		return apiMenu(ctx, args, out, callerThread)
+	case opContextMenu:
+		return apiContextMenu(ctx, args, callerThread)
+	case opMenuRow:
+		return apiMenuRow(ctx, args, out, callerThread)
+	case opPopover:
+		return apiPopover(ctx, args, out, callerThread)
+	case opDialog:
+		return apiDialog(ctx, args, out, callerThread)
 	default:
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg
