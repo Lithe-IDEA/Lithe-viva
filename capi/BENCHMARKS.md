@@ -227,3 +227,55 @@ purego backend from 5338 to 1022 allocs/frame (-80.9%) and from 189 KB to
 42 KB/frame, and the cgo backend from 1004 to 8 allocs/frame. The remaining
 partial cost is the host draw entry, the 333 memo hits and the one row's
 declarations; the untouched rows never cross the ABI again.
+
+## Virtualized List benchmark (roadmap 06)
+
+`BenchmarkListFrame` measures a fixed 520×420 page holding a `Go tick` text and
+one virtualized List whose row is 32 px high with a single 320 px button
+(`Row N`). The plugin is `testdata/viva_list_client.c`, declaring row count and
+row height through `VIVA_OP_LIST` and borrowing its row callback for the
+declaration only. Every frame declares the List afresh: the Go variant paints
+its normal `ui.List`, the C variant calls `slot.Draw()` without a Memo wrapper,
+so both pay for the visible range plus `VIVA_LIST_OVERSCAN` on each side. The
+row count is varied between 1,000 and 1,000,000 to show that the per-frame cost
+does not follow the total row count.
+
+`TestBenchListParity` checks both declarations paint the same visible row
+labels.
+
+```sh
+GOFLAGS=-p=2 go test -run '^$' -bench '^BenchmarkListFrame$' -benchmem -count=5 ./capi/
+GOFLAGS=-p=2 go test -run '^$' -bench '^BenchmarkListFrame$' -benchmem -count=5 -tags capi_cgo ./capi/
+```
+
+### Default build (purego backend)
+
+| Rows | Variant | µs/frame (median) | B/frame | allocs/frame |
+|---:|---|---:|---:|---:|
+| 1,000 | go | 36.5 | 111 | 15 |
+| 1,000 | purego | 67.4 | 6,127 | 143 |
+| 1,000,000 | go | 36.1 | 111 | 15 |
+| 1,000,000 | purego | 58.0 | 6,121 | 142 |
+
+### `-tags capi_cgo` build (cgo backend)
+
+| Rows | Variant | µs/frame (median) | B/frame | allocs/frame |
+|---:|---|---:|---:|---:|
+| 1,000 | go | 35.3 | 111 | 15 |
+| 1,000 | cgo | 47.8 | 2,033 | 40 |
+| 1,000,000 | go | 22.0 | 111 | 15 |
+| 1,000,000 | cgo | 24.1 | 2,032 | 40 |
+
+Observations:
+
+- Raising the List from 1,000 to 1,000,000 rows leaves allocations and
+  callback count flat: the host calls the row callback only for the visible
+  range plus the two-row overscan on each side. The wall-time differences
+  between the two row counts are dominated by machine load; allocation counts
+  are identical apart from the purego callback path's small variation.
+- Every frame stays in tens of microseconds for both Go and C declarations.
+  Purego pays about 140 allocations per frame (the reflect-based callback path
+  already documented above) against 40 for cgo, while Go allocates 15.
+- The plugin path allocates per frame only for its test client's row payload
+  and the labels it builds in C; the host keeps no plugin pointer, row callback
+  or row data across draws.

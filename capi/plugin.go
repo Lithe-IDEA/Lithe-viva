@@ -94,6 +94,24 @@ type Instance struct {
 	dragMu      sync.Mutex
 	dragSources map[gfx.ID]dragSourceRecord
 	dragState   *ui.DragState
+
+	// The fields below are touched only on the UI thread while a slot is
+	// active. scrolls keeps host-owned scroll bookkeeping per stable element
+	// identity across gaps, disable and enable. drawTargets maps explicit
+	// string keys to the Boxes and host paths of the current draw and is
+	// cleared each draw.
+	drawSeq     uint64
+	scrolls     map[string]*scrollEntry
+	lists       map[string]*listEntry
+	drawTargets map[string][]drawTarget
+}
+
+// drawTarget is one explicit string-keyed element of the current draw. path
+// is the element keys of its enclosing scopes from the slot root, so a
+// Scroll-to-key resolves only keys declared inside that Scroll area.
+type drawTarget struct {
+	box  ui.Box
+	path []uint32
 }
 
 type overlayKind uint8
@@ -338,6 +356,8 @@ func (i *Instance) draw() error {
 	defer i.leave()
 	lifecycle := i.lifecycleGen.Load()
 	epoch := i.drawEpoch.Add(1)
+	i.drawSeq++
+	i.drawTargets = make(map[string][]drawTarget, 8)
 	i.beginFocusDraw()
 	s := &scope{
 		inst:      i,

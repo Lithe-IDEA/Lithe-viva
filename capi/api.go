@@ -97,6 +97,7 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	stats.button.Add(1)
 	clicked := uint32(0)
 	button := ui.Button(label)
+	s.noteTarget(button)
 	if hasLayout {
 		button = applyLayout(button, layout)
 	}

@@ -5,6 +5,7 @@ package capi
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 
@@ -71,6 +72,16 @@ type scope struct {
 
 	// menu is the MenuItems currently being declared by VIVA_OP_MENU_ROW.
 	menu *ui.MenuItems
+
+	// keyPath is the numeric element keys from the slot root to this scope,
+	// and lastKey is the key of the element most recently named by setKey.
+	// scrolls maps a Scroll key declared in this scope during this draw to its
+	// handle, so VIVA_OP_SCROLL_TO and VIVA_OP_SCROLL_TO_KEY can address it.
+	keyPath       []uint32
+	lastKey       uint32
+	lastStringKey string
+	scrolls       map[string]*scrollHandle
+	listSeen      map[string]bool
 }
 
 type anchorKey struct {
@@ -311,6 +322,45 @@ func (s *scope) takeFocus() (focusValues, bool) {
 	return f, true
 }
 
+func (s *scope) callListRow(fn, user uintptr, index, key uint32) (status int32) {
+	if s.depth >= maxDepth {
+		stats.rejectedLimit.Add(1)
+		return statusLimit
+	}
+	if !s.inst.enter() {
+		stats.rejectedInactive.Add(1)
+		stats.callsAfterStop.Add(1)
+		return statusNotActive
+	}
+	s.depth++
+	s.keyPath = append(s.keyPath, key)
+	defer func() { s.keyPath = s.keyPath[:len(s.keyPath)-1] }()
+	if d := int64(s.depth); d > stats.maxDepth.Load() {
+		stats.maxDepth.Store(d)
+	}
+	stats.listRows.Add(1)
+	func() {
+		defer guard(&status, "list row")
+		status = callFour(fn, s.ctx, uint64(user), uint64(index), uint64(key))
+	}()
+	dangling := s.rejectPendingLayout()
+	if s.rejectPendingStyle() {
+		dangling = true
+	}
+	if s.rejectPendingKey() {
+		dangling = true
+	}
+	if s.rejectPendingFocus() {
+		dangling = true
+	}
+	if dangling && status == statusOK {
+		status = statusInvalidArg
+	}
+	s.depth--
+	s.inst.leave()
+	return status
+}
+
 func (s *scope) rejectPendingFocus() bool {
 	if !s.hasFocus {
 		return false
@@ -393,9 +443,12 @@ func (s *scope) beginElement() int32 {
 // among its parent's children, where the key is already unique, so the numeric
 // key goes straight to ui.KeyInt without building a string per declaration.
 func (s *scope) setKey(key uint32) {
+	s.lastKey = key
+	s.lastStringKey = ""
 	if s.hasPendingKey {
 		name := s.pendingKey
 		s.dropKey()
+		s.lastStringKey = name
 		if s.depth == 0 {
 			name = s.inst.mountKey + ":" + name
 		}
@@ -447,6 +500,105 @@ func (s *scope) popPath() {
 	}
 }
 
+// noteTarget remembers the Box and enclosing path of an element named by an
+// explicit string key in this draw, so a pending VIVA_OP_SCROLL_TO_KEY can
+// find it while the paint still has valid Boxes. The map is cleared at the
+// next draw.
+func (s *scope) noteTarget(box ui.Box) {
+	if s.lastStringKey == "" {
+		return
+	}
+	name := s.lastStringKey
+	s.lastStringKey = ""
+	s.recordTarget(name, box)
+}
+
+// recordTarget stores a target under a key captured before a nested callback
+// could overwrite lastStringKey (a List declares its rows inside its call).
+func (s *scope) recordTarget(name string, box ui.Box) {
+	if name == "" {
+		return
+	}
+	if s.inst.drawTargets == nil {
+		s.inst.drawTargets = make(map[string][]drawTarget, 8)
+	}
+	path := append([]uint32(nil), s.keyPath...)
+	s.inst.drawTargets[name] = append(s.inst.drawTargets[name], drawTarget{box: box, path: path})
+}
+
+// takeStringKey consumes the explicit string key just applied by setKey.
+func (s *scope) takeStringKey() string {
+	name := s.lastStringKey
+	s.lastStringKey = ""
+	return name
+}
+
+// targetPath is the numeric path of the element with key below the current
+// scope, matching the prefix recordTarget stores for targets inside it.
+func (s *scope) targetPath(key uint32) []uint32 {
+	path := make([]uint32, 0, len(s.keyPath)+1)
+	path = append(path, s.keyPath...)
+	return append(path, key)
+}
+
+func pathHasPrefix(path, prefix []uint32) bool {
+	if len(path) < len(prefix) {
+		return false
+	}
+	for i := range prefix {
+		if path[i] != prefix[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// dropElementInputs consumes a pending key and focus when an element call is
+// rejected before it becomes an element, so they cannot leak to a sibling.
+func (s *scope) dropElementInputs() {
+	s.dropKey()
+	s.pendingFocus = focusValues{}
+	s.hasFocus = false
+}
+
+// scrollElementID is the host-owned identity of a Scroll area declared in this
+// scope with key. It depends only on the slot's stable mount key and the numeric
+// element keys on the path, so it is stable across paints, Memo copies and
+// disable/enable.
+func (s *scope) scrollElementID(key uint32) string {
+	return s.hostElementID("/scroll", key)
+}
+
+func (s *scope) listElementID(key uint32) string {
+	return s.hostElementID("/list", key)
+}
+
+func (s *scope) hostElementID(kind string, key uint32) string {
+	var b strings.Builder
+	b.WriteString(s.inst.mountKey)
+	b.WriteString(kind)
+	for _, k := range s.keyPath {
+		b.WriteByte('/')
+		b.WriteString(strconv.FormatUint(uint64(k), 10))
+	}
+	b.WriteByte('/')
+	b.WriteString(strconv.FormatUint(uint64(key), 10))
+	return b.String()
+}
+
+// relativeScrollKey names a Scroll area by the numeric element keys on the path
+// from the slot root, so nested areas with the same local key never collide in
+// the current scope's scroll declarations.
+func (s *scope) relativeScrollKey(key uint32) string {
+	var b strings.Builder
+	for _, k := range s.keyPath {
+		b.WriteString(strconv.FormatUint(uint64(k), 10))
+		b.WriteByte('/')
+	}
+	b.WriteString(strconv.FormatUint(uint64(key), 10))
+	return b.String()
+}
+
 // callChildren runs a plugin's children callback inside the container being
 // declared. It never lets a failure escape: the container's Children callback
 // returns normally, so the host's parent scope is restored whatever the plugin
@@ -465,6 +617,8 @@ func (s *scope) callChildren(children, user uintptr) (childStatus int32) {
 		return statusNotActive
 	}
 	s.depth++
+	s.keyPath = append(s.keyPath, s.lastKey)
+	defer func() { s.keyPath = s.keyPath[:len(s.keyPath)-1] }()
 	if d := int64(s.depth); d > stats.maxDepth.Load() {
 		stats.maxDepth.Store(d)
 	}

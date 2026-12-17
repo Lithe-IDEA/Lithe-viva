@@ -111,6 +111,20 @@ const (
 	inputSubmitted                 = uint32(8)
 	editSubmit                     = uint32(1)
 	editCancel                     = uint32(2)
+	scrollFlagScrollbars           = uint32(1)
+	scrollFlagAlwaysScrollbars     = uint32(2)
+	scrollFlagFollow               = uint32(4)
+	scrollFlagSetOffset            = uint32(8)
+	scrollFlagSetOffsetX           = uint32(16)
+	scrollFlagsAll                 = uint32(31)
+	scrollStateAtEnd               = uint32(1)
+	scrollStateAtEndX              = uint32(2)
+	scrollStateFollowing           = uint32(4)
+	scrollStateRestored            = uint32(8)
+	scrollStateMaskAll             = uint32(15)
+	scrollToY                      = uint32(1)
+	scrollToX                      = uint32(2)
+	scrollToAll                    = uint32(3)
 )
 
 // Go mirrors of the ABI structs. The header asserts the C layout and the
@@ -607,6 +621,59 @@ type editEventC struct {
 	Value    strC
 }
 
+type scrollArgsC struct {
+	Size      uint32
+	Key       uint32
+	Flags     uint32
+	Direction uint32
+	Grow      float32
+	Gap       float32
+	Offset    float32
+	OffsetX   float32
+	Children  uintptr
+	User      uintptr
+}
+
+type scrollStateC struct {
+	Size          uint32
+	Flags         uint32
+	Offset        float32
+	OffsetX       float32
+	Content       float32
+	Viewport      float32
+	ContentWidth  float32
+	ViewportWidth float32
+}
+
+type scrollToArgsC struct {
+	Size     uint32
+	Key      uint32
+	Flags    uint32
+	Reserved uint32
+	Offset   float32
+	OffsetX  float32
+}
+
+type scrollToKeyArgsC struct {
+	Size      uint32
+	Key       uint32
+	Flags     uint32
+	Reserved  uint32
+	TargetKey uintptr
+}
+
+type listArgsC struct {
+	Size        uint32
+	Key         uint32
+	Flags       uint32
+	RowCount    uint32
+	Grow        float32
+	RowHeight   float32
+	Reserved    uint32
+	RowCallback uintptr
+	User        uintptr
+}
+
 const (
 	abiSizeVivaStr                           = 16
 	abiOffsetVivaStrData                     = 0
@@ -1000,6 +1067,49 @@ const (
 	abiOffsetVivaEditEventAction             = 8
 	abiOffsetVivaEditEventReserved           = 12
 	abiOffsetVivaEditEventValue              = 16
+	abiSizeVivaScrollArgs                    = 48
+	abiOffsetVivaScrollArgsSize              = 0
+	abiOffsetVivaScrollArgsKey               = 4
+	abiOffsetVivaScrollArgsFlags             = 8
+	abiOffsetVivaScrollArgsDirection         = 12
+	abiOffsetVivaScrollArgsGrow              = 16
+	abiOffsetVivaScrollArgsGap               = 20
+	abiOffsetVivaScrollArgsOffset            = 24
+	abiOffsetVivaScrollArgsOffsetX           = 28
+	abiOffsetVivaScrollArgsChildren          = 32
+	abiOffsetVivaScrollArgsUser              = 40
+	abiSizeVivaScrollState                   = 32
+	abiOffsetVivaScrollStateSize             = 0
+	abiOffsetVivaScrollStateFlags            = 4
+	abiOffsetVivaScrollStateOffset           = 8
+	abiOffsetVivaScrollStateOffsetX          = 12
+	abiOffsetVivaScrollStateContent          = 16
+	abiOffsetVivaScrollStateViewport         = 20
+	abiOffsetVivaScrollStateContentWidth     = 24
+	abiOffsetVivaScrollStateViewportWidth    = 28
+	abiSizeVivaScrollToArgs                  = 24
+	abiOffsetVivaScrollToArgsSize            = 0
+	abiOffsetVivaScrollToArgsKey             = 4
+	abiOffsetVivaScrollToArgsFlags           = 8
+	abiOffsetVivaScrollToArgsReserved        = 12
+	abiOffsetVivaScrollToArgsOffset          = 16
+	abiOffsetVivaScrollToArgsOffsetX         = 20
+	abiSizeVivaScrollToKeyArgs               = 24
+	abiOffsetVivaScrollToKeyArgsSize         = 0
+	abiOffsetVivaScrollToKeyArgsKey          = 4
+	abiOffsetVivaScrollToKeyArgsFlags        = 8
+	abiOffsetVivaScrollToKeyArgsReserved     = 12
+	abiOffsetVivaScrollToKeyArgsTargetKey    = 16
+	abiSizeVivaListArgs                      = 48
+	abiOffsetVivaListArgsSize                = 0
+	abiOffsetVivaListArgsKey                 = 4
+	abiOffsetVivaListArgsFlags               = 8
+	abiOffsetVivaListArgsRowCount            = 12
+	abiOffsetVivaListArgsGrow                = 16
+	abiOffsetVivaListArgsRowHeight           = 20
+	abiOffsetVivaListArgsReserved            = 24
+	abiOffsetVivaListArgsRowCallback         = 32
+	abiOffsetVivaListArgsUser                = 40
 )
 
 // Compile-time size and offset assertions. A negative array length fails to
@@ -1789,4 +1899,90 @@ var (
 	_ [int(unsafe.Offsetof(editEventC{}.Reserved)) - abiOffsetVivaEditEventReserved]struct{}
 	_ [abiOffsetVivaEditEventValue - int(unsafe.Offsetof(editEventC{}.Value))]struct{}
 	_ [int(unsafe.Offsetof(editEventC{}.Value)) - abiOffsetVivaEditEventValue]struct{}
+	_ [abiSizeVivaScrollArgs - int(unsafe.Sizeof(scrollArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(scrollArgsC{})) - abiSizeVivaScrollArgs]struct{}
+	_ [abiOffsetVivaScrollArgsSize - int(unsafe.Offsetof(scrollArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Size)) - abiOffsetVivaScrollArgsSize]struct{}
+	_ [abiOffsetVivaScrollArgsKey - int(unsafe.Offsetof(scrollArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Key)) - abiOffsetVivaScrollArgsKey]struct{}
+	_ [abiOffsetVivaScrollArgsFlags - int(unsafe.Offsetof(scrollArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Flags)) - abiOffsetVivaScrollArgsFlags]struct{}
+	_ [abiOffsetVivaScrollArgsDirection - int(unsafe.Offsetof(scrollArgsC{}.Direction))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Direction)) - abiOffsetVivaScrollArgsDirection]struct{}
+	_ [abiOffsetVivaScrollArgsGrow - int(unsafe.Offsetof(scrollArgsC{}.Grow))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Grow)) - abiOffsetVivaScrollArgsGrow]struct{}
+	_ [abiOffsetVivaScrollArgsGap - int(unsafe.Offsetof(scrollArgsC{}.Gap))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Gap)) - abiOffsetVivaScrollArgsGap]struct{}
+	_ [abiOffsetVivaScrollArgsOffset - int(unsafe.Offsetof(scrollArgsC{}.Offset))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Offset)) - abiOffsetVivaScrollArgsOffset]struct{}
+	_ [abiOffsetVivaScrollArgsOffsetX - int(unsafe.Offsetof(scrollArgsC{}.OffsetX))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.OffsetX)) - abiOffsetVivaScrollArgsOffsetX]struct{}
+	_ [abiOffsetVivaScrollArgsChildren - int(unsafe.Offsetof(scrollArgsC{}.Children))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Children)) - abiOffsetVivaScrollArgsChildren]struct{}
+	_ [abiOffsetVivaScrollArgsUser - int(unsafe.Offsetof(scrollArgsC{}.User))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.User)) - abiOffsetVivaScrollArgsUser]struct{}
+	_ [abiSizeVivaScrollState - int(unsafe.Sizeof(scrollStateC{}))]struct{}
+	_ [int(unsafe.Sizeof(scrollStateC{})) - abiSizeVivaScrollState]struct{}
+	_ [abiOffsetVivaScrollStateSize - int(unsafe.Offsetof(scrollStateC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.Size)) - abiOffsetVivaScrollStateSize]struct{}
+	_ [abiOffsetVivaScrollStateFlags - int(unsafe.Offsetof(scrollStateC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.Flags)) - abiOffsetVivaScrollStateFlags]struct{}
+	_ [abiOffsetVivaScrollStateOffset - int(unsafe.Offsetof(scrollStateC{}.Offset))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.Offset)) - abiOffsetVivaScrollStateOffset]struct{}
+	_ [abiOffsetVivaScrollStateOffsetX - int(unsafe.Offsetof(scrollStateC{}.OffsetX))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.OffsetX)) - abiOffsetVivaScrollStateOffsetX]struct{}
+	_ [abiOffsetVivaScrollStateContent - int(unsafe.Offsetof(scrollStateC{}.Content))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.Content)) - abiOffsetVivaScrollStateContent]struct{}
+	_ [abiOffsetVivaScrollStateViewport - int(unsafe.Offsetof(scrollStateC{}.Viewport))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.Viewport)) - abiOffsetVivaScrollStateViewport]struct{}
+	_ [abiOffsetVivaScrollStateContentWidth - int(unsafe.Offsetof(scrollStateC{}.ContentWidth))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.ContentWidth)) - abiOffsetVivaScrollStateContentWidth]struct{}
+	_ [abiOffsetVivaScrollStateViewportWidth - int(unsafe.Offsetof(scrollStateC{}.ViewportWidth))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.ViewportWidth)) - abiOffsetVivaScrollStateViewportWidth]struct{}
+	_ [abiSizeVivaScrollToArgs - int(unsafe.Sizeof(scrollToArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(scrollToArgsC{})) - abiSizeVivaScrollToArgs]struct{}
+	_ [abiOffsetVivaScrollToArgsSize - int(unsafe.Offsetof(scrollToArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(scrollToArgsC{}.Size)) - abiOffsetVivaScrollToArgsSize]struct{}
+	_ [abiOffsetVivaScrollToArgsKey - int(unsafe.Offsetof(scrollToArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(scrollToArgsC{}.Key)) - abiOffsetVivaScrollToArgsKey]struct{}
+	_ [abiOffsetVivaScrollToArgsFlags - int(unsafe.Offsetof(scrollToArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(scrollToArgsC{}.Flags)) - abiOffsetVivaScrollToArgsFlags]struct{}
+	_ [abiOffsetVivaScrollToArgsReserved - int(unsafe.Offsetof(scrollToArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(scrollToArgsC{}.Reserved)) - abiOffsetVivaScrollToArgsReserved]struct{}
+	_ [abiOffsetVivaScrollToArgsOffset - int(unsafe.Offsetof(scrollToArgsC{}.Offset))]struct{}
+	_ [int(unsafe.Offsetof(scrollToArgsC{}.Offset)) - abiOffsetVivaScrollToArgsOffset]struct{}
+	_ [abiOffsetVivaScrollToArgsOffsetX - int(unsafe.Offsetof(scrollToArgsC{}.OffsetX))]struct{}
+	_ [int(unsafe.Offsetof(scrollToArgsC{}.OffsetX)) - abiOffsetVivaScrollToArgsOffsetX]struct{}
+	_ [abiSizeVivaScrollToKeyArgs - int(unsafe.Sizeof(scrollToKeyArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(scrollToKeyArgsC{})) - abiSizeVivaScrollToKeyArgs]struct{}
+	_ [abiOffsetVivaScrollToKeyArgsSize - int(unsafe.Offsetof(scrollToKeyArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(scrollToKeyArgsC{}.Size)) - abiOffsetVivaScrollToKeyArgsSize]struct{}
+	_ [abiOffsetVivaScrollToKeyArgsKey - int(unsafe.Offsetof(scrollToKeyArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(scrollToKeyArgsC{}.Key)) - abiOffsetVivaScrollToKeyArgsKey]struct{}
+	_ [abiOffsetVivaScrollToKeyArgsFlags - int(unsafe.Offsetof(scrollToKeyArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(scrollToKeyArgsC{}.Flags)) - abiOffsetVivaScrollToKeyArgsFlags]struct{}
+	_ [abiOffsetVivaScrollToKeyArgsReserved - int(unsafe.Offsetof(scrollToKeyArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(scrollToKeyArgsC{}.Reserved)) - abiOffsetVivaScrollToKeyArgsReserved]struct{}
+	_ [abiOffsetVivaScrollToKeyArgsTargetKey - int(unsafe.Offsetof(scrollToKeyArgsC{}.TargetKey))]struct{}
+	_ [int(unsafe.Offsetof(scrollToKeyArgsC{}.TargetKey)) - abiOffsetVivaScrollToKeyArgsTargetKey]struct{}
+	_ [abiSizeVivaListArgs - int(unsafe.Sizeof(listArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(listArgsC{})) - abiSizeVivaListArgs]struct{}
+	_ [abiOffsetVivaListArgsSize - int(unsafe.Offsetof(listArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.Size)) - abiOffsetVivaListArgsSize]struct{}
+	_ [abiOffsetVivaListArgsKey - int(unsafe.Offsetof(listArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.Key)) - abiOffsetVivaListArgsKey]struct{}
+	_ [abiOffsetVivaListArgsFlags - int(unsafe.Offsetof(listArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.Flags)) - abiOffsetVivaListArgsFlags]struct{}
+	_ [abiOffsetVivaListArgsRowCount - int(unsafe.Offsetof(listArgsC{}.RowCount))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.RowCount)) - abiOffsetVivaListArgsRowCount]struct{}
+	_ [abiOffsetVivaListArgsGrow - int(unsafe.Offsetof(listArgsC{}.Grow))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.Grow)) - abiOffsetVivaListArgsGrow]struct{}
+	_ [abiOffsetVivaListArgsRowHeight - int(unsafe.Offsetof(listArgsC{}.RowHeight))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.RowHeight)) - abiOffsetVivaListArgsRowHeight]struct{}
+	_ [abiOffsetVivaListArgsReserved - int(unsafe.Offsetof(listArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.Reserved)) - abiOffsetVivaListArgsReserved]struct{}
+	_ [abiOffsetVivaListArgsRowCallback - int(unsafe.Offsetof(listArgsC{}.RowCallback))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.RowCallback)) - abiOffsetVivaListArgsRowCallback]struct{}
+	_ [abiOffsetVivaListArgsUser - int(unsafe.Offsetof(listArgsC{}.User))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.User)) - abiOffsetVivaListArgsUser]struct{}
 )
