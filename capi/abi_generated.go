@@ -156,6 +156,40 @@ const (
 	layoutPhasePlaceWidth            = uint32(1)
 	layoutPhaseMeasureHeight         = uint32(2)
 	layoutPhasePlaceHeight           = uint32(3)
+	tableFlagStriped                 = uint32(1)
+	tableFlagFitHeadings             = uint32(2)
+	tableFlagMultiSelect             = uint32(4)
+	tableFlagCheckboxes              = uint32(8)
+	tableFlagsAll                    = uint32(15)
+	tableColumnSortable              = uint32(1)
+	tableColumnFilterable            = uint32(2)
+	tableColumnFiltered              = uint32(4)
+	tableColumnFlagsAll              = uint32(7)
+	tableAlignLeft                   = uint32(0)
+	tableAlignCenter                 = uint32(1)
+	tableAlignRight                  = uint32(2)
+	tableAlignMax                    = uint32(2)
+	tableSelectReplace               = uint32(0)
+	tableSelectToggle                = uint32(1)
+	tableSelectAdd                   = uint32(2)
+	tableSelectClear                 = uint32(3)
+	tableSelectMax                   = uint32(3)
+	tableSortNone                    = uint32(0)
+	tableSortAscending               = uint32(1)
+	tableSortDescending              = uint32(2)
+	tableSortMax                     = uint32(2)
+	tableFocusRow                    = uint32(0)
+	tableFocusClear                  = uint32(1)
+	tableFocusMax                    = uint32(1)
+	tableOutChanged                  = uint32(1)
+	tableOutClickedRow               = uint32(2)
+	tableOutClickedHeader            = uint32(4)
+	tableOutClickedFilter            = uint32(8)
+	tableOutFocused                  = uint32(16)
+	tableOutSortChanged              = uint32(32)
+	tableMaxColumns                  = uint32(64)
+	tableMaxRows                     = uint32(4096)
+	tableMaxCells                    = uint32(65536)
 )
 
 // Go mirrors of the ABI structs. The header asserts the C layout and the
@@ -839,6 +873,19 @@ type layoutQueryArgsC struct {
 	Reserved uint32
 }
 
+type tableArgsC struct {
+	Size          uint32
+	Key           uint32
+	Flags         uint32
+	RowCount      uint32
+	ColumnCount   uint32
+	FrozenColumns uint32
+	RowHeight     float32
+	FontSize      float32
+	CellPadding   float32
+	Reserved      uint32
+}
+
 type layoutChildArgsC struct {
 	Size  uint32
 	Index uint32
@@ -848,6 +895,95 @@ type layoutSetArgsC struct {
 	Size  uint32
 	Index uint32
 	Value float32
+}
+
+type tableColumnArgsC struct {
+	Size      uint32
+	Alignment uint32
+	Flags     uint32
+	Reserved  uint32
+	Key       uint64
+	Width     float32
+	Inset     float32
+	EndInset  float32
+	Reserved2 uint32
+	Title     uintptr
+}
+
+type tableRowArgsC struct {
+	Size      uint32
+	CellCount uint32
+	Reserved  uint32
+	Reserved2 uint32
+	Key       uint64
+	Cells     uintptr
+}
+
+type tableEndArgsC struct {
+	Size     uint32
+	Reserved uint32
+}
+
+type tableOutC struct {
+	Size             uint32
+	Flags            uint32
+	RowCount         uint32
+	ColumnCount      uint32
+	SelectedCount    uint32
+	SortDirection    uint32
+	SelectedRow      int32
+	FocusedRow       int32
+	SortColumn       int32
+	ClickedRow       int32
+	ClickedColumn    int32
+	ClickedFilter    int32
+	Reserved         uint32
+	SelectedKey      uint64
+	FocusedKey       uint64
+	SortColumnKey    uint64
+	ClickedRowKey    uint64
+	ClickedColumnKey uint64
+	ClickedFilterKey uint64
+}
+
+type tableSelectArgsC struct {
+	Size      uint32
+	Key       uint32
+	Mode      uint32
+	Reserved  uint32
+	RowKey    uint64
+	RowIndex  int32
+	Reserved2 uint32
+}
+
+type tableSortArgsC struct {
+	Size        uint32
+	Key         uint32
+	Direction   uint32
+	Reserved    uint32
+	ColumnKey   uint64
+	ColumnIndex int32
+	Reserved2   uint32
+}
+
+type tableFocusArgsC struct {
+	Size      uint32
+	Key       uint32
+	Mode      uint32
+	Reserved  uint32
+	RowKey    uint64
+	RowIndex  int32
+	Reserved2 uint32
+}
+
+type tableChosenArgsC struct {
+	Size      uint32
+	Key       uint32
+	Reserved  uint32
+	Reserved2 uint32
+	RowKey    uint64
+	RowIndex  int32
+	Reserved3 uint32
 }
 
 const (
@@ -1390,6 +1526,17 @@ const (
 	abiSizeVivaLayoutQueryArgs                    = 8
 	abiOffsetVivaLayoutQueryArgsSize              = 0
 	abiOffsetVivaLayoutQueryArgsReserved          = 4
+	abiSizeVivaTableArgs                          = 40
+	abiOffsetVivaTableArgsSize                    = 0
+	abiOffsetVivaTableArgsKey                     = 4
+	abiOffsetVivaTableArgsFlags                   = 8
+	abiOffsetVivaTableArgsRowCount                = 12
+	abiOffsetVivaTableArgsColumnCount             = 16
+	abiOffsetVivaTableArgsFrozenColumns           = 20
+	abiOffsetVivaTableArgsRowHeight               = 24
+	abiOffsetVivaTableArgsFontSize                = 28
+	abiOffsetVivaTableArgsCellPadding             = 32
+	abiOffsetVivaTableArgsReserved                = 36
 	abiSizeVivaLayoutChildArgs                    = 8
 	abiOffsetVivaLayoutChildArgsSize              = 0
 	abiOffsetVivaLayoutChildArgsIndex             = 4
@@ -1397,6 +1544,79 @@ const (
 	abiOffsetVivaLayoutSetArgsSize                = 0
 	abiOffsetVivaLayoutSetArgsIndex               = 4
 	abiOffsetVivaLayoutSetArgsValue               = 8
+	abiSizeVivaTableColumnArgs                    = 48
+	abiOffsetVivaTableColumnArgsSize              = 0
+	abiOffsetVivaTableColumnArgsAlignment         = 4
+	abiOffsetVivaTableColumnArgsFlags             = 8
+	abiOffsetVivaTableColumnArgsReserved          = 12
+	abiOffsetVivaTableColumnArgsKey               = 16
+	abiOffsetVivaTableColumnArgsWidth             = 24
+	abiOffsetVivaTableColumnArgsInset             = 28
+	abiOffsetVivaTableColumnArgsEndInset          = 32
+	abiOffsetVivaTableColumnArgsReserved2         = 36
+	abiOffsetVivaTableColumnArgsTitle             = 40
+	abiSizeVivaTableRowArgs                       = 32
+	abiOffsetVivaTableRowArgsSize                 = 0
+	abiOffsetVivaTableRowArgsCellCount            = 4
+	abiOffsetVivaTableRowArgsReserved             = 8
+	abiOffsetVivaTableRowArgsReserved2            = 12
+	abiOffsetVivaTableRowArgsKey                  = 16
+	abiOffsetVivaTableRowArgsCells                = 24
+	abiSizeVivaTableEndArgs                       = 8
+	abiOffsetVivaTableEndArgsSize                 = 0
+	abiOffsetVivaTableEndArgsReserved             = 4
+	abiSizeVivaTableOut                           = 104
+	abiOffsetVivaTableOutSize                     = 0
+	abiOffsetVivaTableOutFlags                    = 4
+	abiOffsetVivaTableOutRowCount                 = 8
+	abiOffsetVivaTableOutColumnCount              = 12
+	abiOffsetVivaTableOutSelectedCount            = 16
+	abiOffsetVivaTableOutSortDirection            = 20
+	abiOffsetVivaTableOutSelectedRow              = 24
+	abiOffsetVivaTableOutFocusedRow               = 28
+	abiOffsetVivaTableOutSortColumn               = 32
+	abiOffsetVivaTableOutClickedRow               = 36
+	abiOffsetVivaTableOutClickedColumn            = 40
+	abiOffsetVivaTableOutClickedFilter            = 44
+	abiOffsetVivaTableOutReserved                 = 48
+	abiOffsetVivaTableOutSelectedKey              = 56
+	abiOffsetVivaTableOutFocusedKey               = 64
+	abiOffsetVivaTableOutSortColumnKey            = 72
+	abiOffsetVivaTableOutClickedRowKey            = 80
+	abiOffsetVivaTableOutClickedColumnKey         = 88
+	abiOffsetVivaTableOutClickedFilterKey         = 96
+	abiSizeVivaTableSelectArgs                    = 32
+	abiOffsetVivaTableSelectArgsSize              = 0
+	abiOffsetVivaTableSelectArgsKey               = 4
+	abiOffsetVivaTableSelectArgsMode              = 8
+	abiOffsetVivaTableSelectArgsReserved          = 12
+	abiOffsetVivaTableSelectArgsRowKey            = 16
+	abiOffsetVivaTableSelectArgsRowIndex          = 24
+	abiOffsetVivaTableSelectArgsReserved2         = 28
+	abiSizeVivaTableSortArgs                      = 32
+	abiOffsetVivaTableSortArgsSize                = 0
+	abiOffsetVivaTableSortArgsKey                 = 4
+	abiOffsetVivaTableSortArgsDirection           = 8
+	abiOffsetVivaTableSortArgsReserved            = 12
+	abiOffsetVivaTableSortArgsColumnKey           = 16
+	abiOffsetVivaTableSortArgsColumnIndex         = 24
+	abiOffsetVivaTableSortArgsReserved2           = 28
+	abiSizeVivaTableFocusArgs                     = 32
+	abiOffsetVivaTableFocusArgsSize               = 0
+	abiOffsetVivaTableFocusArgsKey                = 4
+	abiOffsetVivaTableFocusArgsMode               = 8
+	abiOffsetVivaTableFocusArgsReserved           = 12
+	abiOffsetVivaTableFocusArgsRowKey             = 16
+	abiOffsetVivaTableFocusArgsRowIndex           = 24
+	abiOffsetVivaTableFocusArgsReserved2          = 28
+	abiSizeVivaTableChosenArgs                    = 32
+	abiOffsetVivaTableChosenArgsSize              = 0
+	abiOffsetVivaTableChosenArgsKey               = 4
+	abiOffsetVivaTableChosenArgsReserved          = 8
+	abiOffsetVivaTableChosenArgsReserved2         = 12
+	abiOffsetVivaTableChosenArgsRowKey            = 16
+	abiOffsetVivaTableChosenArgsRowIndex          = 24
+	abiOffsetVivaTableChosenArgsReserved3         = 28
 )
 
 // Compile-time size and offset assertions. A negative array length fails to
@@ -2480,6 +2700,28 @@ var (
 	_ [int(unsafe.Offsetof(layoutQueryArgsC{}.Size)) - abiOffsetVivaLayoutQueryArgsSize]struct{}
 	_ [abiOffsetVivaLayoutQueryArgsReserved - int(unsafe.Offsetof(layoutQueryArgsC{}.Reserved))]struct{}
 	_ [int(unsafe.Offsetof(layoutQueryArgsC{}.Reserved)) - abiOffsetVivaLayoutQueryArgsReserved]struct{}
+	_ [abiSizeVivaTableArgs - int(unsafe.Sizeof(tableArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(tableArgsC{})) - abiSizeVivaTableArgs]struct{}
+	_ [abiOffsetVivaTableArgsSize - int(unsafe.Offsetof(tableArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(tableArgsC{}.Size)) - abiOffsetVivaTableArgsSize]struct{}
+	_ [abiOffsetVivaTableArgsKey - int(unsafe.Offsetof(tableArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(tableArgsC{}.Key)) - abiOffsetVivaTableArgsKey]struct{}
+	_ [abiOffsetVivaTableArgsFlags - int(unsafe.Offsetof(tableArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(tableArgsC{}.Flags)) - abiOffsetVivaTableArgsFlags]struct{}
+	_ [abiOffsetVivaTableArgsRowCount - int(unsafe.Offsetof(tableArgsC{}.RowCount))]struct{}
+	_ [int(unsafe.Offsetof(tableArgsC{}.RowCount)) - abiOffsetVivaTableArgsRowCount]struct{}
+	_ [abiOffsetVivaTableArgsColumnCount - int(unsafe.Offsetof(tableArgsC{}.ColumnCount))]struct{}
+	_ [int(unsafe.Offsetof(tableArgsC{}.ColumnCount)) - abiOffsetVivaTableArgsColumnCount]struct{}
+	_ [abiOffsetVivaTableArgsFrozenColumns - int(unsafe.Offsetof(tableArgsC{}.FrozenColumns))]struct{}
+	_ [int(unsafe.Offsetof(tableArgsC{}.FrozenColumns)) - abiOffsetVivaTableArgsFrozenColumns]struct{}
+	_ [abiOffsetVivaTableArgsRowHeight - int(unsafe.Offsetof(tableArgsC{}.RowHeight))]struct{}
+	_ [int(unsafe.Offsetof(tableArgsC{}.RowHeight)) - abiOffsetVivaTableArgsRowHeight]struct{}
+	_ [abiOffsetVivaTableArgsFontSize - int(unsafe.Offsetof(tableArgsC{}.FontSize))]struct{}
+	_ [int(unsafe.Offsetof(tableArgsC{}.FontSize)) - abiOffsetVivaTableArgsFontSize]struct{}
+	_ [abiOffsetVivaTableArgsCellPadding - int(unsafe.Offsetof(tableArgsC{}.CellPadding))]struct{}
+	_ [int(unsafe.Offsetof(tableArgsC{}.CellPadding)) - abiOffsetVivaTableArgsCellPadding]struct{}
+	_ [abiOffsetVivaTableArgsReserved - int(unsafe.Offsetof(tableArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(tableArgsC{}.Reserved)) - abiOffsetVivaTableArgsReserved]struct{}
 	_ [abiSizeVivaLayoutChildArgs - int(unsafe.Sizeof(layoutChildArgsC{}))]struct{}
 	_ [int(unsafe.Sizeof(layoutChildArgsC{})) - abiSizeVivaLayoutChildArgs]struct{}
 	_ [abiOffsetVivaLayoutChildArgsSize - int(unsafe.Offsetof(layoutChildArgsC{}.Size))]struct{}
@@ -2494,4 +2736,150 @@ var (
 	_ [int(unsafe.Offsetof(layoutSetArgsC{}.Index)) - abiOffsetVivaLayoutSetArgsIndex]struct{}
 	_ [abiOffsetVivaLayoutSetArgsValue - int(unsafe.Offsetof(layoutSetArgsC{}.Value))]struct{}
 	_ [int(unsafe.Offsetof(layoutSetArgsC{}.Value)) - abiOffsetVivaLayoutSetArgsValue]struct{}
+	_ [abiSizeVivaTableColumnArgs - int(unsafe.Sizeof(tableColumnArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(tableColumnArgsC{})) - abiSizeVivaTableColumnArgs]struct{}
+	_ [abiOffsetVivaTableColumnArgsSize - int(unsafe.Offsetof(tableColumnArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(tableColumnArgsC{}.Size)) - abiOffsetVivaTableColumnArgsSize]struct{}
+	_ [abiOffsetVivaTableColumnArgsAlignment - int(unsafe.Offsetof(tableColumnArgsC{}.Alignment))]struct{}
+	_ [int(unsafe.Offsetof(tableColumnArgsC{}.Alignment)) - abiOffsetVivaTableColumnArgsAlignment]struct{}
+	_ [abiOffsetVivaTableColumnArgsFlags - int(unsafe.Offsetof(tableColumnArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(tableColumnArgsC{}.Flags)) - abiOffsetVivaTableColumnArgsFlags]struct{}
+	_ [abiOffsetVivaTableColumnArgsReserved - int(unsafe.Offsetof(tableColumnArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(tableColumnArgsC{}.Reserved)) - abiOffsetVivaTableColumnArgsReserved]struct{}
+	_ [abiOffsetVivaTableColumnArgsKey - int(unsafe.Offsetof(tableColumnArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(tableColumnArgsC{}.Key)) - abiOffsetVivaTableColumnArgsKey]struct{}
+	_ [abiOffsetVivaTableColumnArgsWidth - int(unsafe.Offsetof(tableColumnArgsC{}.Width))]struct{}
+	_ [int(unsafe.Offsetof(tableColumnArgsC{}.Width)) - abiOffsetVivaTableColumnArgsWidth]struct{}
+	_ [abiOffsetVivaTableColumnArgsInset - int(unsafe.Offsetof(tableColumnArgsC{}.Inset))]struct{}
+	_ [int(unsafe.Offsetof(tableColumnArgsC{}.Inset)) - abiOffsetVivaTableColumnArgsInset]struct{}
+	_ [abiOffsetVivaTableColumnArgsEndInset - int(unsafe.Offsetof(tableColumnArgsC{}.EndInset))]struct{}
+	_ [int(unsafe.Offsetof(tableColumnArgsC{}.EndInset)) - abiOffsetVivaTableColumnArgsEndInset]struct{}
+	_ [abiOffsetVivaTableColumnArgsReserved2 - int(unsafe.Offsetof(tableColumnArgsC{}.Reserved2))]struct{}
+	_ [int(unsafe.Offsetof(tableColumnArgsC{}.Reserved2)) - abiOffsetVivaTableColumnArgsReserved2]struct{}
+	_ [abiOffsetVivaTableColumnArgsTitle - int(unsafe.Offsetof(tableColumnArgsC{}.Title))]struct{}
+	_ [int(unsafe.Offsetof(tableColumnArgsC{}.Title)) - abiOffsetVivaTableColumnArgsTitle]struct{}
+	_ [abiSizeVivaTableRowArgs - int(unsafe.Sizeof(tableRowArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(tableRowArgsC{})) - abiSizeVivaTableRowArgs]struct{}
+	_ [abiOffsetVivaTableRowArgsSize - int(unsafe.Offsetof(tableRowArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(tableRowArgsC{}.Size)) - abiOffsetVivaTableRowArgsSize]struct{}
+	_ [abiOffsetVivaTableRowArgsCellCount - int(unsafe.Offsetof(tableRowArgsC{}.CellCount))]struct{}
+	_ [int(unsafe.Offsetof(tableRowArgsC{}.CellCount)) - abiOffsetVivaTableRowArgsCellCount]struct{}
+	_ [abiOffsetVivaTableRowArgsReserved - int(unsafe.Offsetof(tableRowArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(tableRowArgsC{}.Reserved)) - abiOffsetVivaTableRowArgsReserved]struct{}
+	_ [abiOffsetVivaTableRowArgsReserved2 - int(unsafe.Offsetof(tableRowArgsC{}.Reserved2))]struct{}
+	_ [int(unsafe.Offsetof(tableRowArgsC{}.Reserved2)) - abiOffsetVivaTableRowArgsReserved2]struct{}
+	_ [abiOffsetVivaTableRowArgsKey - int(unsafe.Offsetof(tableRowArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(tableRowArgsC{}.Key)) - abiOffsetVivaTableRowArgsKey]struct{}
+	_ [abiOffsetVivaTableRowArgsCells - int(unsafe.Offsetof(tableRowArgsC{}.Cells))]struct{}
+	_ [int(unsafe.Offsetof(tableRowArgsC{}.Cells)) - abiOffsetVivaTableRowArgsCells]struct{}
+	_ [abiSizeVivaTableEndArgs - int(unsafe.Sizeof(tableEndArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(tableEndArgsC{})) - abiSizeVivaTableEndArgs]struct{}
+	_ [abiOffsetVivaTableEndArgsSize - int(unsafe.Offsetof(tableEndArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(tableEndArgsC{}.Size)) - abiOffsetVivaTableEndArgsSize]struct{}
+	_ [abiOffsetVivaTableEndArgsReserved - int(unsafe.Offsetof(tableEndArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(tableEndArgsC{}.Reserved)) - abiOffsetVivaTableEndArgsReserved]struct{}
+	_ [abiSizeVivaTableOut - int(unsafe.Sizeof(tableOutC{}))]struct{}
+	_ [int(unsafe.Sizeof(tableOutC{})) - abiSizeVivaTableOut]struct{}
+	_ [abiOffsetVivaTableOutSize - int(unsafe.Offsetof(tableOutC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.Size)) - abiOffsetVivaTableOutSize]struct{}
+	_ [abiOffsetVivaTableOutFlags - int(unsafe.Offsetof(tableOutC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.Flags)) - abiOffsetVivaTableOutFlags]struct{}
+	_ [abiOffsetVivaTableOutRowCount - int(unsafe.Offsetof(tableOutC{}.RowCount))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.RowCount)) - abiOffsetVivaTableOutRowCount]struct{}
+	_ [abiOffsetVivaTableOutColumnCount - int(unsafe.Offsetof(tableOutC{}.ColumnCount))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.ColumnCount)) - abiOffsetVivaTableOutColumnCount]struct{}
+	_ [abiOffsetVivaTableOutSelectedCount - int(unsafe.Offsetof(tableOutC{}.SelectedCount))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.SelectedCount)) - abiOffsetVivaTableOutSelectedCount]struct{}
+	_ [abiOffsetVivaTableOutSortDirection - int(unsafe.Offsetof(tableOutC{}.SortDirection))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.SortDirection)) - abiOffsetVivaTableOutSortDirection]struct{}
+	_ [abiOffsetVivaTableOutSelectedRow - int(unsafe.Offsetof(tableOutC{}.SelectedRow))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.SelectedRow)) - abiOffsetVivaTableOutSelectedRow]struct{}
+	_ [abiOffsetVivaTableOutFocusedRow - int(unsafe.Offsetof(tableOutC{}.FocusedRow))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.FocusedRow)) - abiOffsetVivaTableOutFocusedRow]struct{}
+	_ [abiOffsetVivaTableOutSortColumn - int(unsafe.Offsetof(tableOutC{}.SortColumn))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.SortColumn)) - abiOffsetVivaTableOutSortColumn]struct{}
+	_ [abiOffsetVivaTableOutClickedRow - int(unsafe.Offsetof(tableOutC{}.ClickedRow))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.ClickedRow)) - abiOffsetVivaTableOutClickedRow]struct{}
+	_ [abiOffsetVivaTableOutClickedColumn - int(unsafe.Offsetof(tableOutC{}.ClickedColumn))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.ClickedColumn)) - abiOffsetVivaTableOutClickedColumn]struct{}
+	_ [abiOffsetVivaTableOutClickedFilter - int(unsafe.Offsetof(tableOutC{}.ClickedFilter))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.ClickedFilter)) - abiOffsetVivaTableOutClickedFilter]struct{}
+	_ [abiOffsetVivaTableOutReserved - int(unsafe.Offsetof(tableOutC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.Reserved)) - abiOffsetVivaTableOutReserved]struct{}
+	_ [abiOffsetVivaTableOutSelectedKey - int(unsafe.Offsetof(tableOutC{}.SelectedKey))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.SelectedKey)) - abiOffsetVivaTableOutSelectedKey]struct{}
+	_ [abiOffsetVivaTableOutFocusedKey - int(unsafe.Offsetof(tableOutC{}.FocusedKey))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.FocusedKey)) - abiOffsetVivaTableOutFocusedKey]struct{}
+	_ [abiOffsetVivaTableOutSortColumnKey - int(unsafe.Offsetof(tableOutC{}.SortColumnKey))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.SortColumnKey)) - abiOffsetVivaTableOutSortColumnKey]struct{}
+	_ [abiOffsetVivaTableOutClickedRowKey - int(unsafe.Offsetof(tableOutC{}.ClickedRowKey))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.ClickedRowKey)) - abiOffsetVivaTableOutClickedRowKey]struct{}
+	_ [abiOffsetVivaTableOutClickedColumnKey - int(unsafe.Offsetof(tableOutC{}.ClickedColumnKey))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.ClickedColumnKey)) - abiOffsetVivaTableOutClickedColumnKey]struct{}
+	_ [abiOffsetVivaTableOutClickedFilterKey - int(unsafe.Offsetof(tableOutC{}.ClickedFilterKey))]struct{}
+	_ [int(unsafe.Offsetof(tableOutC{}.ClickedFilterKey)) - abiOffsetVivaTableOutClickedFilterKey]struct{}
+	_ [abiSizeVivaTableSelectArgs - int(unsafe.Sizeof(tableSelectArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(tableSelectArgsC{})) - abiSizeVivaTableSelectArgs]struct{}
+	_ [abiOffsetVivaTableSelectArgsSize - int(unsafe.Offsetof(tableSelectArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(tableSelectArgsC{}.Size)) - abiOffsetVivaTableSelectArgsSize]struct{}
+	_ [abiOffsetVivaTableSelectArgsKey - int(unsafe.Offsetof(tableSelectArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(tableSelectArgsC{}.Key)) - abiOffsetVivaTableSelectArgsKey]struct{}
+	_ [abiOffsetVivaTableSelectArgsMode - int(unsafe.Offsetof(tableSelectArgsC{}.Mode))]struct{}
+	_ [int(unsafe.Offsetof(tableSelectArgsC{}.Mode)) - abiOffsetVivaTableSelectArgsMode]struct{}
+	_ [abiOffsetVivaTableSelectArgsReserved - int(unsafe.Offsetof(tableSelectArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(tableSelectArgsC{}.Reserved)) - abiOffsetVivaTableSelectArgsReserved]struct{}
+	_ [abiOffsetVivaTableSelectArgsRowKey - int(unsafe.Offsetof(tableSelectArgsC{}.RowKey))]struct{}
+	_ [int(unsafe.Offsetof(tableSelectArgsC{}.RowKey)) - abiOffsetVivaTableSelectArgsRowKey]struct{}
+	_ [abiOffsetVivaTableSelectArgsRowIndex - int(unsafe.Offsetof(tableSelectArgsC{}.RowIndex))]struct{}
+	_ [int(unsafe.Offsetof(tableSelectArgsC{}.RowIndex)) - abiOffsetVivaTableSelectArgsRowIndex]struct{}
+	_ [abiOffsetVivaTableSelectArgsReserved2 - int(unsafe.Offsetof(tableSelectArgsC{}.Reserved2))]struct{}
+	_ [int(unsafe.Offsetof(tableSelectArgsC{}.Reserved2)) - abiOffsetVivaTableSelectArgsReserved2]struct{}
+	_ [abiSizeVivaTableSortArgs - int(unsafe.Sizeof(tableSortArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(tableSortArgsC{})) - abiSizeVivaTableSortArgs]struct{}
+	_ [abiOffsetVivaTableSortArgsSize - int(unsafe.Offsetof(tableSortArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(tableSortArgsC{}.Size)) - abiOffsetVivaTableSortArgsSize]struct{}
+	_ [abiOffsetVivaTableSortArgsKey - int(unsafe.Offsetof(tableSortArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(tableSortArgsC{}.Key)) - abiOffsetVivaTableSortArgsKey]struct{}
+	_ [abiOffsetVivaTableSortArgsDirection - int(unsafe.Offsetof(tableSortArgsC{}.Direction))]struct{}
+	_ [int(unsafe.Offsetof(tableSortArgsC{}.Direction)) - abiOffsetVivaTableSortArgsDirection]struct{}
+	_ [abiOffsetVivaTableSortArgsReserved - int(unsafe.Offsetof(tableSortArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(tableSortArgsC{}.Reserved)) - abiOffsetVivaTableSortArgsReserved]struct{}
+	_ [abiOffsetVivaTableSortArgsColumnKey - int(unsafe.Offsetof(tableSortArgsC{}.ColumnKey))]struct{}
+	_ [int(unsafe.Offsetof(tableSortArgsC{}.ColumnKey)) - abiOffsetVivaTableSortArgsColumnKey]struct{}
+	_ [abiOffsetVivaTableSortArgsColumnIndex - int(unsafe.Offsetof(tableSortArgsC{}.ColumnIndex))]struct{}
+	_ [int(unsafe.Offsetof(tableSortArgsC{}.ColumnIndex)) - abiOffsetVivaTableSortArgsColumnIndex]struct{}
+	_ [abiOffsetVivaTableSortArgsReserved2 - int(unsafe.Offsetof(tableSortArgsC{}.Reserved2))]struct{}
+	_ [int(unsafe.Offsetof(tableSortArgsC{}.Reserved2)) - abiOffsetVivaTableSortArgsReserved2]struct{}
+	_ [abiSizeVivaTableFocusArgs - int(unsafe.Sizeof(tableFocusArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(tableFocusArgsC{})) - abiSizeVivaTableFocusArgs]struct{}
+	_ [abiOffsetVivaTableFocusArgsSize - int(unsafe.Offsetof(tableFocusArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(tableFocusArgsC{}.Size)) - abiOffsetVivaTableFocusArgsSize]struct{}
+	_ [abiOffsetVivaTableFocusArgsKey - int(unsafe.Offsetof(tableFocusArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(tableFocusArgsC{}.Key)) - abiOffsetVivaTableFocusArgsKey]struct{}
+	_ [abiOffsetVivaTableFocusArgsMode - int(unsafe.Offsetof(tableFocusArgsC{}.Mode))]struct{}
+	_ [int(unsafe.Offsetof(tableFocusArgsC{}.Mode)) - abiOffsetVivaTableFocusArgsMode]struct{}
+	_ [abiOffsetVivaTableFocusArgsReserved - int(unsafe.Offsetof(tableFocusArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(tableFocusArgsC{}.Reserved)) - abiOffsetVivaTableFocusArgsReserved]struct{}
+	_ [abiOffsetVivaTableFocusArgsRowKey - int(unsafe.Offsetof(tableFocusArgsC{}.RowKey))]struct{}
+	_ [int(unsafe.Offsetof(tableFocusArgsC{}.RowKey)) - abiOffsetVivaTableFocusArgsRowKey]struct{}
+	_ [abiOffsetVivaTableFocusArgsRowIndex - int(unsafe.Offsetof(tableFocusArgsC{}.RowIndex))]struct{}
+	_ [int(unsafe.Offsetof(tableFocusArgsC{}.RowIndex)) - abiOffsetVivaTableFocusArgsRowIndex]struct{}
+	_ [abiOffsetVivaTableFocusArgsReserved2 - int(unsafe.Offsetof(tableFocusArgsC{}.Reserved2))]struct{}
+	_ [int(unsafe.Offsetof(tableFocusArgsC{}.Reserved2)) - abiOffsetVivaTableFocusArgsReserved2]struct{}
+	_ [abiSizeVivaTableChosenArgs - int(unsafe.Sizeof(tableChosenArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(tableChosenArgsC{})) - abiSizeVivaTableChosenArgs]struct{}
+	_ [abiOffsetVivaTableChosenArgsSize - int(unsafe.Offsetof(tableChosenArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(tableChosenArgsC{}.Size)) - abiOffsetVivaTableChosenArgsSize]struct{}
+	_ [abiOffsetVivaTableChosenArgsKey - int(unsafe.Offsetof(tableChosenArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(tableChosenArgsC{}.Key)) - abiOffsetVivaTableChosenArgsKey]struct{}
+	_ [abiOffsetVivaTableChosenArgsReserved - int(unsafe.Offsetof(tableChosenArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(tableChosenArgsC{}.Reserved)) - abiOffsetVivaTableChosenArgsReserved]struct{}
+	_ [abiOffsetVivaTableChosenArgsReserved2 - int(unsafe.Offsetof(tableChosenArgsC{}.Reserved2))]struct{}
+	_ [int(unsafe.Offsetof(tableChosenArgsC{}.Reserved2)) - abiOffsetVivaTableChosenArgsReserved2]struct{}
+	_ [abiOffsetVivaTableChosenArgsRowKey - int(unsafe.Offsetof(tableChosenArgsC{}.RowKey))]struct{}
+	_ [int(unsafe.Offsetof(tableChosenArgsC{}.RowKey)) - abiOffsetVivaTableChosenArgsRowKey]struct{}
+	_ [abiOffsetVivaTableChosenArgsRowIndex - int(unsafe.Offsetof(tableChosenArgsC{}.RowIndex))]struct{}
+	_ [int(unsafe.Offsetof(tableChosenArgsC{}.RowIndex)) - abiOffsetVivaTableChosenArgsRowIndex]struct{}
+	_ [abiOffsetVivaTableChosenArgsReserved3 - int(unsafe.Offsetof(tableChosenArgsC{}.Reserved3))]struct{}
+	_ [int(unsafe.Offsetof(tableChosenArgsC{}.Reserved3)) - abiOffsetVivaTableChosenArgsReserved3]struct{}
 )

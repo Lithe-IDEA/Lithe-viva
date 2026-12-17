@@ -77,7 +77,12 @@ type scope struct {
 	// and lastKey is the key of the element most recently named by setKey.
 	// scrolls maps a Scroll key declared in this scope during this draw to its
 	// handle, so VIVA_OP_SCROLL_TO and VIVA_OP_SCROLL_TO_KEY can address it.
-	keyPath       []uint32
+	keyPath []uint32
+	// pendingTable is the table builder between VIVA_OP_TABLE_BEGIN and
+	// VIVA_OP_TABLE_END. tableKeys are the table keys committed in this draw.
+	pendingTable *tableBuilder
+	tableKeys    map[uint32]struct{}
+
 	lastKey       uint32
 	lastStringKey string
 	scrolls       map[string]*scrollHandle
@@ -130,6 +135,7 @@ func unregisterScope(s *scope) {
 	if s == nil {
 		return
 	}
+	s.abortTable()
 	if s.active.Swap(false) {
 		stats.activeScopes.Add(-1)
 	}
@@ -431,7 +437,7 @@ func (s *scope) anchor(key uint32) (ui.Box, bool) {
 }
 
 func (s *scope) beginElement() int32 {
-	if s.menu != nil {
+	if s.menu != nil || s.pendingTable != nil {
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg
 	}
@@ -633,7 +639,10 @@ func (s *scope) callChildren(children, user uintptr) (childStatus int32) {
 		defer guard(&childStatus, "children")
 		childStatus = callTwo(children, s.ctx, uint64(user))
 	}()
-	dangling := s.rejectPendingLayout()
+	dangling := s.rejectPendingTable()
+	if s.rejectPendingLayout() {
+		dangling = true
+	}
 	if s.rejectPendingStyle() {
 		dangling = true
 	}

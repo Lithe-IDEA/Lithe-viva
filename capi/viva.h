@@ -601,6 +601,74 @@ typedef uint64_t VivaCtx; /* opaque context borrowed only during its callback */
 #define VIVA_LAYOUT_PHASE_MEASURE_HEIGHT 2u
 /* give the children their height and vertical placement */
 #define VIVA_LAYOUT_PHASE_PLACE_HEIGHT 3u
+/* alternate row fill */
+#define VIVA_TABLE_STRIPED 1u
+/* size columns to their headings */
+#define VIVA_TABLE_FIT_HEADINGS 2u
+/* rows may be chosen several at a time */
+#define VIVA_TABLE_MULTI_SELECT 4u
+/* leading checkbox column; implies VIVA_TABLE_MULTI_SELECT */
+#define VIVA_TABLE_CHECKBOXES 8u
+/* every table flag */
+#define VIVA_TABLE_FLAGS_ALL 15u
+/* header click sorts the column */
+#define VIVA_TABLE_COLUMN_SORTABLE 1u
+/* header has a filter button */
+#define VIVA_TABLE_COLUMN_FILTERABLE 2u
+/* column is filtered */
+#define VIVA_TABLE_COLUMN_FILTERED 4u
+/* every column flag */
+#define VIVA_TABLE_COLUMN_FLAGS_ALL 7u
+/* left aligned cells and header */
+#define VIVA_TABLE_ALIGN_LEFT 0u
+/* centered cells and header */
+#define VIVA_TABLE_ALIGN_CENTER 1u
+/* right aligned cells and header */
+#define VIVA_TABLE_ALIGN_RIGHT 2u
+/* highest table alignment */
+#define VIVA_TABLE_ALIGN_MAX 2u
+/* choose only this row */
+#define VIVA_TABLE_SELECT_REPLACE 0u
+/* toggle this row in a multi selection */
+#define VIVA_TABLE_SELECT_TOGGLE 1u
+/* add this row to the selection */
+#define VIVA_TABLE_SELECT_ADD 2u
+/* clear the selection */
+#define VIVA_TABLE_SELECT_CLEAR 3u
+/* highest select mode */
+#define VIVA_TABLE_SELECT_MAX 3u
+/* not sorted */
+#define VIVA_TABLE_SORT_NONE 0u
+/* ascending order */
+#define VIVA_TABLE_SORT_ASCENDING 1u
+/* descending order */
+#define VIVA_TABLE_SORT_DESCENDING 2u
+/* highest sort direction */
+#define VIVA_TABLE_SORT_MAX 2u
+/* request focus for a row */
+#define VIVA_TABLE_FOCUS_ROW 0u
+/* release focus from a row of the table */
+#define VIVA_TABLE_FOCUS_CLEAR 1u
+/* highest focus mode */
+#define VIVA_TABLE_FOCUS_MAX 1u
+/* selection changed in this paint */
+#define VIVA_TABLE_OUT_CHANGED 1u
+/* a row was clicked in this paint */
+#define VIVA_TABLE_OUT_CLICKED_ROW 2u
+/* a sortable header was clicked in this paint */
+#define VIVA_TABLE_OUT_CLICKED_HEADER 4u
+/* a filter button was clicked in this paint */
+#define VIVA_TABLE_OUT_CLICKED_FILTER 8u
+/* a row has keyboard focus */
+#define VIVA_TABLE_OUT_FOCUSED 16u
+/* the sort column or direction changed in this paint */
+#define VIVA_TABLE_OUT_SORT_CHANGED 32u
+/* most columns one table may declare */
+#define VIVA_TABLE_MAX_COLUMNS 64u
+/* most rows one table may declare */
+#define VIVA_TABLE_MAX_ROWS 4096u
+/* most cells one table may declare */
+#define VIVA_TABLE_MAX_CELLS 65536u
 
 /* Operations of the single host call entry. */
 /* Declares a Column and runs its children callback synchronously when present. */
@@ -747,6 +815,22 @@ typedef uint64_t VivaCtx; /* opaque context borrowed only during its callback */
 #define VIVA_OP_LAYOUT_SET_HEIGHT 205u
 /* Places the top edge of child index during PlaceHeight. */
 #define VIVA_OP_LAYOUT_SET_Y 206u
+/* Starts a table declaration with copied config and declared column and row counts. */
+#define VIVA_OP_TABLE_BEGIN 272u
+/* Adds a column with a stable key and copied header title to the pending table. */
+#define VIVA_OP_TABLE_COLUMN 273u
+/* Adds a row with a stable key and copied cell strings to the pending table. */
+#define VIVA_OP_TABLE_ROW 274u
+/* Finishes a table declaration, applies the pending layout and style to the native ui.Table, and reports state and events in out. */
+#define VIVA_OP_TABLE_END 275u
+/* Selects, toggles, adds or clears a row in a host-owned surviving table state. */
+#define VIVA_OP_TABLE_SELECT 276u
+/* Sets or clears the sort column and direction of a host-owned surviving table state. */
+#define VIVA_OP_TABLE_SORT 277u
+/* Requests keyboard focus for a row of a host-owned table state, or releases focus from it. */
+#define VIVA_OP_TABLE_FOCUS 278u
+/* Reports whether a row is chosen in a multi-select host-owned table state. */
+#define VIVA_OP_TABLE_CHOSEN 279u
 
 /* The one host entry: every declaration goes through it.
    out is the operation's result, or NULL. */
@@ -1561,6 +1645,20 @@ typedef struct VivaLayoutQueryArgs {
     uint32_t reserved; /* reserved */
 } VivaLayoutQueryArgs;
 
+/* Arguments of VIVA_OP_TABLE_BEGIN. */
+typedef struct VivaTableArgs {
+    uint32_t size; /* sizeof(VivaTableArgs) */
+    uint32_t key; /* stable table state key */
+    uint32_t flags; /* table flags */
+    uint32_t row_count; /* exact number of rows to add */
+    uint32_t column_count; /* exact number of columns to add */
+    uint32_t frozen_columns; /* leading columns kept fixed during horizontal scroll */
+    float row_height; /* row height in logical pixels */
+    float font_size; /* cell font size in logical pixels */
+    float cell_padding; /* cell padding in logical pixels */
+    uint32_t reserved; /* reserved */
+} VivaTableArgs;
+
 /* Arguments of VIVA_OP_LAYOUT_WIDTH and VIVA_OP_LAYOUT_HEIGHT. */
 typedef struct VivaLayoutChildArgs {
     uint32_t size; /* sizeof(VivaLayoutChildArgs) */
@@ -1573,6 +1671,103 @@ typedef struct VivaLayoutSetArgs {
     uint32_t index; /* child index */
     float value; /* new width, height, x or y */
 } VivaLayoutSetArgs;
+
+/* Arguments of VIVA_OP_TABLE_COLUMN. */
+typedef struct VivaTableColumnArgs {
+    uint32_t size; /* sizeof(VivaTableColumnArgs) */
+    uint32_t alignment; /* cell alignment */
+    uint32_t flags; /* column flags */
+    uint32_t reserved; /* reserved */
+    uint64_t key; /* stable column key */
+    float width; /* column width in logical pixels */
+    float inset; /* leading cell inset in logical pixels */
+    float end_inset; /* trailing cell inset in logical pixels */
+    uint32_t reserved2; /* reserved */
+    const VivaStr *title; /* optional header title */
+} VivaTableColumnArgs;
+
+/* Arguments of VIVA_OP_TABLE_ROW. */
+typedef struct VivaTableRowArgs {
+    uint32_t size; /* sizeof(VivaTableRowArgs) */
+    uint32_t cell_count; /* number of cells in cells */
+    uint32_t reserved; /* reserved */
+    uint32_t reserved2; /* reserved */
+    uint64_t key; /* stable row key */
+    const VivaStr *cells; /* array of cell_count borrowed spans */
+} VivaTableRowArgs;
+
+/* Arguments of VIVA_OP_TABLE_END. */
+typedef struct VivaTableEndArgs {
+    uint32_t size; /* sizeof(VivaTableEndArgs) */
+    uint32_t reserved; /* reserved */
+} VivaTableEndArgs;
+
+/* Table state and events reported by VIVA_OP_TABLE_END. */
+typedef struct VivaTableOut {
+    uint32_t size; /* sizeof(VivaTableOut) */
+    uint32_t flags; /* event flags of this paint */
+    uint32_t row_count; /* rows declared */
+    uint32_t column_count; /* columns declared */
+    uint32_t selected_count; /* number of chosen rows (1 for single selection) */
+    uint32_t sort_direction; /* current sort direction */
+    int32_t selected_row; /* selected or anchor row index in this declaration */
+    int32_t focused_row; /* row index with keyboard focus */
+    int32_t sort_column; /* sorted column index in this declaration */
+    int32_t clicked_row; /* row clicked in this paint */
+    int32_t clicked_column; /* sortable header clicked in this paint */
+    int32_t clicked_filter; /* filter button clicked in this paint */
+    uint32_t reserved; /* reserved */
+    uint64_t selected_key; /* stable key of the selected or anchor row */
+    uint64_t focused_key; /* stable key of the focused row */
+    uint64_t sort_column_key; /* stable key of the sorted column */
+    uint64_t clicked_row_key; /* stable key of the clicked row */
+    uint64_t clicked_column_key; /* stable key of the clicked header column */
+    uint64_t clicked_filter_key; /* stable key of the clicked filter column */
+} VivaTableOut;
+
+/* Arguments of VIVA_OP_TABLE_SELECT. */
+typedef struct VivaTableSelectArgs {
+    uint32_t size; /* sizeof(VivaTableSelectArgs) */
+    uint32_t key; /* table state key */
+    uint32_t mode; /* selection change mode */
+    uint32_t reserved; /* reserved */
+    uint64_t row_key; /* stable row key */
+    int32_t row_index; /* row index in the current declaration */
+    uint32_t reserved2; /* reserved */
+} VivaTableSelectArgs;
+
+/* Arguments of VIVA_OP_TABLE_SORT. */
+typedef struct VivaTableSortArgs {
+    uint32_t size; /* sizeof(VivaTableSortArgs) */
+    uint32_t key; /* table state key */
+    uint32_t direction; /* sort direction, NONE clears the sort */
+    uint32_t reserved; /* reserved */
+    uint64_t column_key; /* stable column key */
+    int32_t column_index; /* column index in the current declaration */
+    uint32_t reserved2; /* reserved */
+} VivaTableSortArgs;
+
+/* Arguments of VIVA_OP_TABLE_FOCUS. */
+typedef struct VivaTableFocusArgs {
+    uint32_t size; /* sizeof(VivaTableFocusArgs) */
+    uint32_t key; /* table state key */
+    uint32_t mode; /* focus action */
+    uint32_t reserved; /* reserved */
+    uint64_t row_key; /* stable row key */
+    int32_t row_index; /* row index in the current declaration */
+    uint32_t reserved2; /* reserved */
+} VivaTableFocusArgs;
+
+/* Arguments of VIVA_OP_TABLE_CHOSEN. */
+typedef struct VivaTableChosenArgs {
+    uint32_t size; /* sizeof(VivaTableChosenArgs) */
+    uint32_t key; /* table state key */
+    uint32_t reserved; /* reserved */
+    uint32_t reserved2; /* reserved */
+    uint64_t row_key; /* stable row key */
+    int32_t row_index; /* row index in the current declaration */
+    uint32_t reserved3; /* reserved */
+} VivaTableChosenArgs;
 
 /* The plugin's single entry point. */
 typedef VivaStatus (VIVA_CALL *VivaPluginOpen)(VivaCall call, uint64_t host_abi, uint64_t owner,
@@ -1926,6 +2121,39 @@ static inline VivaStatus viva_layout_set_height(VivaCall call, VivaCtx ctx, uint
 static inline VivaStatus viva_layout_set_y(VivaCall call, VivaCtx ctx, uint32_t index, float y) {
     VivaLayoutSetArgs args = {(uint32_t)sizeof(VivaLayoutSetArgs), index, y};
     return call(ctx, VIVA_OP_LAYOUT_SET_Y, &args, NULL);
+}
+
+static inline VivaStatus viva_table_begin(VivaCall call, VivaCtx ctx, const VivaTableArgs *table) {
+    return call(ctx, VIVA_OP_TABLE_BEGIN, table, NULL);
+}
+
+static inline VivaStatus viva_table_column(VivaCall call, VivaCtx ctx, const VivaTableColumnArgs *column) {
+    return call(ctx, VIVA_OP_TABLE_COLUMN, column, NULL);
+}
+
+static inline VivaStatus viva_table_row(VivaCall call, VivaCtx ctx, const VivaTableRowArgs *row) {
+    return call(ctx, VIVA_OP_TABLE_ROW, row, NULL);
+}
+
+static inline VivaStatus viva_table_end(VivaCall call, VivaCtx ctx, VivaTableOut *state) {
+    VivaTableEndArgs args = {(uint32_t)sizeof(VivaTableEndArgs), 0u};
+    return call(ctx, VIVA_OP_TABLE_END, &args, state);
+}
+
+static inline VivaStatus viva_table_select(VivaCall call, VivaCtx ctx, const VivaTableSelectArgs *select) {
+    return call(ctx, VIVA_OP_TABLE_SELECT, select, NULL);
+}
+
+static inline VivaStatus viva_table_sort(VivaCall call, VivaCtx ctx, const VivaTableSortArgs *sort) {
+    return call(ctx, VIVA_OP_TABLE_SORT, sort, NULL);
+}
+
+static inline VivaStatus viva_table_focus(VivaCall call, VivaCtx ctx, const VivaTableFocusArgs *focus) {
+    return call(ctx, VIVA_OP_TABLE_FOCUS, focus, NULL);
+}
+
+static inline VivaStatus viva_table_chosen(VivaCall call, VivaCtx ctx, const VivaTableChosenArgs *query, uint32_t *chosen) {
+    return call(ctx, VIVA_OP_TABLE_CHOSEN, query, chosen);
 }
 
 /* The ABI is checked at compile time: a plugin built against a different
@@ -2477,6 +2705,17 @@ VIVA_STATIC_ASSERT(offsetof(VivaLayoutInfo, result) == 36, "VivaLayoutInfo.resul
 VIVA_STATIC_ASSERT(sizeof(VivaLayoutQueryArgs) == 8, "VivaLayoutQueryArgs size");
 VIVA_STATIC_ASSERT(offsetof(VivaLayoutQueryArgs, size) == 0, "VivaLayoutQueryArgs.size");
 VIVA_STATIC_ASSERT(offsetof(VivaLayoutQueryArgs, reserved) == 4, "VivaLayoutQueryArgs.reserved");
+VIVA_STATIC_ASSERT(sizeof(VivaTableArgs) == 40, "VivaTableArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableArgs, size) == 0, "VivaTableArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableArgs, key) == 4, "VivaTableArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableArgs, flags) == 8, "VivaTableArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaTableArgs, row_count) == 12, "VivaTableArgs.row_count");
+VIVA_STATIC_ASSERT(offsetof(VivaTableArgs, column_count) == 16, "VivaTableArgs.column_count");
+VIVA_STATIC_ASSERT(offsetof(VivaTableArgs, frozen_columns) == 20, "VivaTableArgs.frozen_columns");
+VIVA_STATIC_ASSERT(offsetof(VivaTableArgs, row_height) == 24, "VivaTableArgs.row_height");
+VIVA_STATIC_ASSERT(offsetof(VivaTableArgs, font_size) == 28, "VivaTableArgs.font_size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableArgs, cell_padding) == 32, "VivaTableArgs.cell_padding");
+VIVA_STATIC_ASSERT(offsetof(VivaTableArgs, reserved) == 36, "VivaTableArgs.reserved");
 VIVA_STATIC_ASSERT(sizeof(VivaLayoutChildArgs) == 8, "VivaLayoutChildArgs size");
 VIVA_STATIC_ASSERT(offsetof(VivaLayoutChildArgs, size) == 0, "VivaLayoutChildArgs.size");
 VIVA_STATIC_ASSERT(offsetof(VivaLayoutChildArgs, index) == 4, "VivaLayoutChildArgs.index");
@@ -2484,5 +2723,78 @@ VIVA_STATIC_ASSERT(sizeof(VivaLayoutSetArgs) == 12, "VivaLayoutSetArgs size");
 VIVA_STATIC_ASSERT(offsetof(VivaLayoutSetArgs, size) == 0, "VivaLayoutSetArgs.size");
 VIVA_STATIC_ASSERT(offsetof(VivaLayoutSetArgs, index) == 4, "VivaLayoutSetArgs.index");
 VIVA_STATIC_ASSERT(offsetof(VivaLayoutSetArgs, value) == 8, "VivaLayoutSetArgs.value");
+VIVA_STATIC_ASSERT(sizeof(VivaTableColumnArgs) == 48, "VivaTableColumnArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableColumnArgs, size) == 0, "VivaTableColumnArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableColumnArgs, alignment) == 4, "VivaTableColumnArgs.alignment");
+VIVA_STATIC_ASSERT(offsetof(VivaTableColumnArgs, flags) == 8, "VivaTableColumnArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaTableColumnArgs, reserved) == 12, "VivaTableColumnArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTableColumnArgs, key) == 16, "VivaTableColumnArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableColumnArgs, width) == 24, "VivaTableColumnArgs.width");
+VIVA_STATIC_ASSERT(offsetof(VivaTableColumnArgs, inset) == 28, "VivaTableColumnArgs.inset");
+VIVA_STATIC_ASSERT(offsetof(VivaTableColumnArgs, end_inset) == 32, "VivaTableColumnArgs.end_inset");
+VIVA_STATIC_ASSERT(offsetof(VivaTableColumnArgs, reserved2) == 36, "VivaTableColumnArgs.reserved2");
+VIVA_STATIC_ASSERT(offsetof(VivaTableColumnArgs, title) == 40, "VivaTableColumnArgs.title");
+VIVA_STATIC_ASSERT(sizeof(VivaTableRowArgs) == 32, "VivaTableRowArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableRowArgs, size) == 0, "VivaTableRowArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableRowArgs, cell_count) == 4, "VivaTableRowArgs.cell_count");
+VIVA_STATIC_ASSERT(offsetof(VivaTableRowArgs, reserved) == 8, "VivaTableRowArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTableRowArgs, reserved2) == 12, "VivaTableRowArgs.reserved2");
+VIVA_STATIC_ASSERT(offsetof(VivaTableRowArgs, key) == 16, "VivaTableRowArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableRowArgs, cells) == 24, "VivaTableRowArgs.cells");
+VIVA_STATIC_ASSERT(sizeof(VivaTableEndArgs) == 8, "VivaTableEndArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableEndArgs, size) == 0, "VivaTableEndArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableEndArgs, reserved) == 4, "VivaTableEndArgs.reserved");
+VIVA_STATIC_ASSERT(sizeof(VivaTableOut) == 104, "VivaTableOut size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, size) == 0, "VivaTableOut.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, flags) == 4, "VivaTableOut.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, row_count) == 8, "VivaTableOut.row_count");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, column_count) == 12, "VivaTableOut.column_count");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, selected_count) == 16, "VivaTableOut.selected_count");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, sort_direction) == 20, "VivaTableOut.sort_direction");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, selected_row) == 24, "VivaTableOut.selected_row");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, focused_row) == 28, "VivaTableOut.focused_row");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, sort_column) == 32, "VivaTableOut.sort_column");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, clicked_row) == 36, "VivaTableOut.clicked_row");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, clicked_column) == 40, "VivaTableOut.clicked_column");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, clicked_filter) == 44, "VivaTableOut.clicked_filter");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, reserved) == 48, "VivaTableOut.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, selected_key) == 56, "VivaTableOut.selected_key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, focused_key) == 64, "VivaTableOut.focused_key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, sort_column_key) == 72, "VivaTableOut.sort_column_key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, clicked_row_key) == 80, "VivaTableOut.clicked_row_key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, clicked_column_key) == 88, "VivaTableOut.clicked_column_key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableOut, clicked_filter_key) == 96, "VivaTableOut.clicked_filter_key");
+VIVA_STATIC_ASSERT(sizeof(VivaTableSelectArgs) == 32, "VivaTableSelectArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableSelectArgs, size) == 0, "VivaTableSelectArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableSelectArgs, key) == 4, "VivaTableSelectArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableSelectArgs, mode) == 8, "VivaTableSelectArgs.mode");
+VIVA_STATIC_ASSERT(offsetof(VivaTableSelectArgs, reserved) == 12, "VivaTableSelectArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTableSelectArgs, row_key) == 16, "VivaTableSelectArgs.row_key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableSelectArgs, row_index) == 24, "VivaTableSelectArgs.row_index");
+VIVA_STATIC_ASSERT(offsetof(VivaTableSelectArgs, reserved2) == 28, "VivaTableSelectArgs.reserved2");
+VIVA_STATIC_ASSERT(sizeof(VivaTableSortArgs) == 32, "VivaTableSortArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableSortArgs, size) == 0, "VivaTableSortArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableSortArgs, key) == 4, "VivaTableSortArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableSortArgs, direction) == 8, "VivaTableSortArgs.direction");
+VIVA_STATIC_ASSERT(offsetof(VivaTableSortArgs, reserved) == 12, "VivaTableSortArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTableSortArgs, column_key) == 16, "VivaTableSortArgs.column_key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableSortArgs, column_index) == 24, "VivaTableSortArgs.column_index");
+VIVA_STATIC_ASSERT(offsetof(VivaTableSortArgs, reserved2) == 28, "VivaTableSortArgs.reserved2");
+VIVA_STATIC_ASSERT(sizeof(VivaTableFocusArgs) == 32, "VivaTableFocusArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableFocusArgs, size) == 0, "VivaTableFocusArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableFocusArgs, key) == 4, "VivaTableFocusArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableFocusArgs, mode) == 8, "VivaTableFocusArgs.mode");
+VIVA_STATIC_ASSERT(offsetof(VivaTableFocusArgs, reserved) == 12, "VivaTableFocusArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTableFocusArgs, row_key) == 16, "VivaTableFocusArgs.row_key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableFocusArgs, row_index) == 24, "VivaTableFocusArgs.row_index");
+VIVA_STATIC_ASSERT(offsetof(VivaTableFocusArgs, reserved2) == 28, "VivaTableFocusArgs.reserved2");
+VIVA_STATIC_ASSERT(sizeof(VivaTableChosenArgs) == 32, "VivaTableChosenArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableChosenArgs, size) == 0, "VivaTableChosenArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTableChosenArgs, key) == 4, "VivaTableChosenArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableChosenArgs, reserved) == 8, "VivaTableChosenArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTableChosenArgs, reserved2) == 12, "VivaTableChosenArgs.reserved2");
+VIVA_STATIC_ASSERT(offsetof(VivaTableChosenArgs, row_key) == 16, "VivaTableChosenArgs.row_key");
+VIVA_STATIC_ASSERT(offsetof(VivaTableChosenArgs, row_index) == 24, "VivaTableChosenArgs.row_index");
+VIVA_STATIC_ASSERT(offsetof(VivaTableChosenArgs, reserved3) == 28, "VivaTableChosenArgs.reserved3");
 
 #endif /* VIVA_H */

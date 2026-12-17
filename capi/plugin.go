@@ -103,6 +103,12 @@ type Instance struct {
 	dragSources map[gfx.ID]dragSourceRecord
 	dragState   *ui.DragState
 
+	// tableMu guards the host-owned table states of this instance. A state
+	// keeps a stable *ui.TableState and row/column keys across paints; Disable
+	// releases every state after in-flight calls drain.
+	tableMu sync.Mutex
+	tables  map[uint32]*tableEntry
+
 	// The fields below are touched only on the UI thread while a slot is
 	// active. scrolls keeps host-owned scroll bookkeeping per stable element
 	// identity across gaps, disable and enable. drawTargets maps explicit
@@ -398,6 +404,9 @@ func (i *Instance) draw() error {
 	s.borrows.release()
 	i.pruneShortcutClaims(epoch)
 	i.pruneDragSources(epoch)
+	if s.rejectPendingTable() {
+		return errors.New("capi: table was left pending when draw returned")
+	}
 	if s.rejectPendingLayout() {
 		return errors.New("capi: layout was left pending when draw returned")
 	}
@@ -420,6 +429,7 @@ func (i *Instance) draw() error {
 		return fmt.Errorf("capi: plugin draw returned %s", Status(status))
 	}
 	i.pruneAnimations(drawSeq)
+	i.pruneTables(s.tableKeys)
 	i.commitFocusDraw(lifecycle)
 	i.drainDeferred(lifecycle)
 	return nil
@@ -504,6 +514,7 @@ func (i *Instance) disableLocked() error {
 	}
 	releaseImageResources(i)
 	releaseTreeResources(i)
+	releaseTableStates(i)
 	var firstErr error
 	stats.pluginStop.Add(1)
 	if st := callTwo(i.stopFn, uint64(i.inst), 0); st != statusOK {

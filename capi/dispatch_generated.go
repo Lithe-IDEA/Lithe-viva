@@ -80,6 +80,14 @@ const (
 	opLayoutSetX         = uint32(204)
 	opLayoutSetHeight    = uint32(205)
 	opLayoutSetY         = uint32(206)
+	opTableBegin         = uint32(272)
+	opTableColumn        = uint32(273)
+	opTableRow           = uint32(274)
+	opTableEnd           = uint32(275)
+	opTableSelect        = uint32(276)
+	opTableSort          = uint32(277)
+	opTableFocus         = uint32(278)
+	opTableChosen        = uint32(279)
 )
 
 // dispatch is the one entry a plugin calls for everything it declares. Both
@@ -233,6 +241,22 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiLayoutSetHeight(ctx, args, callerThread)
 	case opLayoutSetY:
 		return apiLayoutSetY(ctx, args, callerThread)
+	case opTableBegin:
+		return apiTableBegin(ctx, args, callerThread)
+	case opTableColumn:
+		return apiTableColumn(ctx, args, callerThread)
+	case opTableRow:
+		return apiTableRow(ctx, args, callerThread)
+	case opTableEnd:
+		return apiTableEnd(ctx, args, out, callerThread)
+	case opTableSelect:
+		return apiTableSelect(ctx, args, callerThread)
+	case opTableSort:
+		return apiTableSort(ctx, args, callerThread)
+	case opTableFocus:
+		return apiTableFocus(ctx, args, callerThread)
+	case opTableChosen:
+		return apiTableChosen(ctx, args, out, callerThread)
 	default:
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg

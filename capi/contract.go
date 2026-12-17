@@ -266,6 +266,14 @@ type Counters struct {
 	TreeScroll           int64
 	TreeDeclare          int64
 	TreeState            int64
+	Table                int64
+	TableColumn          int64
+	TableRow             int64
+	TableSelect          int64
+	TableSort            int64
+	TableFocus           int64
+	TableChosen          int64
+	TableStates          int64
 }
 
 type counters struct {
@@ -370,6 +378,14 @@ type counters struct {
 	treeScroll           atomic.Int64
 	treeDeclare          atomic.Int64
 	treeState            atomic.Int64
+	table                atomic.Int64
+	tableColumn          atomic.Int64
+	tableRow             atomic.Int64
+	tableSelect          atomic.Int64
+	tableSort            atomic.Int64
+	tableFocus           atomic.Int64
+	tableChosen          atomic.Int64
+	tableStates          atomic.Int64
 }
 
 var stats counters
@@ -467,5 +483,13 @@ func Stats() Counters {
 		TreeScroll:           stats.treeScroll.Load(),
 		TreeDeclare:          stats.treeDeclare.Load(),
 		TreeState:            stats.treeState.Load(),
+		Table:                stats.table.Load(),
+		TableColumn:          stats.tableColumn.Load(),
+		TableRow:             stats.tableRow.Load(),
+		TableSelect:          stats.tableSelect.Load(),
+		TableSort:            stats.tableSort.Load(),
+		TableFocus:           stats.tableFocus.Load(),
+		TableChosen:          stats.tableChosen.Load(),
+		TableStates:          stats.tableStates.Load(),
 	}
 }
