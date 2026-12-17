@@ -62,9 +62,6 @@ func apiParagraph(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 
 	if code != statusOK {
 		return code
 	}
-	if code = s.declareKeyless(); code != statusOK {
-		return code
-	}
 	var box ui.Box
 	if p.mask&textMaskMaxLines != 0 {
 		box = ui.Paragraph(text, int(p.maxLines))
@@ -173,9 +170,6 @@ func apiIcon(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 			return statusLimit
 		}
 		s.iconCommands += len(icon.commands)
-	}
-	if code = s.declareKeyless(); code != statusOK {
-		return code
 	}
 	box := ui.Icon(gfx.Icon{
 		ViewBox:    icon.viewBox,
@@ -304,16 +298,13 @@ func apiButtonVariant(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int6
 	if code != statusOK {
 		return code
 	}
-	s.setKey(key)
+	ui.Key(s.elementKey(key))
 	button := ui.Button(label).Variant(ui.ButtonVariant(variant))
 	if hasLayout {
 		button = applyLayout(button, layout)
 	}
 	if hasStyle {
 		button = applyStyle(button, style)
-	}
-	if button, code = s.applyFocus(button, key); code != statusOK {
-		return code
 	}
 	stats.buttonVariant.Add(1)
 	clicked := uint32(0)

@@ -15,10 +15,6 @@ func (cgoBackend) CallPointer() uintptr { return cgoabi.CallPointer() }
 
 func (cgoBackend) CallTwo(fn uintptr, a, b uint64) int32 { return cgoabi.CallTwo(fn, a, b) }
 
-func (cgoBackend) CallFour(fn uintptr, a, b, c, d uint64) int32 {
-	return cgoabi.CallFour(fn, a, b, c, d)
-}
-
 func (cgoBackend) CallSix(fn uintptr, a, b, c, d, e, f uint64) int32 {
 	return cgoabi.CallSix(fn, a, b, c, d, e, f)
 }
@@ -30,7 +26,4 @@ func (cgoBackend) CallbackCount() int64 { return 0 }
 func init() {
 	cgoabi.Dispatch = dispatch
 	active = cgoBackend{}
-	callPointerFn = cgoBackend{}.CallPointer
-	callTwoFn = cgoBackend{}.CallTwo
-	callSixFn = cgoBackend{}.CallSix
 }

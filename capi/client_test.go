@@ -1,4 +1,4 @@
-//go:build darwin || linux || windows
+//go:build darwin || linux
 
 package capi_test
 
@@ -36,43 +36,15 @@ var (
 	callPlugin       func(fn, instance uintptr, a, b uint64) int32
 	callPluginString func(fn, instance uintptr, text string, a uint64) int32
 
-	clientPath         string
-	interactClientPath string
-	identityClientPath string
-	clientLib          library
-	clientSyms         = map[string]uintptr{}
+	clientPath string
+	clientLib  library
+	clientSyms = map[string]uintptr{}
 )
 
 // buildClient compiles testdata/viva_client.c into a shared library. The same
 // binary is handed to both backends.
-func compileClient(root, dir, source, name string) (string, error) {
-	cc := os.Getenv("CC")
-	if cc == "" {
-		if runtime.GOOS == "windows" {
-			cc = "gcc"
-		} else {
-			cc = "cc"
-		}
-	}
-	args := []string{"-O2", "-Wall", "-Wextra", "-Werror", "-std=c11", "-I", root}
-	switch runtime.GOOS {
-	case "darwin":
-		args = append(args, "-dynamiclib")
-	case "windows":
-		args = append(args, "-shared")
-	default:
-		args = append(args, "-shared", "-fPIC")
-	}
-	path := filepath.Join(dir, name)
-	args = append(args, filepath.Join(root, "testdata", source), "-o", path)
-	if out, err := exec.Command(cc, args...).CombinedOutput(); err != nil {
-		return "", fmt.Errorf("build client %s: %v\n%s", source, err, out)
-	}
-	return path, nil
-}
-
 func buildClient() (path, dir string, err error) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		return "", "", fmt.Errorf("no shared library form implemented for %s", runtime.GOOS)
 	}
 	root, err := filepath.Abs(".")
@@ -83,27 +55,23 @@ func buildClient() (path, dir string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	name, interactName, identityName := "libviva_client.so", "libviva_interact.so", "libviva_identity.so"
-	switch runtime.GOOS {
-	case "darwin":
-		name, interactName, identityName = "libviva_client.dylib", "libviva_interact.dylib", "libviva_identity.dylib"
-	case "windows":
-		name, interactName, identityName = "libviva_client.dll", "libviva_interact.dll", "libviva_identity.dll"
+	cc := os.Getenv("CC")
+	if cc == "" {
+		cc = "cc"
 	}
-	path, err = compileClient(root, dir, "viva_client.c", name)
-	if err != nil {
-		os.RemoveAll(dir)
-		return "", "", err
+	args := []string{"-O2", "-Wall", "-Wextra", "-Werror", "-std=c11", "-I", root}
+	name := "libviva_client.dylib"
+	if runtime.GOOS == "darwin" {
+		args = append(args, "-dynamiclib")
+	} else {
+		args = append(args, "-shared", "-fPIC")
+		name = "libviva_client.so"
 	}
-	interactClientPath, err = compileClient(root, dir, "viva_interact_client.c", interactName)
-	if err != nil {
+	path = filepath.Join(dir, name)
+	args = append(args, filepath.Join(root, "testdata", "viva_client.c"), "-o", path)
+	if out, err := exec.Command(cc, args...).CombinedOutput(); err != nil {
 		os.RemoveAll(dir)
-		return "", "", err
-	}
-	identityClientPath, err = compileClient(root, dir, "viva_identity_client.c", identityName)
-	if err != nil {
-		os.RemoveAll(dir)
-		return "", "", err
+		return "", "", fmt.Errorf("build client: %v\n%s", err, out)
 	}
 	return path, dir, nil
 }
@@ -122,7 +90,7 @@ func TestMain(m *testing.M) {
 }
 
 func runTests(m *testing.M) int {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		fmt.Fprintf(os.Stderr, "capi: no C client build for %s; nothing to run\n", runtime.GOOS)
 		return 0
 	}
@@ -137,63 +105,6 @@ func runTests(m *testing.M) int {
 		clientPath, dir = path, buildDir
 	}
 	defer os.RemoveAll(dir)
-	interactDir := ""
-	if interactClientPath == "" {
-		if fromEnv := os.Getenv("VIVA_CAPI_INTERACT_LIB"); fromEnv != "" {
-			interactClientPath = fromEnv
-		} else {
-			root, err := filepath.Abs(".")
-			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				return 1
-			}
-			interactDir, err = os.MkdirTemp("", "viva-capi-interact-")
-			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				return 1
-			}
-			defer os.RemoveAll(interactDir)
-			name := "libviva_interact.dylib"
-			if runtime.GOOS != "darwin" {
-				name = "libviva_interact.so"
-			}
-			interactClientPath, err = compileClient(root, interactDir, "viva_interact_client.c", name)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				return 1
-			}
-		}
-	}
-	identityDir := ""
-	if identityClientPath == "" {
-		if fromEnv := os.Getenv("VIVA_CAPI_IDENTITY_LIB"); fromEnv != "" {
-			identityClientPath = fromEnv
-		} else {
-			root, err := filepath.Abs(".")
-			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				return 1
-			}
-			identityDir, err = os.MkdirTemp("", "viva-capi-identity-")
-			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				return 1
-			}
-			defer os.RemoveAll(identityDir)
-			name := "libviva_identity.so"
-			switch runtime.GOOS {
-			case "darwin":
-				name = "libviva_identity.dylib"
-			case "windows":
-				name = "libviva_identity.dll"
-			}
-			identityClientPath, err = compileClient(root, identityDir, "viva_identity_client.c", name)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				return 1
-			}
-		}
-	}
 
 	before, err := sha256File(clientPath)
 	if err != nil {
@@ -1104,11 +1015,7 @@ func TestRepeatedDisableEnableLifecycle(t *testing.T) {
 func TestHeaderCompilesAsCAndCPlusPlus(t *testing.T) {
 	cc := os.Getenv("CC")
 	if cc == "" {
-		if runtime.GOOS == "windows" {
-			cc = "gcc"
-		} else {
-			cc = "cc"
-		}
+		cc = "cc"
 	}
 	dir := t.TempDir()
 	source := "#include \"viva.h\"\nint main(void) { VivaBoxArgs a = {(uint32_t)sizeof a, 1u, 0.f, 0.f, 0, 0}; (void)a; return 0; }\n"

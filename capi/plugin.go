@@ -11,7 +11,6 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -58,22 +57,6 @@ type Instance struct {
 	state       State
 	transitions []State
 	closed      bool
-
-	// focusMu guards the focus-change registrations of the controls declared
-	// in the last draw and the focus state seen in the last paint. The UI
-	// thread writes them during View/Draw; Disable clears them from any thread.
-	focusMu       sync.Mutex
-	focusNodes    map[gfx.ID]focusNode
-	nextFocus     map[gfx.ID]focusNode
-	lastFocus     gfx.ID
-	lastFocusNode focusNode
-	focusSeen     bool
-
-	// deferredMu guards callbacks scheduled with VIVA_OP_AFTER. They may be
-	// scheduled and cancelled from any thread; they run on the UI thread after
-	// a draw and are cancelled when the slot drains.
-	deferredMu sync.Mutex
-	deferred   map[uint64]*deferredEntry
 }
 
 var (
@@ -256,7 +239,6 @@ func (i *Instance) leave() {
 // did not move is not declared at all and costs one lookup.
 func (i *Instance) View() {
 	stats.viewCalls.Add(1)
-	i.checkFocus()
 	ui.Key(i.mountKey)
 	ui.MemoOn(i.Version(), func() {
 		stats.memoRuns.Add(1)
@@ -268,7 +250,6 @@ func (i *Instance) View() {
 // part itself. View is what a page normally calls.
 func (i *Instance) Draw() {
 	stats.viewCalls.Add(1)
-	i.checkFocus()
 	i.declare()
 }
 
@@ -299,13 +280,11 @@ func (i *Instance) draw() error {
 		return errors.New("capi: slot was disabled while it was being declared")
 	}
 	defer i.leave()
-	lifecycle := i.lifecycleGen.Load()
-	i.beginFocusDraw()
 	s := &scope{
 		inst:      i,
 		page:      page,
 		thread:    appThreadID(),
-		lifecycle: lifecycle,
+		lifecycle: i.lifecycleGen.Load(),
 	}
 	ctx := registerScope(s)
 	defer unregisterScope(s)
@@ -317,17 +296,9 @@ func (i *Instance) draw() error {
 	if s.rejectPendingStyle() {
 		return errors.New("capi: style was left pending when draw returned")
 	}
-	if s.rejectPendingKey() {
-		return errors.New("capi: key was left pending when draw returned")
-	}
-	if s.rejectPendingFocus() {
-		return errors.New("capi: focus was left pending when draw returned")
-	}
 	if status != statusOK {
 		return fmt.Errorf("capi: plugin draw returned %s", Status(status))
 	}
-	i.commitFocusDraw(lifecycle)
-	i.drainDeferred(lifecycle)
 	return nil
 }
 
@@ -386,8 +357,6 @@ func (i *Instance) disableLocked() error {
 	i.leaseMu.Lock()
 	i.active.Store(false)
 	i.leaseMu.Unlock()
-	i.cancelAllDeferred()
-	i.resetFocus()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		i.leaseMu.Lock()
@@ -403,7 +372,6 @@ func (i *Instance) disableLocked() error {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	releaseImageResources(i)
 	var firstErr error
 	stats.pluginStop.Add(1)
 	if st := callTwo(i.stopFn, uint64(i.inst), 0); st != statusOK {

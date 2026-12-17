@@ -15,11 +15,51 @@ import (
 // callback returns, the host leaves this container declared normally, so the
 // parent scope is restored for whatever the plugin declares next.
 func apiBox(ctx uint64, column bool, argsPtr unsafe.Pointer, callerThread int64) int32 {
-	kind := containerRow
-	if column {
-		kind = containerColumn
+	s, code := lookupScope(ctx)
+	if code != statusOK {
+		stats.rejectedStale.Add(1)
+		return code
 	}
-	return apiContainer(ctx, kind, argsPtr, callerThread)
+	if code = s.check(callerThread); code != statusOK {
+		return code
+	}
+	layout, hasLayout := s.takeLayout()
+	style, hasStyle := s.takeStyle()
+	if code = s.beginElement(); code != statusOK {
+		return code
+	}
+	args, code := readBoxArgs(argsPtr)
+	if code != statusOK {
+		stats.rejectedInvalid.Add(1)
+		return code
+	}
+	if column {
+		stats.column.Add(1)
+	} else {
+		stats.row.Add(1)
+	}
+	ui.Key(s.elementKey(args.key))
+	var box ui.Box
+	if column {
+		box = ui.Column()
+	} else {
+		box = ui.Row()
+	}
+	box = box.Grow(args.grow).Gap(args.gap)
+	if hasLayout {
+		box = applyLayout(box, layout)
+	}
+	if hasStyle {
+		box = applyStyle(box, style)
+	}
+	if args.children == 0 {
+		return statusOK
+	}
+	var childStatus int32 = statusOK
+	box.Children(func() {
+		childStatus = s.callChildren(args.children, args.user)
+	})
+	return childStatus
 }
 
 // apiText declares a Text with a copy of the plugin's borrowed span.
@@ -44,9 +84,6 @@ func apiText(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	}
 	text, code := readStr(strPtr, s)
 	if code != statusOK {
-		return code
-	}
-	if code = s.declareKeyless(); code != statusOK {
 		return code
 	}
 	stats.text.Add(1)
@@ -89,7 +126,7 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	if code != statusOK {
 		return code
 	}
-	s.setKey(key)
+	ui.Key(s.elementKey(key))
 	stats.button.Add(1)
 	clicked := uint32(0)
 	button := ui.Button(label)
@@ -98,9 +135,6 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	}
 	if hasStyle {
 		button = applyStyle(button, style)
-	}
-	if button, code = s.applyFocus(button, key); code != statusOK {
-		return code
 	}
 	if button.Clicked() {
 		clicked = 1

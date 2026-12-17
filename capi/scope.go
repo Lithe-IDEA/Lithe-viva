@@ -4,7 +4,6 @@ package capi
 
 import (
 	"fmt"
-	"strconv"
 	"sync"
 	"sync/atomic"
 
@@ -40,14 +39,6 @@ type scope struct {
 	hasPendingLayout bool
 	pendingStyle     styleValues
 	hasPendingStyle  bool
-
-	// pendingKey is the explicit stable string key set by VIVA_OP_KEY for the
-	// next element declared in this scope. pendingFocus is the focus request
-	// and callback set by VIVA_OP_FOCUS for that same element.
-	pendingKey    string
-	hasPendingKey bool
-	pendingFocus  focusValues
-	hasFocus      bool
 }
 
 var scopes struct {
@@ -187,55 +178,6 @@ func (s *scope) rejectPendingStyle() bool {
 	return true
 }
 
-// dropKey consumes a pending VIVA_OP_KEY for an element that has no identity
-// in Viva (text, icons, images and leaves), so it cannot leak to a sibling.
-func (s *scope) dropKey() {
-	s.pendingKey = ""
-	s.hasPendingKey = false
-}
-
-// declareKeyless prepares an element that has no identity in Viva: a pending
-// string key is consumed and ignored, while a pending focus configuration has
-// nothing to apply to and is rejected.
-func (s *scope) declareKeyless() int32 {
-	s.dropKey()
-	if _, hasFocus := s.takeFocus(); hasFocus {
-		stats.rejectedInvalid.Add(1)
-		return statusInvalidArg
-	}
-	return statusOK
-}
-
-func (s *scope) rejectPendingKey() bool {
-	if !s.hasPendingKey {
-		return false
-	}
-	s.pendingKey = ""
-	s.hasPendingKey = false
-	stats.rejectedInvalid.Add(1)
-	return true
-}
-
-func (s *scope) takeFocus() (focusValues, bool) {
-	if !s.hasFocus {
-		return focusValues{}, false
-	}
-	f := s.pendingFocus
-	s.pendingFocus = focusValues{}
-	s.hasFocus = false
-	return f, true
-}
-
-func (s *scope) rejectPendingFocus() bool {
-	if !s.hasFocus {
-		return false
-	}
-	s.pendingFocus = focusValues{}
-	s.hasFocus = false
-	stats.rejectedInvalid.Add(1)
-	return true
-}
-
 func (s *scope) beginElement() int32 {
 	s.elements++
 	if s.elements > maxElementsPerFrame {
@@ -245,26 +187,15 @@ func (s *scope) beginElement() int32 {
 	return statusOK
 }
 
-// setKey names the next declared element. A top-level element is named under
+// elementKey names one declared element. A top-level element is named under
 // the slot's stable mount key, so two instances of the same plugin never share
 // a key and a slot keeps its identity across paints. A nested element is named
-// among its parent's children, where the key is already unique, so the numeric
-// key goes straight to ui.KeyInt without building a string per declaration.
-func (s *scope) setKey(key uint32) {
-	if s.hasPendingKey {
-		name := s.pendingKey
-		s.dropKey()
-		if s.depth == 0 {
-			name = s.inst.mountKey + ":" + name
-		}
-		ui.Key(name)
-		return
-	}
+// among its parent's children, where the key is already unique.
+func (s *scope) elementKey(key uint32) string {
 	if s.depth == 0 {
-		ui.Key(s.inst.mountKey + ":" + strconv.FormatUint(uint64(key), 10))
-		return
+		return s.inst.mountKey + ":" + fmt.Sprint(key)
 	}
-	ui.KeyInt(int(key))
+	return fmt.Sprint(key)
 }
 
 // callChildren runs a plugin's children callback inside the container being
@@ -295,12 +226,6 @@ func (s *scope) callChildren(children, user uintptr) (childStatus int32) {
 	}()
 	dangling := s.rejectPendingLayout()
 	if s.rejectPendingStyle() {
-		dangling = true
-	}
-	if s.rejectPendingKey() {
-		dangling = true
-	}
-	if s.rejectPendingFocus() {
 		dangling = true
 	}
 	if dangling && childStatus == statusOK {

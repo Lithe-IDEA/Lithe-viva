@@ -20,9 +20,6 @@ type backend interface {
 	// CallTwo invokes a C function pointer with two pointer-sized arguments.
 	CallTwo(fn uintptr, a, b uint64) int32
 
-	// CallFour invokes a C function pointer with four pointer-sized arguments.
-	CallFour(fn uintptr, a, b, c, d uint64) int32
-
 	// CallSix invokes a C function pointer with six pointer-sized arguments.
 	CallSix(fn uintptr, a, b, c, d, e, f uint64) int32
 
@@ -32,24 +29,12 @@ type backend interface {
 
 var active backend
 
-// The call entry points are bound once by the backend's init, so the hot path
-// does not go through the backend interface on every declaration or callback.
-var (
-	callPointerFn func() uintptr
-	callTwoFn     func(fn uintptr, a, b uint64) int32
-	callSixFn     func(fn uintptr, a, b, c, d, e, f uint64) int32
-)
+func callPointer() uintptr { return active.CallPointer() }
 
-func callPointer() uintptr { return callPointerFn() }
-
-func callTwo(fn uintptr, a, b uint64) int32 { return callTwoFn(fn, a, b) }
-
-func callFour(fn uintptr, a, b, c, d uint64) int32 {
-	return active.CallFour(fn, a, b, c, d)
-}
+func callTwo(fn uintptr, a, b uint64) int32 { return active.CallTwo(fn, a, b) }
 
 func callSix(fn uintptr, a, b, c, d, e, f uint64) int32 {
-	return callSixFn(fn, a, b, c, d, e, f)
+	return active.CallSix(fn, a, b, c, d, e, f)
 }
 
 // BackendName reports the call path this build uses: "purego" by default,

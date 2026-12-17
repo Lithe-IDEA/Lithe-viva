@@ -18,19 +18,6 @@ const (
 	opParagraph     = uint32(32)
 	opIcon          = uint32(33)
 	opButtonVariant = uint32(34)
-	opImageRegister = uint32(35)
-	opImage         = uint32(36)
-	opImageRelease  = uint32(37)
-	opSpacer        = uint32(38)
-	opDivider       = uint32(39)
-	opFlow          = uint32(40)
-	opStack         = uint32(41)
-	opSlot          = uint32(42)
-	opKey           = uint32(64)
-	opFocus         = uint32(65)
-	opControl       = uint32(66)
-	opAfter         = uint32(67)
-	opCancelAfter   = uint32(68)
 )
 
 // dispatch is the one entry a plugin calls for everything it declares. Both
@@ -60,32 +47,6 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiIcon(ctx, args, callerThread)
 	case opButtonVariant:
 		return apiButtonVariant(ctx, args, out, callerThread)
-	case opImageRegister:
-		return apiImageRegister(ctx, args, out, callerThread)
-	case opImage:
-		return apiImage(ctx, args, callerThread)
-	case opImageRelease:
-		return apiImageRelease(ctx, args, callerThread)
-	case opSpacer:
-		return apiSpacer(ctx, args, callerThread)
-	case opDivider:
-		return apiDivider(ctx, args, callerThread)
-	case opFlow:
-		return apiFlow(ctx, args, callerThread)
-	case opStack:
-		return apiStack(ctx, args, callerThread)
-	case opSlot:
-		return apiSlot(ctx, args, callerThread)
-	case opKey:
-		return apiKey(ctx, args, callerThread)
-	case opFocus:
-		return apiFocus(ctx, args, callerThread)
-	case opControl:
-		return apiControl(ctx, args, out, callerThread)
-	case opAfter:
-		return apiAfter(args, out)
-	case opCancelAfter:
-		return apiCancelAfter(args)
 	default:
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg

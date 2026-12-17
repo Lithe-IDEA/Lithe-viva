@@ -19,45 +19,16 @@ trap 'rm -rf "$work"' EXIT
 which=${1:-both}
 case "$which" in both|purego|cgo) ;; *) exit 2 ;; esac
 set --
-# Windows-native Go and gcc cannot read MSYS's /tmp paths; cygpath -m gives the
-# C:/... form both of them accept.
-native_path() {
-	if command -v cygpath >/dev/null 2>&1; then
-		cygpath -m "$1"
-	else
-		printf '%s\n' "$1"
-	fi
-}
-cc=${CC:-}
-case "$(uname -s)" in
-Darwin)
-	[ -n "$cc" ] || cc=cc
+cc=${CC:-cc}
+if [ "$(uname -s)" = Darwin ]; then
 	lib="$work/libviva_client.dylib"
-	interact_lib="$work/libviva_interact.dylib"
-	identity_lib="$work/libviva_identity.dylib"
 	set -- -dynamiclib "$@"
-	;;
-MINGW*|MSYS*|CYGWIN*)
-	[ -n "$cc" ] || cc=gcc
-	lib="$work/libviva_client.dll"
-	interact_lib="$work/libviva_interact.dll"
-	identity_lib="$work/libviva_identity.dll"
-	set -- -shared "$@"
-	;;
-*)
-	[ -n "$cc" ] || cc=cc
+else
 	lib="$work/libviva_client.so"
-	interact_lib="$work/libviva_interact.so"
-	identity_lib="$work/libviva_identity.so"
 	set -- -shared -fPIC "$@"
-	;;
-esac
-"$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_client.c")" "$@" -o "$(native_path "$lib")"
-"$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_interact_client.c")" "$@" -o "$(native_path "$interact_lib")"
-"$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_identity_client.c")" "$@" -o "$(native_path "$identity_lib")"
+fi
+"$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$root/capi" "$root/capi/testdata/viva_client.c" "$@" -o "$lib"
 echo "client: $lib"
-echo "interact client: $interact_lib"
-echo "identity client: $identity_lib"
 sha256() {
 	if command -v sha256sum >/dev/null 2>&1; then
 		sha256sum "$1" | cut -d' ' -f1
@@ -68,8 +39,6 @@ sha256() {
 echo "sha256: $(sha256 "$lib")"
 
 digest=$(sha256 "$lib")
-interact_digest=$(sha256 "$interact_lib")
-identity_digest=$(sha256 "$identity_lib")
 status=0
 
 echo "--- generated files ---"
@@ -80,10 +49,8 @@ run() {
 	name=$2
 	shift 2
 	echo "--- $name ---"
-	VIVA_CAPI_EXPECT_BACKEND="$expect" VIVA_CAPI_CLIENT_LIB="$(native_path "$lib")" VIVA_CAPI_INTERACT_LIB="$(native_path "$interact_lib")" VIVA_CAPI_IDENTITY_LIB="$(native_path "$identity_lib")" go test -timeout 90s -count=1 "$@" ./capi/ || status=1
+	VIVA_CAPI_EXPECT_BACKEND="$expect" VIVA_CAPI_CLIENT_LIB="$lib" go test -timeout 90s -count=1 "$@" ./capi/ || status=1
 	test "$(sha256 "$lib")" = "$digest" || exit 1
-	test "$(sha256 "$interact_lib")" = "$interact_digest" || exit 1
-	test "$(sha256 "$identity_lib")" = "$identity_digest" || exit 1
 }
 
 if [ "$which" = both ] || [ "$which" = purego ]; then

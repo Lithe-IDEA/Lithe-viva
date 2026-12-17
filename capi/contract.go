@@ -174,20 +174,9 @@ type Counters struct {
 	Button              int64
 	Paragraph           int64
 	Icon                int64
-	ImageRegister       int64
-	Image               int64
-	ImageRelease        int64
 	ButtonVariant       int64
-	Spacer              int64
-	Divider             int64
-	Flow                int64
-	Stack               int64
-	Slot                int64
 	Layout              int64
 	Style               int64
-	Control             int64
-	Key                 int64
-	Focus               int64
 	ChildCallbacks      int64
 	RejectedStaleCtx    int64
 	RejectedWrongThread int64
@@ -197,12 +186,6 @@ type Counters struct {
 	RedrawAccepted      int64
 	RedrawCoalesced     int64
 	RedrawStale         int64
-	KeyCallbacks        int64
-	FocusCallbacks      int64
-	AfterScheduled      int64
-	AfterCancelled      int64
-	AfterRan            int64
-	AfterDropped        int64
 	Panics              int64
 	MaxDepth            int64
 	ActiveInstances     int64
@@ -225,20 +208,9 @@ type counters struct {
 	button              atomic.Int64
 	paragraph           atomic.Int64
 	icon                atomic.Int64
-	imageRegister       atomic.Int64
-	image               atomic.Int64
-	imageRelease        atomic.Int64
 	buttonVariant       atomic.Int64
-	spacer              atomic.Int64
-	divider             atomic.Int64
-	flow                atomic.Int64
-	stack               atomic.Int64
-	slot                atomic.Int64
 	layout              atomic.Int64
 	style               atomic.Int64
-	control             atomic.Int64
-	key                 atomic.Int64
-	focus               atomic.Int64
 	childCallbacks      atomic.Int64
 	rejectedStale       atomic.Int64
 	rejectedWrongThread atomic.Int64
@@ -248,12 +220,6 @@ type counters struct {
 	redrawAccepted      atomic.Int64
 	redrawCoalesced     atomic.Int64
 	redrawStale         atomic.Int64
-	keyCallbacks        atomic.Int64
-	focusCallbacks      atomic.Int64
-	afterScheduled      atomic.Int64
-	afterCancelled      atomic.Int64
-	afterRan            atomic.Int64
-	afterDropped        atomic.Int64
 	panics              atomic.Int64
 	maxDepth            atomic.Int64
 	activeInstances     atomic.Int64
@@ -280,20 +246,9 @@ func Stats() Counters {
 		Button:              stats.button.Load(),
 		Paragraph:           stats.paragraph.Load(),
 		Icon:                stats.icon.Load(),
-		ImageRegister:       stats.imageRegister.Load(),
-		Image:               stats.image.Load(),
-		ImageRelease:        stats.imageRelease.Load(),
 		ButtonVariant:       stats.buttonVariant.Load(),
-		Spacer:              stats.spacer.Load(),
-		Divider:             stats.divider.Load(),
-		Flow:                stats.flow.Load(),
-		Stack:               stats.stack.Load(),
-		Slot:                stats.slot.Load(),
 		Layout:              stats.layout.Load(),
 		Style:               stats.style.Load(),
-		Control:             stats.control.Load(),
-		Key:                 stats.key.Load(),
-		Focus:               stats.focus.Load(),
 		ChildCallbacks:      stats.childCallbacks.Load(),
 		RejectedStaleCtx:    stats.rejectedStale.Load(),
 		RejectedWrongThread: stats.rejectedWrongThread.Load(),
@@ -303,12 +258,6 @@ func Stats() Counters {
 		RedrawAccepted:      stats.redrawAccepted.Load(),
 		RedrawCoalesced:     stats.redrawCoalesced.Load(),
 		RedrawStale:         stats.redrawStale.Load(),
-		KeyCallbacks:        stats.keyCallbacks.Load(),
-		FocusCallbacks:      stats.focusCallbacks.Load(),
-		AfterScheduled:      stats.afterScheduled.Load(),
-		AfterCancelled:      stats.afterCancelled.Load(),
-		AfterRan:            stats.afterRan.Load(),
-		AfterDropped:        stats.afterDropped.Load(),
 		Panics:              stats.panics.Load(),
 		MaxDepth:            stats.maxDepth.Load(),
 		ActiveInstances:     stats.activeInstances.Load(),

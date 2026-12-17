@@ -209,12 +209,6 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_BUTTON_LINK 8u
 /* highest button variant */
 #define VIVA_BUTTON_VARIANT_MAX 8u
-/* encoded image bytes in VivaImageRegisterArgs.data */
-#define VIVA_IMAGE_BYTES 0u
-/* UTF-8 file path in VivaImageRegisterArgs.data */
-#define VIVA_IMAGE_PATH 1u
-/* highest image register kind */
-#define VIVA_IMAGE_KIND_MAX 1u
 /* literal RGBA8 color in r/g/b/a */
 #define VIVA_COLOR_LITERAL 0u
 /* theme Background */
@@ -267,88 +261,6 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_COLOR_INFO 24u
 /* highest semantic color token */
 #define VIVA_COLOR_TOKEN_MAX 24u
-/* request focus for the next element */
-#define VIVA_FOCUS_REQUEST 1u
-/* autofocus the next element when it first appears */
-#define VIVA_FOCUS_AUTO 2u
-/* every focus action */
-#define VIVA_FOCUS_MASK_ALL 3u
-/* request focus for the control */
-#define VIVA_CONTROL_REQUEST_FOCUS 1u
-/* autofocus the control when it first appears */
-#define VIVA_CONTROL_AUTO_FOCUS 2u
-/* control is disabled */
-#define VIVA_CONTROL_DISABLED 4u
-/* every control flag */
-#define VIVA_CONTROL_MASK_ALL 7u
-/* pointer is over the control */
-#define VIVA_STATE_HOVERED 1u
-/* control is held down */
-#define VIVA_STATE_PRESSED 2u
-/* control has keyboard focus */
-#define VIVA_STATE_FOCUSED 4u
-/* focus is visible */
-#define VIVA_STATE_FOCUS_VISIBLE 8u
-/* control is disabled */
-#define VIVA_STATE_DISABLED 16u
-/* Shift modifier */
-#define VIVA_MODIFIER_SHIFT 1u
-/* Control modifier */
-#define VIVA_MODIFIER_CONTROL 2u
-/* Alt modifier */
-#define VIVA_MODIFIER_ALT 4u
-/* Meta/Command modifier */
-#define VIVA_MODIFIER_META 8u
-/* control default role (group) */
-#define VIVA_ROLE_DEFAULT 0u
-/* button role */
-#define VIVA_ROLE_BUTTON 1u
-/* link role */
-#define VIVA_ROLE_LINK 2u
-/* checkbox role */
-#define VIVA_ROLE_CHECKBOX 3u
-/* radio role */
-#define VIVA_ROLE_RADIO 4u
-/* tab role */
-#define VIVA_ROLE_TAB 5u
-/* menu item role */
-#define VIVA_ROLE_MENUITEM 6u
-/* combobox role */
-#define VIVA_ROLE_COMBOBOX 7u
-/* switch role */
-#define VIVA_ROLE_SWITCH 8u
-/* text field role */
-#define VIVA_ROLE_TEXTFIELD 9u
-/* slider role */
-#define VIVA_ROLE_SLIDER 10u
-/* terminal role */
-#define VIVA_ROLE_TERMINAL 11u
-/* group role */
-#define VIVA_ROLE_GROUP 12u
-/* menu role */
-#define VIVA_ROLE_MENU 13u
-/* menubar role */
-#define VIVA_ROLE_MENUBAR 14u
-/* listbox role */
-#define VIVA_ROLE_LISTBOX 15u
-/* option role */
-#define VIVA_ROLE_OPTION 16u
-/* grid role */
-#define VIVA_ROLE_GRID 17u
-/* grid cell role */
-#define VIVA_ROLE_GRIDCELL 18u
-/* heading role */
-#define VIVA_ROLE_HEADING 19u
-/* status role */
-#define VIVA_ROLE_STATUS 20u
-/* separator role */
-#define VIVA_ROLE_SEPARATOR 21u
-/* progress bar role */
-#define VIVA_ROLE_PROGRESSBAR 22u
-/* column header role */
-#define VIVA_ROLE_COLUMNHEADER 23u
-/* highest role constant */
-#define VIVA_ROLE_MAX 23u
 
 /* Operations of the single host call entry. */
 /* Declares a Column and runs its children callback synchronously when present. */
@@ -371,32 +283,6 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_OP_ICON 33u
 /* Declares a Button with a theme variant and writes whether it was clicked in this frame. */
 #define VIVA_OP_BUTTON_VARIANT 34u
-/* Registers a decoded image resource from bytes or a file path and writes an opaque handle that belongs to the slot's lifecycle generation. */
-#define VIVA_OP_IMAGE_REGISTER 35u
-/* Declares an Image from a live image resource handle. */
-#define VIVA_OP_IMAGE 36u
-/* Explicitly releases an image resource handle registered in this slot generation. */
-#define VIVA_OP_IMAGE_RELEASE 37u
-/* Declares empty space that grows to take what its siblings leave. */
-#define VIVA_OP_SPACER 38u
-/* Declares a one-pixel divider line in the theme's border color. */
-#define VIVA_OP_DIVIDER 39u
-/* Declares a wrapping row container whose children share each line as in a Row. */
-#define VIVA_OP_FLOW 40u
-/* Declares a container that paints its children over one another in the same content area. */
-#define VIVA_OP_STACK 41u
-/* Declares a slot that reserves room for the application to paint itself. */
-#define VIVA_OP_SLOT 42u
-/* Sets a stable string key for the next element declared in the current scope (ui.Key semantics). */
-#define VIVA_OP_KEY 64u
-/* Requests focus, autofocus or a focus-change callback for the next element declared in the current scope. */
-#define VIVA_OP_FOCUS 65u
-/* Declares a focusable interactive control with role, label, keyboard callback and hover/press/focus state out. */
-#define VIVA_OP_CONTROL 66u
-/* Schedules a cancellable deferred callback and returns its token. */
-#define VIVA_OP_AFTER 67u
-/* Cancels a deferred callback by token; idempotent. */
-#define VIVA_OP_CANCEL_AFTER 68u
 
 /* The one host entry: every declaration goes through it.
    out is the operation's result, or NULL. */
@@ -404,15 +290,6 @@ typedef VivaStatus (VIVA_CALL *VivaCall)(VivaCtx ctx, uint32_t op, const void *a
 
 /* A plugin callback the host calls while a container is declared. */
 typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
-
-/* Interaction callbacks. Every callback carries the owner and generation it
-   was registered with; the host drops stale generations and never calls an
-   unloaded plugin. */
-typedef struct VivaKeyEvent VivaKeyEvent;
-typedef struct VivaFocusEvent VivaFocusEvent;
-typedef int32_t (VIVA_CALL *VivaKeyCallback)(uint64_t owner, uint64_t generation, const VivaKeyEvent *event, void *user);
-typedef void (VIVA_CALL *VivaFocusCallback)(uint64_t owner, uint64_t generation, const VivaFocusEvent *event, void *user);
-typedef void (VIVA_CALL *VivaDeferredCallback)(uint64_t owner, uint64_t generation, uint64_t token, void *user);
 
 /* A borrowed UTF-8 span; len excludes any terminator. */
 typedef struct VivaStr {
@@ -541,101 +418,6 @@ typedef struct VivaButtonVariantArgs {
     const VivaStr *label; /* borrowed UTF-8 span */
 } VivaButtonVariantArgs;
 
-/* Arguments of VIVA_OP_IMAGE_REGISTER. kind selects whether data holds encoded image bytes or a UTF-8 file path. */
-typedef struct VivaImageRegisterArgs {
-    uint32_t size; /* sizeof(VivaImageRegisterArgs) */
-    uint32_t kind; /* data format */
-    const VivaStr *data; /* borrowed image bytes or UTF-8 path */
-} VivaImageRegisterArgs;
-
-/* Arguments of VIVA_OP_IMAGE. */
-typedef struct VivaImageArgs {
-    uint32_t size; /* sizeof(VivaImageArgs) */
-    uint32_t reserved; /* reserved and ignored */
-    uint64_t handle; /* image resource handle */
-} VivaImageArgs;
-
-/* Arguments of VIVA_OP_IMAGE_RELEASE. */
-typedef struct VivaImageReleaseArgs {
-    uint32_t size; /* sizeof(VivaImageReleaseArgs) */
-    uint32_t reserved; /* reserved and ignored */
-    uint64_t handle; /* image resource handle */
-} VivaImageReleaseArgs;
-
-/* Arguments of leaf operations that take no element-specific fields (Spacer, Divider and Slot). */
-typedef struct VivaLeafArgs {
-    uint32_t size; /* sizeof(VivaLeafArgs) */
-    uint32_t reserved; /* reserved and ignored */
-} VivaLeafArgs;
-
-/* Arguments of VIVA_OP_KEY. */
-typedef struct VivaKeyArgs {
-    uint32_t size; /* sizeof(VivaKeyArgs) */
-    uint32_t reserved; /* reserved */
-    const VivaStr *key; /* borrowed UTF-8 key span */
-} VivaKeyArgs;
-
-/* Arguments of VIVA_OP_FOCUS. mask selects which focus actions are requested for the next element. */
-typedef struct VivaFocusArgs {
-    uint32_t size; /* sizeof(VivaFocusArgs) */
-    uint32_t mask; /* which focus actions are requested */
-    uint32_t reserved; /* reserved */
-    uint32_t reserved2; /* reserved */
-    VivaFocusCallback on_focus; /* focus-change callback, or NULL */
-    void *user; /* opaque pointer passed to on_focus */
-    uint64_t owner; /* stable owner token */
-    uint64_t generation; /* lifecycle generation */
-} VivaFocusArgs;
-
-/* Arguments of VIVA_OP_CONTROL. */
-typedef struct VivaControlArgs {
-    uint32_t size; /* sizeof(VivaControlArgs) */
-    uint32_t key; /* stable key among the parent scope's children */
-    uint32_t role; /* accessibility role */
-    uint32_t flags; /* focus and state flags */
-    const VivaStr *label; /* accessibility label, or NULL */
-    VivaKeyCallback on_key; /* keyboard callback, or NULL */
-    void *key_user; /* opaque pointer passed to on_key */
-    uint64_t owner; /* stable owner token */
-    uint64_t generation; /* lifecycle generation */
-} VivaControlArgs;
-
-/* A key event passed to a VivaKeyCallback. */
-typedef struct VivaKeyEvent {
-    uint32_t size; /* sizeof(VivaKeyEvent) */
-    uint32_t key; /* key code, zero for a printable key */
-    uint32_t modifiers; /* active modifier bits */
-    uint32_t reserved; /* reserved */
-    VivaStr text; /* typed text span */
-} VivaKeyEvent;
-
-/* A focus-change event passed to a VivaFocusCallback. */
-typedef struct VivaFocusEvent {
-    uint32_t size; /* sizeof(VivaFocusEvent) */
-    uint32_t key; /* element key */
-    uint32_t focused; /* whether the element is focused now */
-    uint32_t reserved; /* reserved */
-} VivaFocusEvent;
-
-/* Arguments of VIVA_OP_AFTER. */
-typedef struct VivaAfterArgs {
-    uint32_t size; /* sizeof(VivaAfterArgs) */
-    uint32_t reserved; /* reserved */
-    uint64_t owner; /* stable owner token */
-    uint64_t generation; /* lifecycle generation */
-    VivaDeferredCallback callback; /* deferred callback */
-    void *user; /* opaque pointer passed to callback */
-} VivaAfterArgs;
-
-/* Arguments of VIVA_OP_CANCEL_AFTER. */
-typedef struct VivaCancelAfterArgs {
-    uint32_t size; /* sizeof(VivaCancelAfterArgs) */
-    uint32_t reserved; /* reserved */
-    uint64_t owner; /* stable owner token */
-    uint64_t generation; /* lifecycle generation */
-    uint64_t token; /* deferred callback token */
-} VivaCancelAfterArgs;
-
 /* What a plugin returns from viva_plugin_open. */
 typedef struct VivaPlugin {
     uint32_t major; /* ABI major */
@@ -707,73 +489,6 @@ static inline VivaStatus viva_button_variant(VivaCall call, VivaCtx ctx, uint32_
     VivaStr str = {label, len, 0u};
     VivaButtonVariantArgs args = {(uint32_t)sizeof(VivaButtonVariantArgs), key, variant, &str};
     return call(ctx, VIVA_OP_BUTTON_VARIANT, &args, clicked);
-}
-
-static inline VivaStatus viva_image_register(VivaCall call, VivaCtx ctx, const VivaImageRegisterArgs *args,
-                                             uint64_t *handle) {
-    return call(ctx, VIVA_OP_IMAGE_REGISTER, args, handle);
-}
-
-static inline VivaStatus viva_image(VivaCall call, VivaCtx ctx, uint64_t handle) {
-    VivaImageArgs args = {(uint32_t)sizeof(VivaImageArgs), 0u, handle};
-    return call(ctx, VIVA_OP_IMAGE, &args, NULL);
-}
-
-static inline VivaStatus viva_image_release(VivaCall call, VivaCtx ctx, uint64_t handle) {
-    VivaImageReleaseArgs args = {(uint32_t)sizeof(VivaImageReleaseArgs), 0u, handle};
-    return call(ctx, VIVA_OP_IMAGE_RELEASE, &args, NULL);
-}
-
-static inline VivaStatus viva_spacer(VivaCall call, VivaCtx ctx) {
-    VivaLeafArgs args = {(uint32_t)sizeof(VivaLeafArgs), 0u};
-    return call(ctx, VIVA_OP_SPACER, &args, NULL);
-}
-
-static inline VivaStatus viva_divider(VivaCall call, VivaCtx ctx) {
-    VivaLeafArgs args = {(uint32_t)sizeof(VivaLeafArgs), 0u};
-    return call(ctx, VIVA_OP_DIVIDER, &args, NULL);
-}
-
-static inline VivaStatus viva_flow(VivaCall call, VivaCtx ctx, uint32_t key, float grow, float gap,
-                                   VivaChildren children, void *user) {
-    VivaBoxArgs args = {(uint32_t)sizeof(VivaBoxArgs), key, grow, gap, children, user};
-    return call(ctx, VIVA_OP_FLOW, &args, NULL);
-}
-
-static inline VivaStatus viva_stack(VivaCall call, VivaCtx ctx, uint32_t key, float grow, float gap,
-                                    VivaChildren children, void *user) {
-    VivaBoxArgs args = {(uint32_t)sizeof(VivaBoxArgs), key, grow, gap, children, user};
-    return call(ctx, VIVA_OP_STACK, &args, NULL);
-}
-
-static inline VivaStatus viva_slot(VivaCall call, VivaCtx ctx) {
-    VivaLeafArgs args = {(uint32_t)sizeof(VivaLeafArgs), 0u};
-    return call(ctx, VIVA_OP_SLOT, &args, NULL);
-}
-
-static inline VivaStatus viva_key(VivaCall call, VivaCtx ctx, const char *key, uint32_t len) {
-    VivaStr str = {key, len, 0u};
-    VivaKeyArgs args = {(uint32_t)sizeof(VivaKeyArgs), 0u, &str};
-    return call(ctx, VIVA_OP_KEY, &args, NULL);
-}
-
-static inline VivaStatus viva_focus(VivaCall call, VivaCtx ctx, const VivaFocusArgs *focus) {
-    return call(ctx, VIVA_OP_FOCUS, focus, NULL);
-}
-
-static inline VivaStatus viva_control(VivaCall call, VivaCtx ctx, const VivaControlArgs *control, uint32_t *state) {
-    return call(ctx, VIVA_OP_CONTROL, control, state);
-}
-
-static inline VivaStatus viva_after(VivaCall call, uint64_t owner, uint64_t generation,
-                                    VivaDeferredCallback callback, void *user, uint64_t *token) {
-    VivaAfterArgs args = {(uint32_t)sizeof(VivaAfterArgs), 0u, owner, generation, callback, user};
-    return call((VivaCtx)0, VIVA_OP_AFTER, &args, token);
-}
-
-static inline VivaStatus viva_cancel_after(VivaCall call, uint64_t owner, uint64_t generation, uint64_t token) {
-    VivaCancelAfterArgs args = {(uint32_t)sizeof(VivaCancelAfterArgs), 0u, owner, generation, token};
-    return call((VivaCtx)0, VIVA_OP_CANCEL_AFTER, &args, NULL);
 }
 
 /* The ABI is checked at compile time: a plugin built against a different
@@ -877,68 +592,6 @@ VIVA_STATIC_ASSERT(offsetof(VivaButtonVariantArgs, size) == 0, "VivaButtonVarian
 VIVA_STATIC_ASSERT(offsetof(VivaButtonVariantArgs, key) == 4, "VivaButtonVariantArgs.key");
 VIVA_STATIC_ASSERT(offsetof(VivaButtonVariantArgs, variant) == 8, "VivaButtonVariantArgs.variant");
 VIVA_STATIC_ASSERT(offsetof(VivaButtonVariantArgs, label) == 16, "VivaButtonVariantArgs.label");
-VIVA_STATIC_ASSERT(sizeof(VivaImageRegisterArgs) == 16, "VivaImageRegisterArgs size");
-VIVA_STATIC_ASSERT(offsetof(VivaImageRegisterArgs, size) == 0, "VivaImageRegisterArgs.size");
-VIVA_STATIC_ASSERT(offsetof(VivaImageRegisterArgs, kind) == 4, "VivaImageRegisterArgs.kind");
-VIVA_STATIC_ASSERT(offsetof(VivaImageRegisterArgs, data) == 8, "VivaImageRegisterArgs.data");
-VIVA_STATIC_ASSERT(sizeof(VivaImageArgs) == 16, "VivaImageArgs size");
-VIVA_STATIC_ASSERT(offsetof(VivaImageArgs, size) == 0, "VivaImageArgs.size");
-VIVA_STATIC_ASSERT(offsetof(VivaImageArgs, reserved) == 4, "VivaImageArgs.reserved");
-VIVA_STATIC_ASSERT(offsetof(VivaImageArgs, handle) == 8, "VivaImageArgs.handle");
-VIVA_STATIC_ASSERT(sizeof(VivaImageReleaseArgs) == 16, "VivaImageReleaseArgs size");
-VIVA_STATIC_ASSERT(offsetof(VivaImageReleaseArgs, size) == 0, "VivaImageReleaseArgs.size");
-VIVA_STATIC_ASSERT(offsetof(VivaImageReleaseArgs, reserved) == 4, "VivaImageReleaseArgs.reserved");
-VIVA_STATIC_ASSERT(offsetof(VivaImageReleaseArgs, handle) == 8, "VivaImageReleaseArgs.handle");
-VIVA_STATIC_ASSERT(sizeof(VivaLeafArgs) == 8, "VivaLeafArgs size");
-VIVA_STATIC_ASSERT(offsetof(VivaLeafArgs, size) == 0, "VivaLeafArgs.size");
-VIVA_STATIC_ASSERT(offsetof(VivaLeafArgs, reserved) == 4, "VivaLeafArgs.reserved");
-VIVA_STATIC_ASSERT(sizeof(VivaKeyArgs) == 16, "VivaKeyArgs size");
-VIVA_STATIC_ASSERT(offsetof(VivaKeyArgs, size) == 0, "VivaKeyArgs.size");
-VIVA_STATIC_ASSERT(offsetof(VivaKeyArgs, reserved) == 4, "VivaKeyArgs.reserved");
-VIVA_STATIC_ASSERT(offsetof(VivaKeyArgs, key) == 8, "VivaKeyArgs.key");
-VIVA_STATIC_ASSERT(sizeof(VivaFocusArgs) == 48, "VivaFocusArgs size");
-VIVA_STATIC_ASSERT(offsetof(VivaFocusArgs, size) == 0, "VivaFocusArgs.size");
-VIVA_STATIC_ASSERT(offsetof(VivaFocusArgs, mask) == 4, "VivaFocusArgs.mask");
-VIVA_STATIC_ASSERT(offsetof(VivaFocusArgs, reserved) == 8, "VivaFocusArgs.reserved");
-VIVA_STATIC_ASSERT(offsetof(VivaFocusArgs, reserved2) == 12, "VivaFocusArgs.reserved2");
-VIVA_STATIC_ASSERT(offsetof(VivaFocusArgs, on_focus) == 16, "VivaFocusArgs.on_focus");
-VIVA_STATIC_ASSERT(offsetof(VivaFocusArgs, user) == 24, "VivaFocusArgs.user");
-VIVA_STATIC_ASSERT(offsetof(VivaFocusArgs, owner) == 32, "VivaFocusArgs.owner");
-VIVA_STATIC_ASSERT(offsetof(VivaFocusArgs, generation) == 40, "VivaFocusArgs.generation");
-VIVA_STATIC_ASSERT(sizeof(VivaControlArgs) == 56, "VivaControlArgs size");
-VIVA_STATIC_ASSERT(offsetof(VivaControlArgs, size) == 0, "VivaControlArgs.size");
-VIVA_STATIC_ASSERT(offsetof(VivaControlArgs, key) == 4, "VivaControlArgs.key");
-VIVA_STATIC_ASSERT(offsetof(VivaControlArgs, role) == 8, "VivaControlArgs.role");
-VIVA_STATIC_ASSERT(offsetof(VivaControlArgs, flags) == 12, "VivaControlArgs.flags");
-VIVA_STATIC_ASSERT(offsetof(VivaControlArgs, label) == 16, "VivaControlArgs.label");
-VIVA_STATIC_ASSERT(offsetof(VivaControlArgs, on_key) == 24, "VivaControlArgs.on_key");
-VIVA_STATIC_ASSERT(offsetof(VivaControlArgs, key_user) == 32, "VivaControlArgs.key_user");
-VIVA_STATIC_ASSERT(offsetof(VivaControlArgs, owner) == 40, "VivaControlArgs.owner");
-VIVA_STATIC_ASSERT(offsetof(VivaControlArgs, generation) == 48, "VivaControlArgs.generation");
-VIVA_STATIC_ASSERT(sizeof(VivaKeyEvent) == 32, "VivaKeyEvent size");
-VIVA_STATIC_ASSERT(offsetof(VivaKeyEvent, size) == 0, "VivaKeyEvent.size");
-VIVA_STATIC_ASSERT(offsetof(VivaKeyEvent, key) == 4, "VivaKeyEvent.key");
-VIVA_STATIC_ASSERT(offsetof(VivaKeyEvent, modifiers) == 8, "VivaKeyEvent.modifiers");
-VIVA_STATIC_ASSERT(offsetof(VivaKeyEvent, reserved) == 12, "VivaKeyEvent.reserved");
-VIVA_STATIC_ASSERT(offsetof(VivaKeyEvent, text) == 16, "VivaKeyEvent.text");
-VIVA_STATIC_ASSERT(sizeof(VivaFocusEvent) == 16, "VivaFocusEvent size");
-VIVA_STATIC_ASSERT(offsetof(VivaFocusEvent, size) == 0, "VivaFocusEvent.size");
-VIVA_STATIC_ASSERT(offsetof(VivaFocusEvent, key) == 4, "VivaFocusEvent.key");
-VIVA_STATIC_ASSERT(offsetof(VivaFocusEvent, focused) == 8, "VivaFocusEvent.focused");
-VIVA_STATIC_ASSERT(offsetof(VivaFocusEvent, reserved) == 12, "VivaFocusEvent.reserved");
-VIVA_STATIC_ASSERT(sizeof(VivaAfterArgs) == 40, "VivaAfterArgs size");
-VIVA_STATIC_ASSERT(offsetof(VivaAfterArgs, size) == 0, "VivaAfterArgs.size");
-VIVA_STATIC_ASSERT(offsetof(VivaAfterArgs, reserved) == 4, "VivaAfterArgs.reserved");
-VIVA_STATIC_ASSERT(offsetof(VivaAfterArgs, owner) == 8, "VivaAfterArgs.owner");
-VIVA_STATIC_ASSERT(offsetof(VivaAfterArgs, generation) == 16, "VivaAfterArgs.generation");
-VIVA_STATIC_ASSERT(offsetof(VivaAfterArgs, callback) == 24, "VivaAfterArgs.callback");
-VIVA_STATIC_ASSERT(offsetof(VivaAfterArgs, user) == 32, "VivaAfterArgs.user");
-VIVA_STATIC_ASSERT(sizeof(VivaCancelAfterArgs) == 32, "VivaCancelAfterArgs size");
-VIVA_STATIC_ASSERT(offsetof(VivaCancelAfterArgs, size) == 0, "VivaCancelAfterArgs.size");
-VIVA_STATIC_ASSERT(offsetof(VivaCancelAfterArgs, reserved) == 4, "VivaCancelAfterArgs.reserved");
-VIVA_STATIC_ASSERT(offsetof(VivaCancelAfterArgs, owner) == 8, "VivaCancelAfterArgs.owner");
-VIVA_STATIC_ASSERT(offsetof(VivaCancelAfterArgs, generation) == 16, "VivaCancelAfterArgs.generation");
-VIVA_STATIC_ASSERT(offsetof(VivaCancelAfterArgs, token) == 24, "VivaCancelAfterArgs.token");
 VIVA_STATIC_ASSERT(sizeof(VivaPlugin) == 48, "VivaPlugin size");
 VIVA_STATIC_ASSERT(offsetof(VivaPlugin, major) == 0, "VivaPlugin.major");
 VIVA_STATIC_ASSERT(offsetof(VivaPlugin, minor) == 4, "VivaPlugin.minor");
