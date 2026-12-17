@@ -290,6 +290,9 @@ func (i *Instance) draw() error {
 	defer unregisterScope(s)
 	stats.pluginDraw.Add(1)
 	status := callTwo(i.drawFn, ctx, uint64(i.inst))
+	if s.rejectPendingLayout() {
+		return errors.New("capi: layout was left pending when draw returned")
+	}
 	if status != statusOK {
 		return fmt.Errorf("capi: plugin draw returned %s", Status(status))
 	}

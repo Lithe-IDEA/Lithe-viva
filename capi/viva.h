@@ -92,6 +92,60 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 
 #define VIVA_FEATURE_REDRAW (1ull << 0)
 
+/* Layout masks, alignment values and other named constants. */
+/* width in logical pixels */
+#define VIVA_LAYOUT_WIDTH 1u
+/* height in logical pixels */
+#define VIVA_LAYOUT_HEIGHT 2u
+/* minimum width in logical pixels */
+#define VIVA_LAYOUT_MIN_WIDTH 4u
+/* maximum width in logical pixels */
+#define VIVA_LAYOUT_MAX_WIDTH 8u
+/* minimum height in logical pixels */
+#define VIVA_LAYOUT_MIN_HEIGHT 16u
+/* maximum height in logical pixels */
+#define VIVA_LAYOUT_MAX_HEIGHT 32u
+/* flex basis in logical pixels */
+#define VIVA_LAYOUT_BASIS 64u
+/* flex grow weight */
+#define VIVA_LAYOUT_GROW 128u
+/* flex shrink weight */
+#define VIVA_LAYOUT_SHRINK 256u
+/* gap between children */
+#define VIVA_LAYOUT_GAP 512u
+/* top padding */
+#define VIVA_LAYOUT_PAD_TOP 1024u
+/* right padding */
+#define VIVA_LAYOUT_PAD_RIGHT 2048u
+/* bottom padding */
+#define VIVA_LAYOUT_PAD_BOTTOM 4096u
+/* left padding */
+#define VIVA_LAYOUT_PAD_LEFT 8192u
+/* cross-axis alignment of children */
+#define VIVA_LAYOUT_ITEMS 16384u
+/* main-axis alignment of children */
+#define VIVA_LAYOUT_JUSTIFY 32768u
+/* alignment of this element in its parent */
+#define VIVA_LAYOUT_SELF 65536u
+/* clip painted content to the element rectangle */
+#define VIVA_LAYOUT_CLIP 131072u
+/* every layout field */
+#define VIVA_LAYOUT_MASK_ALL 262143u
+/* container default */
+#define VIVA_ALIGN_AUTO 0u
+/* start edge */
+#define VIVA_ALIGN_START 1u
+/* centered */
+#define VIVA_ALIGN_CENTER 2u
+/* end edge */
+#define VIVA_ALIGN_END 3u
+/* first text baseline */
+#define VIVA_ALIGN_BASELINE 4u
+/* fill the cross axis */
+#define VIVA_ALIGN_STRETCH 5u
+/* space between children */
+#define VIVA_ALIGN_BETWEEN 6u
+
 /* Operations of the single host call entry. */
 /* Declares a Column and runs its children callback synchronously when present. */
 #define VIVA_OP_COLUMN 1u
@@ -103,6 +157,8 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_OP_BUTTON 4u
 /* Requests a redraw for an owner and lifecycle generation. */
 #define VIVA_OP_REDRAW 5u
+/* Sets a grouped layout for the next element declared in the current scope. */
+#define VIVA_OP_LAYOUT 6u
 
 /* The one host entry: every declaration goes through it.
    out is the operation's result, or NULL. */
@@ -149,6 +205,30 @@ typedef struct VivaRedrawArgs {
     uint64_t owner; /* stable owner token */
     uint64_t generation; /* lifecycle generation */
 } VivaRedrawArgs;
+
+/* Arguments of VIVA_OP_LAYOUT. mask selects which fields are set; an unset field keeps the element's default, while a set field with 0 is an explicit zero. */
+typedef struct VivaLayoutArgs {
+    uint32_t size; /* sizeof(VivaLayoutArgs) */
+    uint32_t mask; /* which layout fields are set; distinguishes absent from explicit zero */
+    float width; /* width in logical pixels */
+    float height; /* height in logical pixels */
+    float min_width; /* minimum width in logical pixels */
+    float max_width; /* maximum width in logical pixels */
+    float min_height; /* minimum height in logical pixels */
+    float max_height; /* maximum height in logical pixels */
+    float basis; /* flex basis in logical pixels */
+    float grow; /* flex grow weight */
+    float shrink; /* flex shrink weight */
+    float gap; /* gap between children */
+    float pad_top; /* top padding */
+    float pad_right; /* right padding */
+    float pad_bottom; /* bottom padding */
+    float pad_left; /* left padding */
+    uint32_t items; /* cross-axis alignment of children */
+    uint32_t justify; /* main-axis alignment of children */
+    uint32_t self; /* alignment of this element in its parent */
+    uint32_t clip; /* nonzero clips painted content to the element rectangle */
+} VivaLayoutArgs;
 
 /* What a plugin returns from viva_plugin_open. */
 typedef struct VivaPlugin {
@@ -200,6 +280,10 @@ static inline VivaStatus viva_request_redraw(VivaCall call, uint64_t owner, uint
     return call((VivaCtx)0, VIVA_OP_REDRAW, &args, NULL);
 }
 
+static inline VivaStatus viva_layout(VivaCall call, VivaCtx ctx, const VivaLayoutArgs *layout) {
+    return call(ctx, VIVA_OP_LAYOUT, layout, NULL);
+}
+
 /* The ABI is checked at compile time: a plugin built against a different
    layout of these structs does not compile. */
 #if defined(__cplusplus)
@@ -234,6 +318,27 @@ VIVA_STATIC_ASSERT(offsetof(VivaRedrawArgs, size) == 0, "VivaRedrawArgs.size");
 VIVA_STATIC_ASSERT(offsetof(VivaRedrawArgs, reserved) == 4, "VivaRedrawArgs.reserved");
 VIVA_STATIC_ASSERT(offsetof(VivaRedrawArgs, owner) == 8, "VivaRedrawArgs.owner");
 VIVA_STATIC_ASSERT(offsetof(VivaRedrawArgs, generation) == 16, "VivaRedrawArgs.generation");
+VIVA_STATIC_ASSERT(sizeof(VivaLayoutArgs) == 80, "VivaLayoutArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, size) == 0, "VivaLayoutArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, mask) == 4, "VivaLayoutArgs.mask");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, width) == 8, "VivaLayoutArgs.width");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, height) == 12, "VivaLayoutArgs.height");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, min_width) == 16, "VivaLayoutArgs.min_width");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, max_width) == 20, "VivaLayoutArgs.max_width");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, min_height) == 24, "VivaLayoutArgs.min_height");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, max_height) == 28, "VivaLayoutArgs.max_height");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, basis) == 32, "VivaLayoutArgs.basis");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, grow) == 36, "VivaLayoutArgs.grow");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, shrink) == 40, "VivaLayoutArgs.shrink");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, gap) == 44, "VivaLayoutArgs.gap");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, pad_top) == 48, "VivaLayoutArgs.pad_top");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, pad_right) == 52, "VivaLayoutArgs.pad_right");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, pad_bottom) == 56, "VivaLayoutArgs.pad_bottom");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, pad_left) == 60, "VivaLayoutArgs.pad_left");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, items) == 64, "VivaLayoutArgs.items");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, justify) == 68, "VivaLayoutArgs.justify");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, self) == 72, "VivaLayoutArgs.self");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, clip) == 76, "VivaLayoutArgs.clip");
 VIVA_STATIC_ASSERT(sizeof(VivaPlugin) == 48, "VivaPlugin size");
 VIVA_STATIC_ASSERT(offsetof(VivaPlugin, major) == 0, "VivaPlugin.major");
 VIVA_STATIC_ASSERT(offsetof(VivaPlugin, minor) == 4, "VivaPlugin.minor");

@@ -23,6 +23,7 @@ func apiBox(ctx uint64, column bool, argsPtr unsafe.Pointer, callerThread int64)
 	if code = s.check(callerThread); code != statusOK {
 		return code
 	}
+	layout, hasLayout := s.takeLayout()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -37,11 +38,16 @@ func apiBox(ctx uint64, column bool, argsPtr unsafe.Pointer, callerThread int64)
 		stats.row.Add(1)
 	}
 	ui.Key(s.elementKey(args.key))
-	box := ui.Column()
-	if !column {
+	var box ui.Box
+	if column {
+		box = ui.Column()
+	} else {
 		box = ui.Row()
 	}
 	box = box.Grow(args.grow).Gap(args.gap)
+	if hasLayout {
+		box = applyLayout(box, layout)
+	}
 	if args.children == 0 {
 		return statusOK
 	}
@@ -62,6 +68,7 @@ func apiText(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	if code = s.check(callerThread); code != statusOK {
 		return code
 	}
+	layout, hasLayout := s.takeLayout()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -75,7 +82,10 @@ func apiText(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 		return code
 	}
 	stats.text.Add(1)
-	ui.Text(text)
+	box := ui.Text(text)
+	if hasLayout {
+		box = applyLayout(box, layout)
+	}
 	return statusOK
 }
 
@@ -90,6 +100,7 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	if code = s.check(callerThread); code != statusOK {
 		return code
 	}
+	layout, hasLayout := s.takeLayout()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -109,7 +120,11 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	ui.Key(s.elementKey(key))
 	stats.button.Add(1)
 	clicked := uint32(0)
-	if ui.Button(label).Clicked() {
+	button := ui.Button(label)
+	if hasLayout {
+		button = applyLayout(button, layout)
+	}
+	if button.Clicked() {
 		clicked = 1
 	}
 	*(*uint32)(out) = clicked

@@ -172,6 +172,7 @@ type Counters struct {
 	Row                 int64
 	Text                int64
 	Button              int64
+	Layout              int64
 	ChildCallbacks      int64
 	RejectedStaleCtx    int64
 	RejectedWrongThread int64
@@ -201,6 +202,7 @@ type counters struct {
 	row                 atomic.Int64
 	text                atomic.Int64
 	button              atomic.Int64
+	layout              atomic.Int64
 	childCallbacks      atomic.Int64
 	rejectedStale       atomic.Int64
 	rejectedWrongThread atomic.Int64
@@ -234,6 +236,7 @@ func Stats() Counters {
 		Row:                 stats.row.Load(),
 		Text:                stats.text.Load(),
 		Button:              stats.button.Load(),
+		Layout:              stats.layout.Load(),
 		ChildCallbacks:      stats.childCallbacks.Load(),
 		RejectedStaleCtx:    stats.rejectedStale.Load(),
 		RejectedWrongThread: stats.rejectedWrongThread.Load(),
