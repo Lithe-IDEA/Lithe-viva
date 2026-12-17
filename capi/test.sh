@@ -36,6 +36,7 @@ Darwin)
 	interact_lib="$work/libviva_interact.dylib"
 	scroll_lib="$work/libviva_scroll.dylib"
 	list_lib="$work/libviva_list.dylib"
+	tree_lib="$work/libviva_tree.dylib"
 	set -- -dynamiclib "$@"
 	;;
 MINGW*|MSYS*|CYGWIN*)
@@ -44,6 +45,7 @@ MINGW*|MSYS*|CYGWIN*)
 	interact_lib="$work/libviva_interact.dll"
 	scroll_lib="$work/libviva_scroll.dll"
 	list_lib="$work/libviva_list.dll"
+	tree_lib="$work/libviva_tree.dll"
 	set -- -shared "$@"
 	;;
 *)
@@ -52,6 +54,7 @@ MINGW*|MSYS*|CYGWIN*)
 	interact_lib="$work/libviva_interact.so"
 	scroll_lib="$work/libviva_scroll.so"
 	list_lib="$work/libviva_list.so"
+	tree_lib="$work/libviva_tree.so"
 	set -- -shared -fPIC "$@"
 	;;
 esac
@@ -59,10 +62,12 @@ esac
 "$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_interact_client.c")" "$@" -o "$(native_path "$interact_lib")"
 "$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_scroll_client.c")" "$@" -o "$(native_path "$scroll_lib")"
 "$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_list_client.c")" "$@" -o "$(native_path "$list_lib")"
+"$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_tree_client.c")" "$@" -o "$(native_path "$tree_lib")"
 echo "client: $lib"
 echo "interact client: $interact_lib"
 echo "scroll client: $scroll_lib"
 echo "list client: $list_lib"
+echo "tree client: $tree_lib"
 sha256() {
 	if command -v sha256sum >/dev/null 2>&1; then
 		sha256sum "$1" | cut -d' ' -f1
@@ -76,6 +81,7 @@ digest=$(sha256 "$lib")
 interact_digest=$(sha256 "$interact_lib")
 scroll_digest=$(sha256 "$scroll_lib")
 list_digest=$(sha256 "$list_lib")
+tree_digest=$(sha256 "$tree_lib")
 status=0
 
 echo "--- generated files ---"
@@ -86,11 +92,12 @@ run() {
 	name=$2
 	shift 2
 	echo "--- $name ---"
-	VIVA_CAPI_EXPECT_BACKEND="$expect" VIVA_CAPI_CLIENT_LIB="$(native_path "$lib")" VIVA_CAPI_INTERACT_LIB="$(native_path "$interact_lib")" VIVA_CAPI_SCROLL_LIB="$(native_path "$scroll_lib")" VIVA_CAPI_LIST_LIB="$(native_path "$list_lib")" go test -timeout 90s -count=1 "$@" ./capi/ || status=1
+	VIVA_CAPI_EXPECT_BACKEND="$expect" VIVA_CAPI_CLIENT_LIB="$(native_path "$lib")" VIVA_CAPI_INTERACT_LIB="$(native_path "$interact_lib")" VIVA_CAPI_SCROLL_LIB="$(native_path "$scroll_lib")" VIVA_CAPI_LIST_LIB="$(native_path "$list_lib")" VIVA_CAPI_TREE_LIB="$(native_path "$tree_lib")" go test -timeout 90s -count=1 "$@" ./capi/ || status=1
 	test "$(sha256 "$lib")" = "$digest" || exit 1
 	test "$(sha256 "$interact_lib")" = "$interact_digest" || exit 1
 	test "$(sha256 "$scroll_lib")" = "$scroll_digest" || exit 1
 	test "$(sha256 "$list_lib")" = "$list_digest" || exit 1
+	test "$(sha256 "$tree_lib")" = "$tree_digest" || exit 1
 }
 
 if [ "$which" = both ] || [ "$which" = purego ]; then

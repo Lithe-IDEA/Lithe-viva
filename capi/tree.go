@@ -11,6 +11,7 @@ import (
 	"unsafe"
 
 	"github.com/vivaui/viva/base"
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/ui"
 )
 
@@ -72,15 +73,15 @@ type TreeUpdate struct {
 // TreeSnapshot is the host-held state of one Tree: the events of the last
 // declaration, its visible range and the current model's selected key.
 type TreeSnapshot struct {
-	HasFocus   bool
-	ToggledKey uint32
-	ChosenKey  uint32
-	FocusedKey uint32
+	HasFocus    bool
+	ToggledKey  uint32
+	ChosenKey   uint32
+	FocusedKey  uint32
 	SelectedKey uint32
-	FirstRow   int
-	LastRow    int
+	FirstRow    int
+	LastRow     int
 	VisibleRows int
-	TotalNodes int
+	TotalNodes  int
 }
 
 // Tree is a host-held native ui.Tree resource of the C ABI. It owns a generic
@@ -90,10 +91,10 @@ type TreeSnapshot struct {
 type Tree struct {
 	state ui.TreeState
 
-	nodes    []TreeNode
-	byKey    map[uint32]int
-	children map[uint32][]uint32
-	depth    []int
+	nodes      []TreeNode
+	byKey      map[uint32]int
+	children   map[uint32][]uint32
+	depth      []int
 	labelBytes int
 
 	// visible holds the keys of the rows the latest declaration saw. Node and
@@ -108,6 +109,7 @@ type Tree struct {
 	pendingFocus       bool
 	pendingFocusKey    uint32
 	pendingFocusScroll bool
+	pendingClearFocus  gfx.ID
 
 	pendingScroll      bool
 	pendingScrollKey   uint32
@@ -458,6 +460,9 @@ func (t *Tree) Focus(key uint32, scroll bool) error {
 		return errTreeInvalid
 	}
 	if key == 0 {
+		if row := t.state.Selected(); row >= 0 && row < len(t.visible) {
+			t.pendingClearFocus = t.state.RowID(row)
+		}
 		t.pendingFocus = false
 		t.pendingFocusKey = 0
 		t.pendingFocusScroll = false
@@ -510,7 +515,7 @@ func (t *Tree) Snapshot() TreeSnapshot {
 	var snap TreeSnapshot
 	if t.state.HasFocus() {
 		snap.HasFocus = true
-		if row := t.state.Selected(); row >= 0 && row < len(t.visible) {
+		if row := t.focusedRow(); row >= 0 && row < len(t.visible) {
 			if _, ok := t.byKey[t.visible[row]]; ok {
 				snap.FocusedKey = t.visible[row]
 			}
@@ -571,6 +576,27 @@ func (t *Tree) beginDeclare() (focusRow int, hasFocus bool) {
 	return focusRow, hasFocus
 }
 
+// focusedRow resolves the visible row that holds keyboard focus: the native
+// list choice when the keys moved it, otherwise the row identity the canvas
+// focused (a pointer click focuses the row without moving the list choice).
+func (t *Tree) focusedRow() int {
+	canvas := ui.Canvas()
+	if canvas != nil {
+		id := canvas.Focused()
+		if !id.IsZero() && id.Scope() == t.state.GetRows() {
+			for row := range t.visible {
+				if t.state.RowID(row) == id {
+					return row
+				}
+			}
+		}
+	}
+	if row := t.state.Selected(); row >= 0 && row < len(t.visible) {
+		return row
+	}
+	return -1
+}
+
 // finishDeclare reads the native declaration's events, applies Toggled and
 // Chosen to the host-held state, and returns the declaration snapshot.
 func (t *Tree) finishDeclare() TreeSnapshot {
@@ -594,7 +620,7 @@ func (t *Tree) finishDeclare() TreeSnapshot {
 	}
 	if t.state.HasFocus() {
 		snap.HasFocus = true
-		if row := t.state.Selected(); row >= 0 && row < len(declared) {
+		if row := t.focusedRow(); row >= 0 && row < len(declared) {
 			key := declared[row]
 			if _, ok := t.byKey[key]; ok {
 				snap.FocusedKey = key
@@ -1278,6 +1304,12 @@ func apiTreeDeclare(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64)
 	key := *(*uint32)(unsafe.Add(argsPtr, abiOffsetVivaTreeDeclareArgsKey))
 	entry.tree.applyOptions(currentTheme())
 	focusRow, hasFocus := entry.tree.beginDeclare()
+	if clearID := entry.tree.pendingClearFocus; !clearID.IsZero() {
+		if !hasFocus {
+			ui.Canvas().ReleaseFocus(clearID)
+		}
+		entry.tree.pendingClearFocus = gfx.ID{}
+	}
 	s.setKey(key)
 	box := ui.Tree(&entry.tree.state, len(entry.tree.visible), entry.tree.label, nil)
 	if hasFocus && focusRow >= 0 {

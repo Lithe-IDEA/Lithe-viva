@@ -44,6 +44,8 @@ typedef struct TreeClient {
     char pending_label[128];
     VivaStatus last_action_status;
     VivaStatus last_declare_status;
+    uint32_t last_toggled_event;
+    uint32_t last_chosen_event;
     VivaTreeState last_state;
 } TreeClient;
 
@@ -56,7 +58,8 @@ enum {
     ACTION_UPDATE_LABEL,
     ACTION_UPDATE_FLAGS,
     ACTION_UPDATE_HEIGHT,
-    ACTION_RELEASE
+    ACTION_RELEASE,
+    ACTION_QUERY_STATE
 };
 
 static VivaLayoutArgs tree_layout(uint32_t mask) {
@@ -216,6 +219,15 @@ static VivaStatus run_pending_action(TreeClient *c, VivaCtx ctx) {
             c->do_not_create = 1u;
         }
         break;
+    case ACTION_QUERY_STATE: {
+        VivaTreeState state;
+        memset(&state, 0, sizeof state);
+        st = viva_tree_state(c->call, ctx, c->handle, &state);
+        if (st == VIVA_OK) {
+            c->last_state = state;
+        }
+        break;
+    }
     default:
         break;
     }
@@ -238,6 +250,12 @@ static VivaStatus VIVA_CALL file_tree_children(VivaCtx ctx, void *user) {
     c->last_declare_status = st;
     if (st == VIVA_OK) {
         c->last_state = state;
+        if ((state.flags & VIVA_TREE_STATE_TOGGLED) != 0u) {
+            c->last_toggled_event = state.toggled_key;
+        }
+        if ((state.flags & VIVA_TREE_STATE_CHOSEN) != 0u) {
+            c->last_chosen_event = state.chosen_key;
+        }
     }
     return st;
 }
@@ -605,6 +623,13 @@ static void run_tree_probe(TreeClient *c, VivaCtx ctx) {
         TREE_PROBE(viva_tree_release(c->call, ctx, handles[i]));
     }
     {
+        VivaTreeCreateArgs a;
+        memset(&a, 0, sizeof a);
+        a.size = (uint32_t)sizeof a;
+        TREE_PROBE(viva_tree_create(c->call, ctx, &a, &handles[0]));
+        TREE_PROBE(viva_tree_release(c->call, ctx, handles[0]));
+    }
+    {
         VivaTreeState tmpstate;
         memset(&tmpstate, 0, sizeof tmpstate);
         TREE_PROBE(viva_tree_state(c->call, ctx, 0u, &tmpstate));
@@ -895,4 +920,32 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_state(void *instance, VivaTreeSta
     }
     *out = c->last_state;
     return VIVA_OK;
+}
+
+VIVA_API uint32_t VIVA_CALL viva_tree_client_last_toggled_event(void *instance) {
+    TreeClient *c = (TreeClient *)instance;
+    if (c == NULL) {
+        return 0u;
+    }
+    return c->last_toggled_event;
+}
+
+VIVA_API uint32_t VIVA_CALL viva_tree_client_last_chosen_event(void *instance) {
+    TreeClient *c = (TreeClient *)instance;
+    if (c == NULL) {
+        return 0u;
+    }
+    return c->last_chosen_event;
+}
+
+VIVA_API VivaStatus VIVA_CALL viva_tree_client_query_state(void *instance) {
+    TreeClient *c = (TreeClient *)instance;
+    if (c == NULL) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    c->pending_op = ACTION_QUERY_STATE;
+    c->pending_key = 0u;
+    c->pending_arg = 0u;
+    c->last_action_status = VIVA_OK;
+    return viva_request_redraw(c->call, c->owner, c->generation);
 }
