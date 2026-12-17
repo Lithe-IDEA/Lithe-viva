@@ -312,7 +312,7 @@ func apiButtonVariant(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int6
 	if hasStyle {
 		button = applyStyle(button, style)
 	}
-	if code = s.applyFocus(button, key); code != statusOK {
+	if button, code = s.applyFocus(button, key); code != statusOK {
 		return code
 	}
 	stats.buttonVariant.Add(1)

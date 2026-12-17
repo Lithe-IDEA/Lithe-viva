@@ -99,7 +99,7 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	if hasStyle {
 		button = applyStyle(button, style)
 	}
-	if code = s.applyFocus(button, key); code != statusOK {
+	if button, code = s.applyFocus(button, key); code != statusOK {
 		return code
 	}
 	if button.Clicked() {
