@@ -89,14 +89,17 @@ func apiClipboardGet(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64
 		stats.rejectedLimit.Add(1)
 		return statusLimit
 	}
-	s.inst.clipboardScratch = text
+	valueSnapshot, code := s.borrows.snapshot(text)
+	if code != statusOK {
+		return code
+	}
 	valueOff := abiOffsetVivaClipboardTextValue
 	*(*uintptr)(unsafe.Add(out, valueOff+abiOffsetVivaStrData)) = 0
 	*(*uint32)(unsafe.Add(out, valueOff+abiOffsetVivaStrLen)) = 0
 	*(*uint32)(unsafe.Add(out, valueOff+abiOffsetVivaStrReserved)) = 0
-	if len(text) > 0 {
-		*(*uintptr)(unsafe.Add(out, valueOff+abiOffsetVivaStrData)) = uintptr(unsafe.Pointer(unsafe.StringData(text)))
-		*(*uint32)(unsafe.Add(out, valueOff+abiOffsetVivaStrLen)) = uint32(len(text))
+	if valueSnapshot != nil {
+		*(*uintptr)(unsafe.Add(out, valueOff+abiOffsetVivaStrData)) = valueSnapshot.ptr()
+		*(*uint32)(unsafe.Add(out, valueOff+abiOffsetVivaStrLen)) = valueSnapshot.length()
 	}
 	*(*uint32)(unsafe.Add(out, abiOffsetVivaClipboardTextReserved)) = 0
 	return statusOK

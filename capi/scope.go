@@ -53,6 +53,11 @@ type scope struct {
 	// control's host-owned state follows its place in the tree rather than a
 	// raw numeric key that may repeat in sibling scopes.
 	path []string
+
+	// borrows owns the pinned read-only snapshots returned to C during this
+	// outer draw callback. They stay valid across later VivaCall calls and
+	// children callbacks until draw returns, then are released together.
+	borrows borrowArena
 }
 
 var scopes struct {

@@ -435,9 +435,9 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_OP_AFTER 67u
 /* Cancels a deferred callback by token; idempotent. */
 #define VIVA_OP_CANCEL_AFTER 68u
-/* Declares a single-line TextField with editable input state out and optional submit/cancel edit callbacks. */
+/* Declares a single-line TextField with available input state out (host-owned snapshot valid until the enclosing draw callback returns) and optional submit/cancel edit callbacks; VIVA_ERR_LIMIT above 64 KiB text, 1 MiB borrowed-output bytes or 256 non-empty snapshots per draw callback. */
 #define VIVA_OP_TEXT_FIELD 128u
-/* Declares a multi-line TextArea with editable input state out. */
+/* Declares a multi-line TextArea with available input state out (host-owned snapshot valid until the enclosing draw callback returns); VIVA_ERR_LIMIT above 64 KiB text, 1 MiB borrowed-output bytes or 256 non-empty snapshots per draw callback. */
 #define VIVA_OP_TEXT_AREA 129u
 /* Declares a checkbox bound to host-owned state and writes its checked/focus/changed state. */
 #define VIVA_OP_CHECKBOX 130u
@@ -451,7 +451,7 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_OP_COMBOBOX 134u
 /* Writes UTF-8 text to the page host's clipboard; VIVA_ERR_NOT_ACTIVE when the host offers no clipboard. */
 #define VIVA_OP_CLIPBOARD_SET 135u
-/* Reads the page host's clipboard text into a borrowed span; VIVA_ERR_NOT_ACTIVE when the host offers no clipboard. */
+/* Reads the page host's clipboard text into a pinned snapshot valid until the enclosing draw callback returns; VIVA_ERR_LIMIT above 64 KiB text, 1 MiB borrowed-output bytes or 256 non-empty snapshots per draw callback; VIVA_ERR_NOT_ACTIVE when the host offers no clipboard. */
 #define VIVA_OP_CLIPBOARD_GET 136u
 
 /* The one host entry: every declaration goes through it.
@@ -682,7 +682,7 @@ typedef struct VivaAfterArgs {
     uint64_t owner; /* stable owner token */
     uint64_t generation; /* lifecycle generation */
     VivaDeferredCallback callback; /* deferred callback */
-    void *user; /* opaque pointer passed to callback */
+    void *user; /* opaque pointer passed to callback; keep valid until run/cancel/disable */
 } VivaAfterArgs;
 
 /* Arguments of VIVA_OP_CANCEL_AFTER. */
@@ -706,7 +706,7 @@ typedef struct VivaPlugin {
     VivaStatus (VIVA_CALL *destroy)(void *instance); /* destroy callback */
 } VivaPlugin;
 
-/* Arguments of VIVA_OP_TEXT_FIELD and VIVA_OP_TEXT_AREA. */
+/* Arguments of VIVA_OP_TEXT_FIELD and VIVA_OP_TEXT_AREA. submit_user/cancel_user must stay valid while the field can call them; VivaInputState.value is a host-owned snapshot pinned until the enclosing draw callback returns. */
 typedef struct VivaTextInputArgs {
     uint32_t size; /* sizeof(VivaTextInputArgs) */
     uint32_t key; /* stable key among the parent scope's children */
@@ -717,10 +717,10 @@ typedef struct VivaTextInputArgs {
     const VivaStr *value; /* program value, or NULL */
     uint32_t selection_start; /* selection start byte offset */
     uint32_t selection_end; /* selection end byte offset */
-    VivaEditCallback on_submit; /* submit callback, or NULL */
-    void *submit_user; /* opaque pointer passed to on_submit */
-    VivaEditCallback on_cancel; /* cancel callback, or NULL */
-    void *cancel_user; /* opaque pointer passed to on_cancel */
+    VivaEditCallback on_submit; /* submit callback, or NULL; user must stay valid while callable */
+    void *submit_user; /* opaque pointer passed to on_submit; keep valid while callable */
+    VivaEditCallback on_cancel; /* cancel callback, or NULL; user must stay valid while callable */
+    void *cancel_user; /* opaque pointer passed to on_cancel; keep valid while callable */
     uint64_t owner; /* stable owner token */
     uint64_t generation; /* lifecycle generation */
 } VivaTextInputArgs;
@@ -747,11 +747,11 @@ typedef struct VivaClipboardArgs {
     const VivaStr *text; /* text to write, or NULL */
 } VivaClipboardArgs;
 
-/* Clipboard text written by VIVA_OP_CLIPBOARD_GET; the span is borrowed for the call only. */
+/* Clipboard text written by VIVA_OP_CLIPBOARD_GET. The value snapshot is valid until the enclosing draw callback returns and is invalidated when that callback returns; VIVA_ERR_LIMIT above 64 KiB text, 1 MiB borrowed-output bytes or 256 non-empty snapshots per draw callback. */
 typedef struct VivaClipboardText {
     uint32_t size; /* sizeof(VivaClipboardText) */
     uint32_t reserved; /* reserved */
-    VivaStr value; /* clipboard text (borrowed) */
+    VivaStr value; /* clipboard text (snapshot valid until the enclosing draw callback returns) */
 } VivaClipboardText;
 
 /* Choice state written by VIVA_OP_CHECKBOX, VIVA_OP_SWITCH, VIVA_OP_RADIO_GROUP, VIVA_OP_SELECT and VIVA_OP_COMBOBOX. */
@@ -762,11 +762,11 @@ typedef struct VivaChoiceState {
     uint32_t reserved; /* reserved */
 } VivaChoiceState;
 
-/* Editable input state written by VIVA_OP_TEXT_FIELD and VIVA_OP_TEXT_AREA. */
+/* Editable input state written by VIVA_OP_TEXT_FIELD and VIVA_OP_TEXT_AREA. value is a host-owned snapshot valid until the enclosing draw callback returns, not only until the op call returns; VIVA_ERR_LIMIT above 64 KiB text, 1 MiB borrowed-output bytes or 256 non-empty snapshots per draw callback. */
 typedef struct VivaInputState {
     uint32_t size; /* sizeof(VivaInputState) */
     uint32_t flags; /* state bits */
-    VivaStr value; /* current text (borrowed) */
+    VivaStr value; /* current text (snapshot valid until the enclosing draw callback returns) */
     uint32_t selection_start; /* selection start byte offset */
     uint32_t selection_end; /* selection end byte offset */
     uint32_t caret; /* caret byte offset */
@@ -775,13 +775,13 @@ typedef struct VivaInputState {
     uint32_t reserved; /* reserved */
 } VivaInputState;
 
-/* A submit or cancel edit event passed to a VivaEditCallback. */
+/* A submit or cancel edit event passed to a VivaEditCallback. The event and its text snapshot are pinned and valid only during the callback. */
 typedef struct VivaEditEvent {
     uint32_t size; /* sizeof(VivaEditEvent) */
     uint32_t key; /* element key */
     uint32_t action; /* edit action */
     uint32_t reserved; /* reserved */
-    VivaStr value; /* current text (borrowed) */
+    VivaStr value; /* current text (snapshot valid only during the callback) */
 } VivaEditEvent;
 
 /* The plugin's single entry point. */

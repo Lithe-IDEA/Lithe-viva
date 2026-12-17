@@ -74,6 +74,12 @@ typedef struct Client {
     VivaStatus clip_status;
     uint32_t clip_result_len;
     char clip_result[512];
+
+    VivaStatus borrow_status;
+    uint32_t borrow_distinct;
+    uint32_t borrow_first_ok;
+    uint32_t borrow_second_ok;
+    uint32_t borrow_count;
 } Client;
 
 static int submit_events;
@@ -248,6 +254,20 @@ static VivaStatus declare_choice(Client *c, VivaCtx ctx, uint32_t slot, uint32_t
     return st;
 }
 
+static int span_equal(VivaStr a, VivaStr b) {
+    if (a.len != b.len || a.data == NULL || b.data == NULL) {
+        return 0;
+    }
+    if (a.len == 0u) {
+        return 1;
+    }
+    return memcmp(a.data, b.data, a.len) == 0;
+}
+
+static int span_is(VivaStr span, const char *expected, uint32_t len) {
+    return span.len == len && span.data != NULL && memcmp(span.data, expected, len) == 0;
+}
+
 static VivaStatus run_probe(Client *c, VivaCtx ctx) {
     VivaStr label = SPAN("Probe");
     VivaStr value = SPAN("abc");
@@ -332,6 +352,89 @@ static VivaStatus run_probe(Client *c, VivaCtx ctx) {
         huge.len = 65536u + 1u;
         ca.text = &huge;
         st = viva_clipboard_set(c->call, ctx, &ca);
+    } else if ((c->probe & 33554432u) != 0u) {
+        VivaClipboardArgs ca;
+        VivaClipboardText first;
+        VivaClipboardText second;
+        VivaStatus st1;
+        VivaStatus st2;
+        memset(&ca, 0, sizeof ca);
+        memset(&first, 0, sizeof first);
+        memset(&second, 0, sizeof second);
+        ca.size = (uint32_t)sizeof ca;
+        first.size = (uint32_t)sizeof first;
+        second.size = (uint32_t)sizeof second;
+        st1 = viva_clipboard_get(c->call, ctx, &ca, &first);
+        st2 = viva_clipboard_get(c->call, ctx, &ca, &second);
+        c->borrow_status = st1 != VIVA_OK ? st1 : st2;
+        c->borrow_distinct = st1 == VIVA_OK && st2 == VIVA_OK &&
+            first.value.data != NULL && second.value.data != NULL &&
+            first.value.data != second.value.data;
+        c->borrow_first_ok = st1 == VIVA_OK && st2 == VIVA_OK &&
+            first.value.len > 0u && span_equal(first.value, second.value);
+        c->borrow_second_ok = st1 == VIVA_OK && st2 == VIVA_OK;
+        st = c->borrow_status;
+    } else if ((c->probe & 67108864u) != 0u) {
+        VivaClipboardArgs ca;
+        VivaClipboardText co;
+        memset(&ca, 0, sizeof ca);
+        memset(&co, 0, sizeof co);
+        ca.size = (uint32_t)sizeof ca;
+        co.size = (uint32_t)sizeof co;
+        st = viva_clipboard_get(c->call, ctx, &ca, &co);
+        c->borrow_first_ok = st == VIVA_OK && co.value.len > 0u;
+        if (st == VIVA_OK) {
+            st = VIVA_ERR_INTERNAL;
+        }
+    } else if ((c->probe & 134217728u) != 0u) {
+        VivaTextInputArgs ta;
+        VivaInputState to;
+        VivaClipboardArgs ca;
+        VivaClipboardText co;
+        memset(&ta, 0, sizeof ta);
+        memset(&to, 0, sizeof to);
+        memset(&ca, 0, sizeof ca);
+        memset(&co, 0, sizeof co);
+        ta.size = (uint32_t)sizeof ta;
+        ta.key = 43u;
+        ta.label = &label;
+        ta.value = &value;
+        ta.owner = c->owner;
+        ta.generation = c->generation;
+        to.size = (uint32_t)sizeof to;
+        ca.size = (uint32_t)sizeof ca;
+        co.size = (uint32_t)sizeof co;
+        st = viva_text_field(c->call, ctx, &ta, &to);
+        if (st == VIVA_OK) {
+            VivaStr first = to.value;
+            VivaStatus st2 = viva_clipboard_get(c->call, ctx, &ca, &co);
+            c->borrow_status = st2;
+            c->borrow_first_ok = st2 == VIVA_OK && span_is(first, "abc", 3u);
+            c->borrow_distinct = first.data != NULL && co.value.data != NULL &&
+                first.data != co.value.data;
+            c->borrow_second_ok = st2 == VIVA_OK && co.value.len > 0u;
+            if (st2 != VIVA_OK) {
+                st = st2;
+            }
+        }
+    } else if ((c->probe & 268435456u) != 0u) {
+        VivaClipboardArgs ca;
+        VivaClipboardText co;
+        uint32_t i;
+        memset(&ca, 0, sizeof ca);
+        ca.size = (uint32_t)sizeof ca;
+        c->borrow_count = 0u;
+        st = VIVA_OK;
+        for (i = 0u; i < 257u; i++) {
+            memset(&co, 0, sizeof co);
+            co.size = (uint32_t)sizeof co;
+            st = viva_clipboard_get(c->call, ctx, &ca, &co);
+            if (st != VIVA_OK) {
+                break;
+            }
+            c->borrow_count++;
+        }
+        c->borrow_status = st;
     } else {
         VivaChoiceArgs ca;
         VivaChoiceState cout;
@@ -428,6 +531,9 @@ static VivaStatus VIVA_CALL client_draw(VivaCtx ctx, void *instance) {
     }
     if (c->probe != 0u) {
         c->probe_status = run_probe(c, ctx);
+        if ((c->probe & 67108864u) != 0u) {
+            return c->probe_status;
+        }
         return VIVA_OK;
     }
     run_clipboard(c, ctx);
@@ -571,6 +677,11 @@ VIVA_API VivaStatus VIVA_CALL viva_forms_set_probe(void *instance, uint32_t prob
         return VIVA_ERR_INVALID_ARG;
     }
     c->probe = probe;
+    c->borrow_status = VIVA_OK;
+    c->borrow_distinct = 0u;
+    c->borrow_first_ok = 0u;
+    c->borrow_second_ok = 0u;
+    c->borrow_count = 0u;
     return VIVA_OK;
 }
 
@@ -663,6 +774,11 @@ VIVA_API VivaStatus VIVA_CALL viva_forms_reset_stats(void *instance) {
     Client *c = (Client *)instance;
     if (c != NULL) {
         c->choice_changed_seen = 0u;
+        c->borrow_status = VIVA_OK;
+        c->borrow_distinct = 0u;
+        c->borrow_first_ok = 0u;
+        c->borrow_second_ok = 0u;
+        c->borrow_count = 0u;
     }
     reset_events();
     return VIVA_OK;
@@ -689,6 +805,11 @@ VIVA_API int32_t VIVA_CALL viva_forms_stat(void *instance, uint32_t which) {
     case 12: return (int32_t)c->probe_status2;
     case 13: return (int32_t)c->field_declared;
     case 14: return saw_submitted;
+    case 15: return (int32_t)c->borrow_status;
+    case 16: return (int32_t)c->borrow_distinct;
+    case 17: return (int32_t)c->borrow_first_ok;
+    case 18: return (int32_t)c->borrow_second_ok;
+    case 19: return (int32_t)c->borrow_count;
     default: return -1;
     }
 }

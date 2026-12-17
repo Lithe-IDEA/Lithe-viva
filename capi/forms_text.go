@@ -3,7 +3,6 @@
 package capi
 
 import (
-	"runtime"
 	"unicode/utf8"
 	"unsafe"
 
@@ -85,9 +84,10 @@ type editNode struct {
 	generation uint64
 }
 
-// invokeEdit calls an edit callback with the current field text. The text is
-// borrowed for the callback only; stale generations and unloaded plugins are
-// never called.
+// invokeEdit calls an edit callback with a pinned snapshot of the current
+// field text. The event struct and value bytes stay fixed only for the
+// callback and are released on every return path; stale generations and
+// unloaded plugins are never called.
 func (i *Instance) invokeEdit(node editNode, action uint32, value string) {
 	if node.callback == 0 {
 		return
@@ -102,20 +102,10 @@ func (i *Instance) invokeEdit(node editNode, action uint32, value string) {
 	if !i.isActive() || i.lifecycleGen.Load() != node.generation || i.owner != node.owner {
 		return
 	}
-	ev := new(editEventC)
-	ev.Size = abiSizeVivaEditEvent
-	ev.Key = node.key
-	ev.Action = action
-	if len(value) > 0 {
-		ev.Value.Data = uintptr(unsafe.Pointer(unsafe.StringData(value)))
-		ev.Value.Len = uint32(len(value))
-	}
-	var pins runtime.Pinner
-	pins.Pin(ev)
+	pinned := newPinnedEditEvent(node.key, action, value)
+	defer pinned.release()
 	stats.editCallbacks.Add(1)
-	callFour(node.callback, node.owner, node.generation, uint64(uintptr(unsafe.Pointer(ev))), uint64(node.user))
-	pins.Unpin()
-	runtime.KeepAlive(value)
+	callFour(node.callback, node.owner, node.generation, uint64(uintptr(unsafe.Pointer(pinned.ev))), uint64(node.user))
 }
 
 type textInputValues struct {
@@ -205,13 +195,16 @@ func validateInputOut(out unsafe.Pointer) int32 {
 	return statusOK
 }
 
-func writeInputStateText(out unsafe.Pointer, value string) {
-	*(*uintptr)(unsafe.Add(out, abiOffsetVivaInputStateValue+abiOffsetVivaStrData)) = 0
-	*(*uint32)(unsafe.Add(out, abiOffsetVivaInputStateValue+abiOffsetVivaStrLen)) = 0
-	*(*uint32)(unsafe.Add(out, abiOffsetVivaInputStateValue+abiOffsetVivaStrReserved)) = 0
-	if len(value) > 0 {
-		*(*uintptr)(unsafe.Add(out, abiOffsetVivaInputStateValue+abiOffsetVivaStrData)) = uintptr(unsafe.Pointer(unsafe.StringData(value)))
-		*(*uint32)(unsafe.Add(out, abiOffsetVivaInputStateValue+abiOffsetVivaStrLen)) = uint32(len(value))
+func writeInputStateText(out unsafe.Pointer, value *borrowedSnapshot) {
+	dataOff := abiOffsetVivaInputStateValue + abiOffsetVivaStrData
+	lenOff := abiOffsetVivaInputStateValue + abiOffsetVivaStrLen
+	reservedOff := abiOffsetVivaInputStateValue + abiOffsetVivaStrReserved
+	*(*uintptr)(unsafe.Add(out, dataOff)) = 0
+	*(*uint32)(unsafe.Add(out, lenOff)) = 0
+	*(*uint32)(unsafe.Add(out, reservedOff)) = 0
+	if value != nil && value.length() > 0 {
+		*(*uintptr)(unsafe.Add(out, dataOff)) = value.ptr()
+		*(*uint32)(unsafe.Add(out, lenOff)) = value.length()
 	}
 }
 
@@ -284,6 +277,12 @@ func apiTextInput(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64, m
 	if code = applyInputValue(cell, a); code != statusOK {
 		return code
 	}
+	// Check the output budget before declaring the widget, so a value too large
+	// for a pinned snapshot fails without leaving a half-declared control.
+	value := cell.textEditor.String()
+	if code = s.borrows.check(len(value)); code != statusOK {
+		return code
+	}
 	s.setKey(a.key)
 	var box ui.Box
 	if multiline {
@@ -347,7 +346,6 @@ func apiTextInput(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64, m
 		flags |= inputSubmitted
 	}
 	editor := cell.textEditor
-	value := editor.String()
 	selection := editor.Selection()
 	compositionStart, compositionEnd := uint32(0), uint32(0)
 	if marked, composing := editor.Composition(); composing {
@@ -362,7 +360,10 @@ func apiTextInput(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64, m
 	*(*uint32)(unsafe.Add(out, abiOffsetVivaInputStateCompositionStart)) = compositionStart
 	*(*uint32)(unsafe.Add(out, abiOffsetVivaInputStateCompositionEnd)) = compositionEnd
 	*(*uint32)(unsafe.Add(out, abiOffsetVivaInputStateReserved)) = 0
-	writeInputStateText(out, value)
-	runtime.KeepAlive(value)
+	valueSnapshot, code := s.borrows.snapshot(value)
+	if code != statusOK {
+		return code
+	}
+	writeInputStateText(out, valueSnapshot)
 	return statusOK
 }
