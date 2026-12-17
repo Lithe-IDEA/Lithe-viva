@@ -442,6 +442,44 @@ typedef uint64_t VivaCtx; /* opaque context borrowed only during its callback */
 #define VIVA_PATH_FILL_EVENODD 1u
 /* dashed stroke */
 #define VIVA_PAINT_PATH_DASHED 1u
+/* choice control is disabled */
+#define VIVA_CHOICE_DISABLED 1u
+/* choice control shows the invalid validation look */
+#define VIVA_CHOICE_INVALID 2u
+/* apply value to the host-owned choice state in the declaring call */
+#define VIVA_CHOICE_SET_VALUE 4u
+/* Combobox shows its clear button */
+#define VIVA_CHOICE_CLEARABLE 8u
+/* every choice argument flag */
+#define VIVA_CHOICE_ARGS_MASK_ALL 15u
+/* choice state: the control has keyboard focus */
+#define VIVA_CHOICE_FOCUSED 1u
+/* choice state: the user changed the value in this paint */
+#define VIVA_CHOICE_CHANGED 2u
+/* choice state: checkbox or switch is checked */
+#define VIVA_CHOICE_CHECKED 4u
+/* input is disabled */
+#define VIVA_INPUT_DISABLED 1u
+/* input is read-only */
+#define VIVA_INPUT_READONLY 2u
+/* input masks its text */
+#define VIVA_INPUT_SECURE 4u
+/* apply selection_start/selection_end in the declaring call */
+#define VIVA_INPUT_SET_SELECTION 8u
+/* every input argument flag */
+#define VIVA_INPUT_ARGS_MASK_ALL 15u
+/* input state: the field has keyboard focus */
+#define VIVA_INPUT_FOCUSED 1u
+/* input state: an input method is composing */
+#define VIVA_INPUT_COMPOSING 2u
+/* input state: the user edited the value in this paint */
+#define VIVA_INPUT_CHANGED 4u
+/* input state: Enter was pressed in this paint */
+#define VIVA_INPUT_SUBMITTED 8u
+/* edit action: Enter submitted the field */
+#define VIVA_EDIT_SUBMIT 1u
+/* edit action: Escape cancelled editing */
+#define VIVA_EDIT_CANCEL 2u
 
 /* Operations of the single host call entry. */
 /* Declares a Column and runs its children callback synchronously when present. */
@@ -522,6 +560,24 @@ typedef uint64_t VivaCtx; /* opaque context borrowed only during its callback */
 #define VIVA_OP_PAINT_TEXT 196u
 /* Paints a registered image handle in the current element's local coordinates during its paint callback. */
 #define VIVA_OP_PAINT_IMAGE 197u
+/* Declares a single-line TextField with available input state out (host-owned snapshot valid until the enclosing draw callback returns) and optional submit/cancel edit callbacks; VIVA_ERR_LIMIT above 64 KiB text, 1 MiB borrowed-output bytes or 256 non-empty snapshots per draw callback. */
+#define VIVA_OP_TEXT_FIELD 128u
+/* Declares a multi-line TextArea with available input state out (host-owned snapshot valid until the enclosing draw callback returns); VIVA_ERR_LIMIT above 64 KiB text, 1 MiB borrowed-output bytes or 256 non-empty snapshots per draw callback. */
+#define VIVA_OP_TEXT_AREA 129u
+/* Declares a checkbox bound to host-owned state and writes its checked/focus/changed state. */
+#define VIVA_OP_CHECKBOX 130u
+/* Declares a switch bound to host-owned state and writes its checked/focus/changed state. */
+#define VIVA_OP_SWITCH 131u
+/* Declares a radio group from option labels and writes the chosen option index, focus and changed state. */
+#define VIVA_OP_RADIO_GROUP 132u
+/* Declares a Select over option labels and writes the chosen option index, focus and changed state. */
+#define VIVA_OP_SELECT 133u
+/* Declares a Combobox over option labels and writes the chosen option index, focus and changed state. */
+#define VIVA_OP_COMBOBOX 134u
+/* Writes UTF-8 text to the page host's clipboard; VIVA_ERR_NOT_ACTIVE when the host offers no clipboard. */
+#define VIVA_OP_CLIPBOARD_SET 135u
+/* Reads the page host's clipboard text into a pinned snapshot valid until the enclosing draw callback returns; VIVA_ERR_LIMIT above 64 KiB text, 1 MiB borrowed-output bytes or 256 non-empty snapshots per draw callback; VIVA_ERR_NOT_ACTIVE when the host offers no clipboard. */
+#define VIVA_OP_CLIPBOARD_GET 136u
 
 /* The one host entry: every declaration goes through it.
    out is the operation's result, or NULL. */
@@ -537,10 +593,12 @@ typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
    copied to be retained. */
 typedef struct VivaKeyEvent VivaKeyEvent;
 typedef struct VivaFocusEvent VivaFocusEvent;
+typedef struct VivaEditEvent VivaEditEvent;
 typedef struct VivaDragEvent VivaDragEvent;
 typedef struct VivaPaintInfo VivaPaintInfo;
 typedef int32_t (VIVA_CALL *VivaKeyCallback)(uint64_t owner, uint64_t generation, const VivaKeyEvent *event, void *user);
 typedef void (VIVA_CALL *VivaFocusCallback)(uint64_t owner, uint64_t generation, const VivaFocusEvent *event, void *user);
+typedef void (VIVA_CALL *VivaEditCallback)(uint64_t owner, uint64_t generation, const VivaEditEvent *event, void *user);
 typedef void (VIVA_CALL *VivaDeferredCallback)(uint64_t owner, uint64_t generation, uint64_t token, void *user);
 typedef int32_t (VIVA_CALL *VivaDragAcceptCallback)(uint64_t owner, uint64_t generation, const VivaDragEvent *event, void *user);
 typedef void (VIVA_CALL *VivaDragDropCallback)(uint64_t owner, uint64_t generation, const VivaDragEvent *event, void *user);
@@ -871,7 +929,7 @@ typedef struct VivaAfterArgs {
     uint64_t owner; /* stable owner token */
     uint64_t generation; /* lifecycle generation */
     VivaDeferredCallback callback; /* deferred callback */
-    void *user; /* opaque pointer passed to callback */
+    void *user; /* opaque pointer passed to callback; keep valid until run/cancel/disable */
 } VivaAfterArgs;
 
 /* Arguments of VIVA_OP_CANCEL_AFTER. */
@@ -1019,6 +1077,84 @@ typedef struct VivaDragEvent {
     VivaBytes data; /* source payload bytes */
 } VivaDragEvent;
 
+/* Arguments of VIVA_OP_TEXT_FIELD and VIVA_OP_TEXT_AREA. submit_user/cancel_user must stay valid while the field can call them; VivaInputState.value is a host-owned snapshot pinned until the enclosing draw callback returns. */
+typedef struct VivaTextInputArgs {
+    uint32_t size; /* sizeof(VivaTextInputArgs) */
+    uint32_t key; /* stable key among the parent scope's children */
+    uint32_t flags; /* input flags */
+    uint32_t reserved; /* reserved */
+    const VivaStr *label; /* accessible label, or NULL */
+    const VivaStr *placeholder; /* placeholder text, or NULL */
+    const VivaStr *value; /* program value, or NULL */
+    uint32_t selection_start; /* selection start byte offset */
+    uint32_t selection_end; /* selection end byte offset */
+    VivaEditCallback on_submit; /* submit callback, or NULL; user must stay valid while callable */
+    void *submit_user; /* opaque pointer passed to on_submit; keep valid while callable */
+    VivaEditCallback on_cancel; /* cancel callback, or NULL; user must stay valid while callable */
+    void *cancel_user; /* opaque pointer passed to on_cancel; keep valid while callable */
+    uint64_t owner; /* stable owner token */
+    uint64_t generation; /* lifecycle generation */
+} VivaTextInputArgs;
+
+/* Arguments of VIVA_OP_CHECKBOX, VIVA_OP_SWITCH, VIVA_OP_RADIO_GROUP, VIVA_OP_SELECT and VIVA_OP_COMBOBOX. */
+typedef struct VivaChoiceArgs {
+    uint32_t size; /* sizeof(VivaChoiceArgs) */
+    uint32_t key; /* stable key among the parent scope's children */
+    uint32_t flags; /* choice flags */
+    int32_t value; /* program value */
+    const VivaStr *label; /* accessible label, or NULL */
+    const VivaStr *placeholder; /* placeholder text for Select/Combobox, or NULL */
+    const VivaStr *options; /* option labels, or NULL when count is 0 */
+    uint32_t count; /* option count */
+    uint32_t reserved; /* reserved */
+    uint64_t owner; /* stable owner token */
+    uint64_t generation; /* lifecycle generation */
+} VivaChoiceArgs;
+
+/* Arguments of VIVA_OP_CLIPBOARD_SET and VIVA_OP_CLIPBOARD_GET. */
+typedef struct VivaClipboardArgs {
+    uint32_t size; /* sizeof(VivaClipboardArgs) */
+    uint32_t reserved; /* reserved */
+    const VivaStr *text; /* text to write, or NULL */
+} VivaClipboardArgs;
+
+/* Clipboard text written by VIVA_OP_CLIPBOARD_GET. The value snapshot is valid until the enclosing draw callback returns and is invalidated when that callback returns; VIVA_ERR_LIMIT above 64 KiB text, 1 MiB borrowed-output bytes or 256 non-empty snapshots per draw callback. */
+typedef struct VivaClipboardText {
+    uint32_t size; /* sizeof(VivaClipboardText) */
+    uint32_t reserved; /* reserved */
+    VivaStr value; /* clipboard text (snapshot valid until the enclosing draw callback returns) */
+} VivaClipboardText;
+
+/* Choice state written by VIVA_OP_CHECKBOX, VIVA_OP_SWITCH, VIVA_OP_RADIO_GROUP, VIVA_OP_SELECT and VIVA_OP_COMBOBOX. */
+typedef struct VivaChoiceState {
+    uint32_t size; /* sizeof(VivaChoiceState) */
+    uint32_t flags; /* state bits */
+    int32_t value; /* current value */
+    uint32_t reserved; /* reserved */
+} VivaChoiceState;
+
+/* Editable input state written by VIVA_OP_TEXT_FIELD and VIVA_OP_TEXT_AREA. value is a host-owned snapshot valid until the enclosing draw callback returns, not only until the op call returns; VIVA_ERR_LIMIT above 64 KiB text, 1 MiB borrowed-output bytes or 256 non-empty snapshots per draw callback. */
+typedef struct VivaInputState {
+    uint32_t size; /* sizeof(VivaInputState) */
+    uint32_t flags; /* state bits */
+    VivaStr value; /* current text (snapshot valid until the enclosing draw callback returns) */
+    uint32_t selection_start; /* selection start byte offset */
+    uint32_t selection_end; /* selection end byte offset */
+    uint32_t caret; /* caret byte offset */
+    uint32_t composition_start; /* composition start byte offset */
+    uint32_t composition_end; /* composition end byte offset */
+    uint32_t reserved; /* reserved */
+} VivaInputState;
+
+/* A submit or cancel edit event passed to a VivaEditCallback. The event and its text snapshot are pinned and valid only during the callback. */
+typedef struct VivaEditEvent {
+    uint32_t size; /* sizeof(VivaEditEvent) */
+    uint32_t key; /* element key */
+    uint32_t action; /* edit action */
+    uint32_t reserved; /* reserved */
+    VivaStr value; /* current text (snapshot valid only during the callback) */
+} VivaEditEvent;
+
 /* The plugin's single entry point. */
 typedef VivaStatus (VIVA_CALL *VivaPluginOpen)(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
@@ -1134,6 +1270,42 @@ static inline VivaStatus viva_focus(VivaCall call, VivaCtx ctx, const VivaFocusA
 
 static inline VivaStatus viva_control(VivaCall call, VivaCtx ctx, const VivaControlArgs *control, uint32_t *state) {
     return call(ctx, VIVA_OP_CONTROL, control, state);
+}
+
+static inline VivaStatus viva_text_field(VivaCall call, VivaCtx ctx, const VivaTextInputArgs *input, VivaInputState *state) {
+    return call(ctx, VIVA_OP_TEXT_FIELD, input, state);
+}
+
+static inline VivaStatus viva_text_area(VivaCall call, VivaCtx ctx, const VivaTextInputArgs *input, VivaInputState *state) {
+    return call(ctx, VIVA_OP_TEXT_AREA, input, state);
+}
+
+static inline VivaStatus viva_checkbox(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_CHECKBOX, input, state);
+}
+
+static inline VivaStatus viva_switch(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_SWITCH, input, state);
+}
+
+static inline VivaStatus viva_radio_group(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_RADIO_GROUP, input, state);
+}
+
+static inline VivaStatus viva_select(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_SELECT, input, state);
+}
+
+static inline VivaStatus viva_combobox(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_COMBOBOX, input, state);
+}
+
+static inline VivaStatus viva_clipboard_set(VivaCall call, VivaCtx ctx, const VivaClipboardArgs *clip) {
+    return call(ctx, VIVA_OP_CLIPBOARD_SET, clip, NULL);
+}
+
+static inline VivaStatus viva_clipboard_get(VivaCall call, VivaCtx ctx, const VivaClipboardArgs *clip, VivaClipboardText *out) {
+    return call(ctx, VIVA_OP_CLIPBOARD_GET, clip, out);
 }
 
 static inline VivaStatus viva_after(VivaCall call, uint64_t owner, uint64_t generation,
@@ -1560,5 +1732,62 @@ VIVA_STATIC_ASSERT(offsetof(VivaDragEvent, source_id) == 4, "VivaDragEvent.sourc
 VIVA_STATIC_ASSERT(offsetof(VivaDragEvent, target_id) == 8, "VivaDragEvent.target_id");
 VIVA_STATIC_ASSERT(offsetof(VivaDragEvent, reserved) == 12, "VivaDragEvent.reserved");
 VIVA_STATIC_ASSERT(offsetof(VivaDragEvent, data) == 16, "VivaDragEvent.data");
+VIVA_STATIC_ASSERT(sizeof(VivaTextInputArgs) == 96, "VivaTextInputArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, size) == 0, "VivaTextInputArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, key) == 4, "VivaTextInputArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, flags) == 8, "VivaTextInputArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, reserved) == 12, "VivaTextInputArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, label) == 16, "VivaTextInputArgs.label");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, placeholder) == 24, "VivaTextInputArgs.placeholder");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, value) == 32, "VivaTextInputArgs.value");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, selection_start) == 40, "VivaTextInputArgs.selection_start");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, selection_end) == 44, "VivaTextInputArgs.selection_end");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, on_submit) == 48, "VivaTextInputArgs.on_submit");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, submit_user) == 56, "VivaTextInputArgs.submit_user");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, on_cancel) == 64, "VivaTextInputArgs.on_cancel");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, cancel_user) == 72, "VivaTextInputArgs.cancel_user");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, owner) == 80, "VivaTextInputArgs.owner");
+VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, generation) == 88, "VivaTextInputArgs.generation");
+VIVA_STATIC_ASSERT(sizeof(VivaChoiceArgs) == 64, "VivaChoiceArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, size) == 0, "VivaChoiceArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, key) == 4, "VivaChoiceArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, flags) == 8, "VivaChoiceArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, value) == 12, "VivaChoiceArgs.value");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, label) == 16, "VivaChoiceArgs.label");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, placeholder) == 24, "VivaChoiceArgs.placeholder");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, options) == 32, "VivaChoiceArgs.options");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, count) == 40, "VivaChoiceArgs.count");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, reserved) == 44, "VivaChoiceArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, owner) == 48, "VivaChoiceArgs.owner");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, generation) == 56, "VivaChoiceArgs.generation");
+VIVA_STATIC_ASSERT(sizeof(VivaClipboardArgs) == 16, "VivaClipboardArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaClipboardArgs, size) == 0, "VivaClipboardArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaClipboardArgs, reserved) == 4, "VivaClipboardArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaClipboardArgs, text) == 8, "VivaClipboardArgs.text");
+VIVA_STATIC_ASSERT(sizeof(VivaClipboardText) == 24, "VivaClipboardText size");
+VIVA_STATIC_ASSERT(offsetof(VivaClipboardText, size) == 0, "VivaClipboardText.size");
+VIVA_STATIC_ASSERT(offsetof(VivaClipboardText, reserved) == 4, "VivaClipboardText.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaClipboardText, value) == 8, "VivaClipboardText.value");
+VIVA_STATIC_ASSERT(sizeof(VivaChoiceState) == 16, "VivaChoiceState size");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceState, size) == 0, "VivaChoiceState.size");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceState, flags) == 4, "VivaChoiceState.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceState, value) == 8, "VivaChoiceState.value");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceState, reserved) == 12, "VivaChoiceState.reserved");
+VIVA_STATIC_ASSERT(sizeof(VivaInputState) == 48, "VivaInputState size");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, size) == 0, "VivaInputState.size");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, flags) == 4, "VivaInputState.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, value) == 8, "VivaInputState.value");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, selection_start) == 24, "VivaInputState.selection_start");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, selection_end) == 28, "VivaInputState.selection_end");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, caret) == 32, "VivaInputState.caret");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, composition_start) == 36, "VivaInputState.composition_start");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, composition_end) == 40, "VivaInputState.composition_end");
+VIVA_STATIC_ASSERT(offsetof(VivaInputState, reserved) == 44, "VivaInputState.reserved");
+VIVA_STATIC_ASSERT(sizeof(VivaEditEvent) == 32, "VivaEditEvent size");
+VIVA_STATIC_ASSERT(offsetof(VivaEditEvent, size) == 0, "VivaEditEvent.size");
+VIVA_STATIC_ASSERT(offsetof(VivaEditEvent, key) == 4, "VivaEditEvent.key");
+VIVA_STATIC_ASSERT(offsetof(VivaEditEvent, action) == 8, "VivaEditEvent.action");
+VIVA_STATIC_ASSERT(offsetof(VivaEditEvent, reserved) == 12, "VivaEditEvent.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaEditEvent, value) == 16, "VivaEditEvent.value");
 
 #endif /* VIVA_H */

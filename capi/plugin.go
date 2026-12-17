@@ -76,6 +76,12 @@ type Instance struct {
 	deferredMu sync.Mutex
 	deferred   map[uint64]*deferredEntry
 
+	// formMu guards the host-owned editors and values of the form controls the
+	// plugin declares. They are UI-thread state during a draw and cleared when
+	// the slot drains, so a disabled plugin never keeps an editor or its text.
+	formMu sync.Mutex
+	forms  map[string]*formCell
+
 	// overlayMu guards the host-owned open bools of this slot's menus,
 	// popovers and dialogs. Viva keeps the pointer across paints, so the bool
 	// lives here instead of in the plugin.
@@ -342,8 +348,13 @@ func (i *Instance) draw() error {
 	}
 	ctx := registerScope(s)
 	defer unregisterScope(s)
+	defer s.borrows.release()
 	stats.pluginDraw.Add(1)
 	status := callTwo(i.drawFn, ctx, uint64(i.inst))
+	// The plugin's outer draw callback has returned; every borrowed output
+	// snapshot is out of contract from here, so unpin it before validation and
+	// before any later host work can run.
+	s.borrows.release()
 	i.pruneShortcutClaims(epoch)
 	i.pruneDragSources(epoch)
 	if s.rejectPendingLayout() {
@@ -432,6 +443,7 @@ func (i *Instance) disableLocked() error {
 	i.clearShortcutClaims()
 	i.clearDrag()
 	i.resetFocus()
+	i.resetForms()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		i.leaseMu.Lock()
