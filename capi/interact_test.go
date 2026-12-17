@@ -3,7 +3,10 @@
 package capi_test
 
 import (
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/vivaui/viva/app"
 	"github.com/vivaui/viva/capi"
@@ -304,6 +307,347 @@ func TestInteractStableKeysIsolatedAcrossInstances(t *testing.T) {
 			t.Fatalf("%q identities moved across repaint: A %v->%v B %v->%v",
 				label, a1[label], a2[label], b1[label], b2[label])
 		}
+	}
+}
+
+const (
+	interactDeferLog          = 0
+	interactDeferCancelTarget = 1
+	interactDeferReschedule   = 2
+	interactDeferSelfCancel   = 3
+)
+
+func interactDeferPacked(mode, target, next uint32) uint64 {
+	return uint64(mode&0xff) | uint64(target&0xff)<<8 | uint64(next&0xff)<<16
+}
+
+func interactConfigureDeferred(t *testing.T, lib library, instance uintptr, slot, mode, target, next uint32) {
+	t.Helper()
+	got := interactCall(t, lib, "viva_interact_set_deferred_user", instance, uint64(slot),
+		interactDeferPacked(mode, target, next))
+	if got != 0 {
+		t.Fatalf("configure deferred slot %d: %s", slot, capi.Status(got))
+	}
+}
+
+func interactScheduleDeferred(t *testing.T, lib library, instance uintptr, slot uint32) {
+	t.Helper()
+	got := interactCall(t, lib, "viva_interact_after_user", instance, uint64(slot), 0)
+	if got != 0 {
+		t.Fatalf("schedule deferred slot %d: %s", slot, capi.Status(got))
+	}
+}
+
+func interactDeferredOrder(t *testing.T, lib library) []int {
+	t.Helper()
+	n := interactStat(t, lib, 0, 21)
+	if n < 0 {
+		t.Fatalf("deferred order length = %d", n)
+	}
+	order := make([]int, n)
+	for i := range order {
+		order[i] = int(interactCall(t, lib, "viva_interact_order_at", 0, uint64(i), 0))
+	}
+	return order
+}
+
+func equalInts(a, b []int) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// TestInteractDeferredCancelInSameBatchSkipsTarget reproduces the deferred
+// cancellation bug through the real C client: callback 0 cancels callback 1
+// and immediately releases its user; callback 1 must not run and touch it.
+func TestInteractDeferredCancelInSameBatchSkipsTarget(t *testing.T) {
+	lib := openInteractLibrary(t)
+	slot := interactMount(t, lib)
+	driver, _ := openInteractDriver(t, func() {
+		ui.Column().Fill().Pad(16).Gap(8).Children(func() { slot.View() })
+	})
+	instance := slot.InstancePointer()
+	_ = driver.Snapshot()
+	if got := interactCall(t, lib, "viva_interact_reset_stats", 0, 0, 0); got != 0 {
+		t.Fatalf("reset stats: %s", capi.Status(got))
+	}
+	interactConfigureDeferred(t, lib, instance, 0, interactDeferCancelTarget, 1, 0)
+	interactConfigureDeferred(t, lib, instance, 1, interactDeferLog, 0, 0)
+	interactConfigureDeferred(t, lib, instance, 2, interactDeferLog, 0, 0)
+	interactScheduleDeferred(t, lib, instance, 0)
+	interactScheduleDeferred(t, lib, instance, 1)
+	interactScheduleDeferred(t, lib, instance, 2)
+
+	if err := driver.Paint(); err != nil {
+		t.Fatalf("Paint: %v", err)
+	}
+	order := interactDeferredOrder(t, lib)
+	if !equalInts(order, []int{0, 2}) {
+		t.Fatalf("same-batch callback order = %v, want [0 2] (cancelled callback 1 ran)", order)
+	}
+	if got := interactStat(t, lib, 0, 20); got != 0 {
+		t.Fatalf("cancelled callback touched released user %d time(s)", got)
+	}
+	if got := interactStat(t, lib, 0, 22); got != 0 {
+		t.Fatalf("cancel status inside callback = %s, want OK", capi.Status(got))
+	}
+	if got := interactStat(t, lib, 0, 12); got != 2 {
+		t.Fatalf("deferred runs = %d, want 2", got)
+	}
+	if got := interactStat(t, lib, 0, 25); got != 0 {
+		t.Fatalf("deferred harness error = %d", got)
+	}
+}
+
+// TestInteractDeferredOrderReentryAndDuplicateCancel preserves token order,
+// defers callbacks scheduled during a drain to the next batch, allows a
+// callback to cancel itself, and counts repeated cancels once.
+func TestInteractDeferredOrderReentryAndDuplicateCancel(t *testing.T) {
+	lib := openInteractLibrary(t)
+	slot := interactMount(t, lib)
+	driver, _ := openInteractDriver(t, func() {
+		ui.Column().Fill().Pad(16).Gap(8).Children(func() { slot.View() })
+	})
+	instance := slot.InstancePointer()
+	_ = driver.Snapshot()
+	if got := interactCall(t, lib, "viva_interact_reset_stats", 0, 0, 0); got != 0 {
+		t.Fatalf("reset stats: %s", capi.Status(got))
+	}
+	interactConfigureDeferred(t, lib, instance, 2, interactDeferLog, 0, 0)
+	interactConfigureDeferred(t, lib, instance, 0, interactDeferReschedule, 0, 5)
+	interactConfigureDeferred(t, lib, instance, 3, interactDeferSelfCancel, 0, 0)
+	interactConfigureDeferred(t, lib, instance, 1, interactDeferLog, 0, 0)
+	interactConfigureDeferred(t, lib, instance, 5, interactDeferLog, 0, 0)
+	for _, slot := range []uint32{2, 0, 3, 1} {
+		interactScheduleDeferred(t, lib, instance, slot)
+	}
+
+	if err := driver.Paint(); err != nil {
+		t.Fatalf("first Paint: %v", err)
+	}
+	if order := interactDeferredOrder(t, lib); !equalInts(order, []int{2, 0, 3, 1}) {
+		t.Fatalf("first batch order = %v, want [2 0 3 1]", order)
+	}
+	if got := interactStat(t, lib, 0, 23); got != 0 {
+		t.Fatalf("reentrant schedule status = %s, want OK", capi.Status(got))
+	}
+	if got := interactStat(t, lib, 0, 24); got != 0 {
+		t.Fatalf("self cancel status = %s, want OK", capi.Status(got))
+	}
+	if got := interactStat(t, lib, 0, 12); got != 4 {
+		t.Fatalf("first batch runs = %d, want 4 (next batch must wait)", got)
+	}
+
+	if err := driver.Paint(); err != nil {
+		t.Fatalf("second Paint: %v", err)
+	}
+	if order := interactDeferredOrder(t, lib); !equalInts(order, []int{2, 0, 3, 1, 5}) {
+		t.Fatalf("after reentrant batch order = %v, want [2 0 3 1 5]", order)
+	}
+	if got := interactStat(t, lib, 0, 12); got != 5 {
+		t.Fatalf("after reentrant batch runs = %d, want 5", got)
+	}
+
+	interactConfigureDeferred(t, lib, instance, 6, interactDeferLog, 0, 0)
+	interactScheduleDeferred(t, lib, instance, 6)
+	before := capi.Stats().AfterCancelled
+	for i := 0; i < 2; i++ {
+		if got := interactCall(t, lib, "viva_interact_cancel", instance, 6, 0); got != 0 {
+			t.Fatalf("cancel #%d: %s", i+1, capi.Status(got))
+		}
+	}
+	if after := capi.Stats().AfterCancelled; after != before+1 {
+		t.Fatalf("AfterCancelled = %d after two cancels, want %d", after, before+1)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatalf("Paint after cancel: %v", err)
+	}
+	if order := interactDeferredOrder(t, lib); !equalInts(order, []int{2, 0, 3, 1, 5}) {
+		t.Fatalf("cancelled callback ran: order = %v", order)
+	}
+	if got := interactStat(t, lib, 0, 25); got != 0 {
+		t.Fatalf("deferred harness error = %d", got)
+	}
+}
+
+// TestInteractDeferredPendingIsBounded checks that one slot's pending deferred
+// queue has a hard ceiling, rejects overflow with LIMIT without writing a
+// token, and releases capacity again after a drain.
+func TestInteractDeferredPendingIsBounded(t *testing.T) {
+	const wantCap = 4096
+	lib := openInteractLibrary(t)
+	slot := interactMount(t, lib)
+	driver, _ := openInteractDriver(t, func() {
+		ui.Column().Fill().Pad(16).Gap(8).Children(func() { slot.View() })
+	})
+	instance := slot.InstancePointer()
+	_ = driver.Snapshot()
+	if got := interactCall(t, lib, "viva_interact_reset_stats", 0, 0, 0); got != 0 {
+		t.Fatalf("reset stats: %s", capi.Status(got))
+	}
+	accepted := 0
+	var overflow int32
+	for i := 0; i < wantCap+64; i++ {
+		st := interactCall(t, lib, "viva_interact_after", instance, 0, 0)
+		if st == 0 {
+			accepted++
+			continue
+		}
+		overflow = st
+		break
+	}
+	if accepted != wantCap {
+		t.Fatalf("accepted deferred callbacks = %d, want cap %d", accepted, wantCap)
+	}
+	if overflow != int32(capi.StatusLimit) {
+		t.Fatalf("overflow status = %s, want LIMIT", capi.Status(overflow))
+	}
+	if got := interactCall(t, lib, "viva_interact_after", instance, 0, 0); got != int32(capi.StatusLimit) {
+		t.Fatalf("second overflow status = %s, want LIMIT", capi.Status(got))
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatalf("Paint capped batch: %v", err)
+	}
+	if got := interactStat(t, lib, 0, 12); got != accepted {
+		t.Fatalf("capped batch runs = %d, want %d", got, accepted)
+	}
+	if got := interactCall(t, lib, "viva_interact_after", instance, 0, 0); got != 0 {
+		t.Fatalf("schedule after drain: %s", capi.Status(got))
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatalf("Paint after drain: %v", err)
+	}
+	if got := interactStat(t, lib, 0, 12); got != accepted+1 {
+		t.Fatalf("runs after drain = %d, want %d", got, accepted+1)
+	}
+}
+
+// TestInteractDeferredConcurrentCancelAndClose duplicates cancellation from
+// several goroutines and closes the slot while other goroutines keep
+// scheduling deferred callbacks. No callback may run after Close, no request
+// may reach the unloaded plugin, and the host must stay race-free and live.
+func TestInteractDeferredConcurrentCancelAndClose(t *testing.T) {
+	lib := openInteractLibrary(t)
+	slot := interactMount(t, lib)
+	driver, _ := openInteractDriver(t, func() {
+		ui.Column().Fill().Pad(16).Gap(8).Children(func() { slot.View() })
+	})
+	instance := slot.InstancePointer()
+	generation := slot.Generation()
+	_ = driver.Snapshot()
+
+	if got := interactCall(t, lib, "viva_interact_reset_stats", 0, 0, 0); got != 0 {
+		t.Fatalf("reset stats: %s", capi.Status(got))
+	}
+	interactConfigureDeferred(t, lib, instance, 6, interactDeferLog, 0, 0)
+	interactScheduleDeferred(t, lib, instance, 6)
+	beforeCancel := capi.Stats().AfterCancelled
+	cancelSym := interactSym(t, lib, "viva_interact_cancel")
+	var cancelWG sync.WaitGroup
+	var cancelFails atomic.Int64
+	for i := 0; i < 8; i++ {
+		cancelWG.Add(1)
+		go func() {
+			defer cancelWG.Done()
+			if st := callPlugin(cancelSym, instance, 6, 0); st != 0 {
+				cancelFails.Add(1)
+			}
+		}()
+	}
+	cancelWG.Wait()
+	if cancelFails.Load() != 0 {
+		t.Fatalf("concurrent duplicate cancels failed: %d", cancelFails.Load())
+	}
+	if got := capi.Stats().AfterCancelled; got != beforeCancel+1 {
+		t.Fatalf("AfterCancelled = %d after concurrent cancels, want %d", got, beforeCancel+1)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatalf("Paint after concurrent cancel: %v", err)
+	}
+	if order := interactDeferredOrder(t, lib); len(order) != 0 {
+		t.Fatalf("concurrently cancelled callback ran: order = %v", order)
+	}
+
+	if got := interactCall(t, lib, "viva_interact_reset_stats", 0, 0, 0); got != 0 {
+		t.Fatalf("reset stats: %s", capi.Status(got))
+	}
+	savedAfter := interactSym(t, lib, "viva_interact_after_after_close")
+	for i := 0; i < 256; i++ {
+		if st := callPlugin(savedAfter, 0, uint64(generation), 0); st != 0 {
+			t.Fatalf("prefill deferred %d: %s", i, capi.Status(st))
+		}
+	}
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	var accepted atomic.Int64
+	var stale atomic.Int64
+	var unexpected atomic.Int64
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				switch st := callPlugin(savedAfter, 0, uint64(generation), 0); st {
+				case 0:
+					accepted.Add(1)
+				case int32(capi.StatusLimit):
+				case int32(capi.StatusStaleCtx):
+					stale.Add(1)
+					return
+				default:
+					unexpected.Add(1)
+					return
+				}
+			}
+		}()
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for accepted.Load() == 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if accepted.Load() == 0 {
+		t.Fatal("concurrent schedulers never accepted a deferred callback before Close")
+	}
+	closeDone := make(chan error, 1)
+	go func() { closeDone <- slot.Close() }()
+	paintErr := driver.Paint()
+	var closeErr error
+	select {
+	case closeErr = <-closeDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Close deadlocked while callbacks were draining")
+	}
+	close(stop)
+	wg.Wait()
+	if paintErr != nil {
+		t.Fatalf("Paint during Close: %v", paintErr)
+	}
+	if closeErr != nil {
+		t.Fatalf("Close: %v", closeErr)
+	}
+	if unexpected.Load() != 0 {
+		t.Fatalf("unexpected deferred status during Close: %d", unexpected.Load())
+	}
+	runsAfterClose := interactStat(t, lib, 0, 12)
+	if got := callPlugin(savedAfter, 0, uint64(generation), 0); got != int32(capi.StatusStaleCtx) {
+		t.Fatalf("schedule after Close = %s, want STALE_CTX", capi.Status(got))
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatalf("Paint after Close: %v", err)
+	}
+	if got := interactStat(t, lib, 0, 12); got != runsAfterClose {
+		t.Fatalf("deferred callback ran after Close: runs %d -> %d", runsAfterClose, got)
 	}
 }
 

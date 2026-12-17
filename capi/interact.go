@@ -533,6 +533,13 @@ func (i *Instance) scheduleDeferred(owner, generation uint64, callback, user uin
 		user:       user,
 	}
 	i.deferredMu.Lock()
+	if len(i.deferred) >= maxDeferredPending {
+		i.deferredMu.Unlock()
+		stats.rejectedLimit.Add(1)
+		stats.afterDropped.Add(1)
+		i.leave()
+		return 0, statusLimit
+	}
 	if i.deferred == nil {
 		i.deferred = make(map[uint64]*deferredEntry)
 	}
@@ -604,8 +611,10 @@ func (i *Instance) cancelDeferred(owner, generation, token uint64) int32 {
 }
 
 // cancelAllDeferred drops every callback still pending for this slot. It runs
-// when the slot starts draining, before stop and destroy, so a callback can
-// never reach a plugin that was unloaded.
+// when the slot starts draining, before stop and destroy, so a callback that
+// has not been claimed can never reach a plugin that was unloaded. A claimed
+// callback is no longer in the map; its call lease keeps disable waiting until
+// it returns before stop and destroy run.
 func (i *Instance) cancelAllDeferred() {
 	i.deferredMu.Lock()
 	n := len(i.deferred)
@@ -616,40 +625,79 @@ func (i *Instance) cancelAllDeferred() {
 	}
 }
 
-// drainDeferred runs the callbacks pending at the end of a draw, in token
-// order. Each callback holds a lease and is re-checked against the slot's
-// generation; callbacks scheduled during the drain wait for the next draw.
-func (i *Instance) drainDeferred(lifecycle uint64) {
+// snapshotDeferredTokens copies only the tokens pending when a draw ends.
+// Entries stay in the map until each is claimed, so cancelling one before it
+// is reached removes it and the claim misses. The snapshot is bounded by
+// maxDeferredPending.
+func (i *Instance) snapshotDeferredTokens() []uint64 {
 	i.deferredMu.Lock()
+	defer i.deferredMu.Unlock()
 	if len(i.deferred) == 0 {
-		i.deferredMu.Unlock()
+		return nil
+	}
+	tokens := make([]uint64, 0, len(i.deferred))
+	for token := range i.deferred {
+		tokens = append(tokens, token)
+	}
+	return tokens
+}
+
+// claimDeferred moves one pending entry out of the map under the same lock
+// that cancels entries. A token that was cancelled before its turn, or was
+// drained by an earlier batch, is no longer present and returns false.
+func (i *Instance) claimDeferred(token uint64) (*deferredEntry, bool) {
+	i.deferredMu.Lock()
+	defer i.deferredMu.Unlock()
+	entry, ok := i.deferred[token]
+	if !ok {
+		return nil, false
+	}
+	delete(i.deferred, token)
+	return entry, true
+}
+
+// runDeferred executes one claimed callback outside deferredMu, holding a
+// call lease so Disable waits for it before stop and destroy. Claimed
+// callbacks can no longer be cancelled; callers must keep user valid until the
+// callback returns (see VivaDeferredCallback in viva.h).
+func (i *Instance) runDeferred(entry *deferredEntry, lifecycle uint64) {
+	if !i.isActive() || i.owner != entry.owner || i.lifecycleGen.Load() != lifecycle || i.lifecycleGen.Load() != entry.generation {
+		stats.afterDropped.Add(1)
 		return
 	}
-	entries := make([]*deferredEntry, 0, len(i.deferred))
-	for token, entry := range i.deferred {
-		entries = append(entries, entry)
-		delete(i.deferred, token)
+	if !i.enter() {
+		stats.afterDropped.Add(1)
+		return
 	}
-	i.deferredMu.Unlock()
-	sort.Slice(entries, func(a, b int) bool { return entries[a].token < entries[b].token })
-	for _, entry := range entries {
-		if !i.isActive() || i.owner != entry.owner || i.lifecycleGen.Load() != lifecycle || i.lifecycleGen.Load() != entry.generation {
-			stats.afterDropped.Add(1)
+	if !i.isActive() || i.owner != entry.owner || i.lifecycleGen.Load() != lifecycle || i.lifecycleGen.Load() != entry.generation {
+		i.leave()
+		stats.afterDropped.Add(1)
+		return
+	}
+	stats.afterRan.Add(1)
+	func() {
+		defer i.leave()
+		callFour(entry.callback, entry.owner, entry.generation, entry.token, uint64(entry.user))
+	}()
+}
+
+// drainDeferred runs the callbacks pending at the end of a draw, in token
+// order. It snapshots tokens, claims each one under deferredMu just before it
+// runs, and calls it outside the lock. Cancelling a token before its claim
+// skips it; callbacks scheduled during the drain are not in the snapshot and
+// wait for the next draw.
+func (i *Instance) drainDeferred(lifecycle uint64) {
+	tokens := i.snapshotDeferredTokens()
+	if len(tokens) == 0 {
+		return
+	}
+	sort.Slice(tokens, func(a, b int) bool { return tokens[a] < tokens[b] })
+	for _, token := range tokens {
+		entry, ok := i.claimDeferred(token)
+		if !ok {
+			// Cancelled or already claimed before this batch reached it.
 			continue
 		}
-		if !i.enter() {
-			stats.afterDropped.Add(1)
-			continue
-		}
-		if !i.isActive() || i.owner != entry.owner || i.lifecycleGen.Load() != entry.generation {
-			i.leave()
-			stats.afterDropped.Add(1)
-			continue
-		}
-		stats.afterRan.Add(1)
-		func() {
-			defer i.leave()
-			callFour(entry.callback, entry.owner, entry.generation, entry.token, uint64(entry.user))
-		}()
+		i.runDeferred(entry, lifecycle)
 	}
 }

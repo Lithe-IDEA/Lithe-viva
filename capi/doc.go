@@ -77,11 +77,11 @@
 //	                        out-of-range layout or style value, a pending
 //	                        layout or style left by a callback, invalid UTF-8
 //
-// VIVA_ERR_LIMIT          past the per-string, per-frame text, element,
-//
-//	                       nesting or VIVA_LIST_MAX_ROWS budget
-//		VIVA_ERR_CALLBACK       the plugin's own callback returned an error, or
-//		                        panicked the host
+//	VIVA_ERR_LIMIT          past the per-string, per-frame text, element,
+//	                        nesting, VIVA_LIST_MAX_ROWS or pending
+//	                        deferred-callback budget
+//	VIVA_ERR_CALLBACK       the plugin's own callback returned an error, or
+//	                        panicked the host
 //
 // A plugin's children callback that fails does not escape into the page: the
 // container it was declared in still closes normally, so the parent scope is

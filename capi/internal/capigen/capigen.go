@@ -437,7 +437,19 @@ typedef VivaStatus (VIVA_CALL *VivaListRowCallback)(VivaCtx ctx, void *user, uin
    was registered with; the host drops stale generations and never calls an
    unloaded plugin. Drag callbacks receive a borrowed VivaDragEvent: the event
    and its data bytes remain valid only until the callback returns and must be
-   copied to be retained. */
+   copied to be retained.
+
+   Deferred callbacks run on the UI thread after a draw, in token order.
+   Callbacks scheduled while a drain is running wait for the next draw.
+   Cancelling a token before the host claims it prevents that callback from
+   running. Once the host has claimed a callback (or started it), cancel no
+   longer stops it and does not wait for it: it may already be executing on
+   the UI thread. Keep the callback's user pointer valid until the callback
+   returns (or the slot is torn down); do not free user merely because
+   viva_cancel_after returned VIVA_OK. Calling cancel from inside a deferred
+   callback never waits for another callback and cannot deadlock. Pending
+   callbacks are bounded per slot (VIVA_ERR_LIMIT on overflow) and cancelled
+   when the slot drains or stops. */
 typedef struct VivaKeyEvent VivaKeyEvent;
 typedef struct VivaFocusEvent VivaFocusEvent;
 typedef struct VivaEditEvent VivaEditEvent;
