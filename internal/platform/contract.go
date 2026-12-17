@@ -252,6 +252,15 @@ type WindowIconSetter interface {
 	SetIcon(WindowIcon) error
 }
 
+// ApplicationIconSetter replaces the icon the desktop shows for the application
+// itself rather than for one window: the Dock tile on macOS, including for an
+// .app bundle. The caller owns validation and transfers an immutable copy of
+// the pixels to the adapter. It is called on the native event-loop thread and
+// may be called before any window exists.
+type ApplicationIconSetter interface {
+	SetIcon(WindowIcon) error
+}
+
 // WindowAttention is implemented by the windows of an adapter that can ask the
 // desktop to draw the user's attention to a window in the background: a Dock
 // tile bounce on macOS, a taskbar button flash on Windows, an urgency hint on
@@ -323,6 +332,9 @@ var (
 	ErrSecretDenied = errors.New("platform: access to the secret store was denied")
 	// ErrSecretStoreFull means the store exists but will not take another secret.
 	ErrSecretStoreFull = errors.New("platform: the secret store is full")
+	// ErrSecretLocked means the store is locked and reading needs the user to
+	// unlock it; a load that must not prompt reports this instead.
+	ErrSecretLocked = errors.New("platform: the secret store is locked")
 )
 
 // ErrNoGraphics is returned by OpenWindow (wrapped, with what to install) when the

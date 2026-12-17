@@ -595,6 +595,77 @@ func TestMarkdownTableFitsItsWidthAndWrapsItsCells(t *testing.T) {
 	}
 }
 
+func TestMarkdownTableCanFillAvailableWidthWhenStyleChanges(t *testing.T) {
+	var doc markdown.Document
+	doc.Parse("| ID | Description |\n|--:|--:|\n| 7 | A much longer description of the service and how it is used |\n")
+	canvas := markdownCanvas()
+	var view MarkdownView
+	width := float32(420)
+	style := MarkdownStyle{Size: 12}
+	view.LayoutAppend(canvas, style, &doc, width)
+	frame := func() mdBox {
+		for _, box := range view.boxes {
+			if box.kind == mdBoxHead {
+				return box
+			}
+		}
+		return mdBox{}
+	}
+	if got := frame().w; got <= 0 || got >= width {
+		t.Fatalf("default table width = %v, want its natural width below %v", got, width)
+	}
+	naturalTableWidth := frame().w
+	idX := func() float32 {
+		for _, piece := range view.pieces {
+			if piece.text == "ID" {
+				return piece.x
+			}
+		}
+		t.Fatal("table header has no ID text")
+		return 0
+	}
+	naturalIDX := idX()
+
+	style.FillTables = true
+	view.LayoutAppend(canvas, style, &doc, width)
+	if got := frame().w; got < width-0.5 || got > width+0.5 {
+		t.Fatalf("filled table width = %v, want %v", got, width)
+	}
+	firstColumnExtra := idX() - naturalIDX
+	if spare := width - naturalTableWidth; firstColumnExtra >= spare/2-0.5 {
+		t.Fatalf("short ID column received %v of %v spare pixels; want it to receive less than half", firstColumnExtra, spare)
+	}
+
+	// Filling applies only when the natural table fits. A table that already
+	// needs to wrap its cells to the available width keeps the same layout.
+	narrowWidth := float32(48)
+	var narrowDoc markdown.Document
+	narrowDoc.Parse("| ID | Description |\n|--:|--:|\n| 7 | A much longer description of the service and how it is used |\n")
+	var narrowView MarkdownView
+	narrowView.LayoutAppend(canvas, MarkdownStyle{Size: 12}, &narrowDoc, narrowWidth)
+	naturalNarrowWidth := float32(0)
+	for _, box := range narrowView.boxes {
+		if box.kind == mdBoxHead {
+			naturalNarrowWidth = box.w
+			break
+		}
+	}
+	if naturalNarrowWidth <= narrowWidth {
+		t.Fatalf("narrow table width = %v, want it to exceed available width %v", naturalNarrowWidth, narrowWidth)
+	}
+	narrowView.LayoutAppend(canvas, MarkdownStyle{Size: 12, FillTables: true}, &narrowDoc, narrowWidth)
+	filledNarrowWidth := float32(0)
+	for _, box := range narrowView.boxes {
+		if box.kind == mdBoxHead {
+			filledNarrowWidth = box.w
+			break
+		}
+	}
+	if filledNarrowWidth != naturalNarrowWidth {
+		t.Fatalf("FillTables changed an over-wide table from %v to %v", naturalNarrowWidth, filledNarrowWidth)
+	}
+}
+
 func TestMarkdownQuoteBarRunsThroughConsecutiveQuotedBlocks(t *testing.T) {
 	view, _ := layoutMarkdown(t, "> first\n> - second\n\nplain\n\n> again", 200, MarkdownStyle{Size: 12})
 	var bars []mdBox
@@ -2213,4 +2284,170 @@ func FuzzLayoutAppend(f *testing.F) {
 			}
 		}
 	})
+}
+
+// Inline-code metrics are style options: padding sets the box width and height,
+// look radius rounds it, and a positive border width draws an outline in Line.
+func TestMarkdownInlineCodeMetricsAndBorder(t *testing.T) {
+	const body = float32(12)
+	style := MarkdownStyle{Size: body, InlineCodePadX: 6, InlineCodePadY: 4}
+	view, _ := layoutMarkdown(t, "a `code` b", 220, style)
+	piece, box := markdownInlineCode(t, view, "code")
+	if piece.padX != style.InlineCodePadX {
+		t.Fatalf("piece padX = %v, want %v", piece.padX, style.InlineCodePadX)
+	}
+	wantHeight := piece.size + 2*style.InlineCodePadY
+	if box.h != wantHeight {
+		t.Fatalf("inline-code box height = %v, want %v", box.h, wantHeight)
+	}
+	if box.w != piece.w {
+		t.Fatalf("inline-code box width = %v, want the padded piece %v", box.w, piece.w)
+	}
+
+	fill := gfx.Color{Red: 0.1, Green: 0.2, Blue: 0.3, Alpha: 1}
+	line := gfx.Color{Red: 0.4, Green: 0.5, Blue: 0.6, Alpha: 1}
+	var canvas gfx.Canvas
+	view.Paint(&canvas, MarkdownPaint{
+		X: 10, Y: 20,
+		Look: MarkdownLook{
+			InlineCodeFill: fill, Line: line, InlineCodeBorder: 1, InlineCodeRadius: 2,
+		},
+	})
+	var fillRect, borderRect *gfx.Rectangle
+	outer := gfx.Rect{X: box.x + 10, Y: box.y + 20, Width: box.w, Height: box.h}
+	for index := range canvas.Rectangles() {
+		r := &canvas.Rectangles()[index]
+		if r.Color == line && r.Bounds == outer {
+			borderRect = r
+		}
+		if r.Color == fill && r.Bounds.Width == box.w-2 && r.Bounds.Height == box.h-2 &&
+			r.Bounds.X == outer.X+1 && r.Bounds.Y == outer.Y+1 {
+			fillRect = r
+		}
+	}
+	if fillRect == nil || borderRect == nil {
+		t.Fatalf("inline-code border/fill not painted: fill=%v border=%v", fillRect != nil, borderRect != nil)
+	}
+	if borderRect.Radius != 2 {
+		t.Errorf("border radius = %v, want 2", borderRect.Radius)
+	}
+	if fillRect.Radius != 1 {
+		t.Errorf("inner fill radius = %v, want border radius minus width (1)", fillRect.Radius)
+	}
+}
+
+// DecorateSpan draws an inline badge around a span: PadX widens its box and
+// participates in wrapping, PadY grows its height, and Fill/Border/Radius paint
+// it while the text stays in the document's selectable plain text.
+func TestMarkdownSpanDecorationDrawsABadge(t *testing.T) {
+	var doc markdown.Document
+	doc.AppendParagraph(0, 0, []markdown.Span{
+		{Text: "see "},
+		{Text: "@main.go", Link: "main.go"},
+		{Text: " now"},
+	})
+	fill := gfx.Color{Red: 0.12, Green: 0.22, Blue: 0.32, Alpha: 1}
+	border := gfx.Color{Red: 0.42, Green: 0.52, Blue: 0.62, Alpha: 1}
+	const padX, padY = float32(5), float32(2)
+	style := MarkdownStyle{
+		Size: 12,
+		DecorateSpan: func(sp markdown.Span) (MarkdownSpanDecoration, bool) {
+			if sp.Text != "@main.go" {
+				return MarkdownSpanDecoration{}, false
+			}
+			return MarkdownSpanDecoration{Fill: fill, Border: border, BorderWidth: 1, Radius: 6, PadX: padX, PadY: padY}, true
+		},
+	}
+	var view MarkdownView
+	width := float32(220)
+	view.Layout(markdownCanvas(), style, &doc, width)
+	var box mdBox
+	for _, b := range view.boxes {
+		if b.kind == mdBoxSpanDeco {
+			box = b
+			break
+		}
+	}
+	if box.w <= 0 {
+		t.Fatal("decorated span drew no badge box")
+	}
+	var piece *mdPiece
+	for index := range view.pieces {
+		if view.pieces[index].text == "@main.go" {
+			piece = &view.pieces[index]
+			break
+		}
+	}
+	if piece == nil {
+		t.Fatal("decorated span has no text piece")
+	}
+	if piece.padX != padX {
+		t.Errorf("piece padX = %v, want %v", piece.padX, padX)
+	}
+	if box.x != piece.x || box.w != piece.w {
+		t.Errorf("badge %+v does not match its piece %+v", box, *piece)
+	}
+	if want := piece.h + 2*padY; box.h != want {
+		t.Errorf("badge height = %v, want %v", box.h, want)
+	}
+	if got := view.SelectedText(base.TextRange{Focus: view.TextLen()}); got != "see @main.go now" {
+		t.Errorf("rendered text = %q", got)
+	}
+
+	var canvas gfx.Canvas
+	view.Paint(&canvas, MarkdownPaint{X: 10, Y: 20})
+	outer := gfx.Rect{X: box.x + 10, Y: box.y + 20, Width: box.w, Height: box.h}
+	var borderRect, fillRect *gfx.Rectangle
+	for index := range canvas.Rectangles() {
+		r := &canvas.Rectangles()[index]
+		if r.Color == border && r.Bounds == outer {
+			borderRect = r
+		}
+		if r.Color == fill && r.Bounds.X == outer.X+1 && r.Bounds.Y == outer.Y+1 {
+			fillRect = r
+		}
+	}
+	if borderRect == nil || fillRect == nil {
+		t.Fatalf("badge border/fill not painted: border=%v fill=%v", borderRect != nil, fillRect != nil)
+	}
+	if borderRect.Radius != 6 || fillRect.Radius != 5 {
+		t.Errorf("badge radii = border %v fill %v, want 6 and 5", borderRect.Radius, fillRect.Radius)
+	}
+	if view.LinkCount() != 1 || view.Link(0) != "main.go" {
+		t.Errorf("links = %d %q, want the decorated link main.go", view.LinkCount(), view.Link(0))
+	}
+}
+
+// A document whose spans carry badge decorations lays out and paints without
+// allocating once warm, as a plain one does.
+func TestMarkdownDecoratedLayoutAndPaintDoNotAllocateOnceWarm(t *testing.T) {
+	var doc markdown.Document
+	doc.AppendParagraph(0, 0, []markdown.Span{
+		{Text: "see "},
+		{Text: "@main.go", Link: "main.go"},
+		{Text: " and "},
+		{Text: "$build", Link: "build"},
+		{Text: " now"},
+	})
+	style := MarkdownStyle{
+		Size: 12,
+		DecorateSpan: func(sp markdown.Span) (MarkdownSpanDecoration, bool) {
+			if sp.Link != "" {
+				return MarkdownSpanDecoration{Fill: gfx.Color{Alpha: 0.2}, Radius: 4, PadX: 3, PadY: 1}, true
+			}
+			return MarkdownSpanDecoration{}, false
+		},
+	}
+	canvas := markdownCanvas()
+	var view MarkdownView
+	look := MarkdownLookFor(gfx.LightTheme())
+	run := func() {
+		canvas.Reset()
+		view.Layout(canvas, style, &doc, 220)
+		view.Paint(canvas, MarkdownPaint{Look: look})
+	}
+	run()
+	if allocs := testing.AllocsPerRun(10, run); allocs != 0 {
+		t.Errorf("a warm decorated layout and paint allocates %v times", allocs)
+	}
 }

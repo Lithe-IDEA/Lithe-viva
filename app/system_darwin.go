@@ -150,6 +150,11 @@ func nativeLoadSecret(service, account string) ([]byte, error) {
 	return secret, secretError(err)
 }
 
+func nativeLoadSecretIfUnlocked(service, account string) ([]byte, error) {
+	secret, err := darwinplatform.LoadSecretIfUnlocked(service, account)
+	return secret, secretError(err)
+}
+
 func nativeDeleteSecret(service, account string) error {
 	return secretError(darwinplatform.DeleteSecret(service, account))
 }
@@ -161,9 +166,10 @@ func nativeShowFatalError(title, message string) { darwinplatform.ShowFatalError
 func nativeMonospaceFamilies() []string { return darwinplatform.MonospaceFamilies() }
 func nativeFontFamilies() []string      { return darwinplatform.FontFamilies() }
 
-// nativeFontWeights is empty: the darwin engine follows a family but not the weights
-// it is drawn at.
-func nativeFontWeights(string) []int { return nil }
+func nativeFontWeights(family string) []int { return darwinplatform.FontWeights(family) }
+func nativeMonoFaceWeights(face gfx.MonoFace) []int {
+	return darwinplatform.MonoFaceWeights(face)
+}
 
 func nativeAppearance() Appearance {
 	if darwinplatform.DarkAppearance() {

@@ -122,16 +122,20 @@ func webSystemError(action string, err error) error {
 // A browser has no store for credentials that is not the page's own storage.
 func nativeStoreSecret(string, string, []byte) error  { return ErrSecretStoreUnavailable }
 func nativeLoadSecret(string, string) ([]byte, error) { return nil, ErrSecretStoreUnavailable }
-func nativeDeleteSecret(string, string) error         { return ErrSecretStoreUnavailable }
+func nativeLoadSecretIfUnlocked(string, string) ([]byte, error) {
+	return nil, ErrSecretStoreUnavailable
+}
+func nativeDeleteSecret(string, string) error { return ErrSecretStoreUnavailable }
 
 // A page cannot list the fonts of the machine it runs on.
 func nativeEnableCrashDumps(string) (string, error) { return "", ErrUnsupported }
 
 func nativeShowFatalError(string, string) {}
 
-func nativeMonospaceFamilies() []string { return nil }
-func nativeFontFamilies() []string      { return nil }
-func nativeFontWeights(string) []int    { return nil }
+func nativeMonospaceFamilies() []string        { return nil }
+func nativeFontFamilies() []string             { return nil }
+func nativeFontWeights(string) []int           { return nil }
+func nativeMonoFaceWeights(gfx.MonoFace) []int { return nil }
 
 func nativeAppearance() Appearance { return appearanceOf(webplatform.DarkAppearance()) }
 

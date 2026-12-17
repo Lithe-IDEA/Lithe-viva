@@ -297,6 +297,11 @@ func (x *Extra) GetPicker() *ColorPickerState { return x.picker }
 // GetPickerLook reads the pickerLook of Extra for the styled painting layer.
 func (x *Extra) GetPickerLook() ColorPickerLook { return x.pickerLook }
 
+// GetPlaceholderColor reads the placeholder color of Extra and whether it was set.
+func (x *Extra) GetPlaceholderColor() (Color, bool) {
+	return x.placeholder, x.placeholderOn
+}
+
 // GetRing reads the ring of Extra for the styled painting layer.
 func (x *Extra) GetRing() Color { return x.ring }
 
@@ -1260,6 +1265,9 @@ func (x *TabsDecl) GetIconOnly() bool { return x.iconOnly }
 
 // GetLine reads the line of TabsDecl for the styled painting layer.
 func (x *TabsDecl) GetLine() bool { return x.line }
+
+// GetFit reads the fit of TabsDecl for the styled painting layer.
+func (x *TabsDecl) GetFit() bool { return x.fit }
 
 // GetScope reads the scope of TabsDecl for the styled painting layer.
 func (x *TabsDecl) GetScope() gfx.Scope { return x.scope }

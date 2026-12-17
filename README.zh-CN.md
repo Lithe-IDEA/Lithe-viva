@@ -13,7 +13,8 @@
   <a href="https://vivaui.dev/zh/">官网</a> ·
   <a href="https://vivaui.dev/zh/docs/">指南</a> ·
   <a href="https://github.com/vivaui/viva/releases">发布</a> ·
-  <a href="https://docs.qq.com/doc/DVXZWdWFscGxjaWVP">交流群</a>
+  <a href="https://docs.qq.com/doc/DVXZWdWFscGxjaWVP">交流群</a> ·
+  <a href="https://atomgit.com/t8y2/viva">AtomGit</a>
 </p>
 
 Viva 直接调用操作系统自己的窗口和 GPU 接口绘制界面：macOS 用 Metal，Windows 用 Direct3D 11，Linux 用 Vulkan；机器没有图形设备时，退回自带的 CPU 光栅器。交付物就是一个 Go 程序，hello-world 在各桌面平台上约 **6 MiB**。
@@ -67,7 +68,7 @@ viva init hello && cd hello
 viva dev .                          # 保存文件，窗口就更新
 ```
 
-不必先装 Go：机器上没有时，`viva` 会下载并校验官方工具链。`viva init` 生成一个可直接运行的项目，包含一个窗口、一个不开窗口就能驱动它的测试、`viva.toml`，以及一份向 AI 编程助手说明编程模型的 `AGENTS.md`。`viva build` 生成发布程序，`viva package` 生成安装包。每个[发布](https://github.com/vivaui/viva/releases)都带预编译压缩包；当前版本是 `v0.7.0`。
+不必先装 Go：机器上没有时，`viva` 会下载并校验官方工具链。`viva init` 生成一个可直接运行的项目，包含一个窗口、一个不开窗口就能驱动它的测试、`viva.toml`，以及一份向 AI 编程助手说明编程模型的 `AGENTS.md`。`viva build` 生成发布程序，`viva package` 生成安装包。每个[发布](https://github.com/vivaui/viva/releases)都带预编译压缩包；当前版本是 `v0.7.1`。
 
 环境要求：Go 1.26 或更新（缺失时自动获取）。macOS 需要 Xcode 命令行工具；Linux 需要带系统 XCB、Pango 和 Cairo 的 X11，有 Vulkan 时使用它；Windows 无需额外安装。Viva 在运行时加载系统库，自身不捆绑任何一个。
 
