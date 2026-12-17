@@ -28,7 +28,13 @@ var (
 	tableSyms = map[string]uintptr{}
 )
 
+// buildTableClient compiles testdata/viva_table_client.c into its own shared
+// library. When VIVA_CAPI_TABLE_LIB names a prebuilt library (capi/test.sh),
+// that binary is loaded instead so both backends share one file.
 func buildTableClient() (library, error) {
+	if prebuilt := os.Getenv("VIVA_CAPI_TABLE_LIB"); prebuilt != "" {
+		return openLibrary(prebuilt)
+	}
 	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
 		return library{}, fmt.Errorf("no shared library form implemented for %s", runtime.GOOS)
 	}
