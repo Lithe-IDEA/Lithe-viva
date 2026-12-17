@@ -285,6 +285,8 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_ANIMATE_NEXT_FRAME 0u
 /* callback on every painted frame until duration_ns elapses */
 #define VIVA_ANIMATE_DURATION 1u
+/* most animation keys retained per slot */
+#define VIVA_ANIMATION_LIMIT 256u
 /* pointer is over the control */
 #define VIVA_STATE_HOVERED 1u
 /* control is held down */

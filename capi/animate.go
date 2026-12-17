@@ -110,28 +110,40 @@ func apiAnimate(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 		stats.rejectedInvalid.Add(1)
 		return code
 	}
-	if !s.inst.registerAnimation(s.lifecycle, args) {
+	switch code := s.inst.registerAnimation(s.lifecycle, args); code {
+	case statusOK:
+		stats.animate.Add(1)
+		return statusOK
+	case statusLimit:
+		stats.rejectedLimit.Add(1)
+		return statusLimit
+	default:
 		stats.rejectedInactive.Add(1)
 		stats.callsAfterStop.Add(1)
 		return statusNotActive
 	}
-	stats.animate.Add(1)
-	return statusOK
 }
 
 // registerAnimation stores or refreshes one animation entry for a draw. The
 // same key and version keeps its progress; a new version starts the animation
-// over from the next painted frame.
-func (i *Instance) registerAnimation(lifecycle uint64, args animateArgs) bool {
+// over from the next painted frame. A new key past maxAnimationsPerSlot is
+// refused with statusLimit without disturbing existing entries; an existing
+// key can still change version or refresh its callback at the limit.
+func (i *Instance) registerAnimation(lifecycle uint64, args animateArgs) int32 {
 	i.animMu.Lock()
 	defer i.animMu.Unlock()
 	if !i.active.Load() || i.lifecycleGen.Load() != lifecycle {
-		return false
-	}
-	if i.animations == nil {
-		i.animations = make(map[uint32]*animationEntry)
+		return statusNotActive
 	}
 	entry := i.animations[args.key]
+	if entry == nil {
+		if len(i.animations) >= maxAnimationsPerSlot {
+			return statusLimit
+		}
+		if i.animations == nil {
+			i.animations = make(map[uint32]*animationEntry)
+		}
+	}
 	if entry == nil || entry.version != args.version {
 		if entry != nil && animationPending(entry) {
 			stats.animateCancelled.Add(1)
@@ -155,7 +167,7 @@ func (i *Instance) registerAnimation(lifecycle uint64, args animateArgs) bool {
 		entry.user = args.user
 	}
 	entry.seenDraw = i.animDrawSeq
-	return true
+	return statusOK
 }
 
 // animationPending reports whether an entry can still call the plugin.
@@ -291,8 +303,10 @@ func (i *Instance) paintAnimations(d *ui.DrawContext) {
 		stats.animateCallbacks.Add(1)
 		ran = true
 		ranGeneration = c.generation
-		callSix(c.callback, c.owner, c.generation, uint64(c.elapsed), uint64(c.duration), uint64(c.user), 0)
-		i.leave()
+		func() {
+			defer i.leave()
+			callSix(c.callback, c.owner, c.generation, uint64(c.elapsed), uint64(c.duration), uint64(c.user), 0)
+		}()
 	}
 	if ran {
 		i.advanceAnimationRevision(ranGeneration)

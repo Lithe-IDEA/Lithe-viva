@@ -52,6 +52,7 @@ const (
 	controlMaskAll       = uint32(7)
 	animateNextFrame     = uint32(0)
 	animateDuration      = uint32(1)
+	animationLimit       = uint32(256)
 	stateHovered         = uint32(1)
 	statePressed         = uint32(2)
 	stateFocused         = uint32(4)

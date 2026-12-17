@@ -42,6 +42,11 @@ const (
 	maxElementsPerFrame = 4096
 	maxDepth            = 32
 	maxArgsSize         = 4096
+	// maxAnimationsPerSlot bounds the callback/user entries retained for one
+	// slot across paints. Like maxImagesPerInstance (256), an animation entry
+	// is a retained resource rather than a transient element of one frame; the
+	// per-frame element budget would allow 4096 retained callbacks per slot.
+	maxAnimationsPerSlot = 256
 )
 
 // Status is a C ABI status code. A host that calls a plugin's own functions

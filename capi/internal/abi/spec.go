@@ -1101,7 +1101,7 @@ var Whitelist = Spec{
 		{
 			Name:      "VivaAnimateArgs",
 			GoName:    "animateArgsC",
-			Ownership: "args is borrowed for the call only; callback and user are borrowed values that must stay valid until the animation finishes, its version changes, the slot stops declaring it, or the slot is disabled; the host never frees them and drops them on completion, version change, pruning or disable",
+			Ownership: "args is borrowed for the call only; callback and user are borrowed values that must stay valid until the animation finishes, its version changes, the slot stops declaring it, or the slot is disabled; the host never frees them and drops them on completion, version change, pruning or disable; a new key past the per-slot limit of 256 returns VIVA_ERR_LIMIT while existing keys remain updatable and pruned or disabled entries free capacity",
 			Doc:       "Arguments of VIVA_OP_ANIMATE. mode selects a next-frame callback or a duration animation; version identifies the animation instance. The host keeps callback and user while the animation is active, never after it finishes, its version changes, the slot stops declaring it, or the slot is disabled.",
 			Size:      48,
 			Fields: []Field{
@@ -1393,6 +1393,7 @@ var Whitelist = Spec{
 		{Name: "VIVA_CONTROL_MASK_ALL", GoName: "controlMaskAll", Value: (1 << 3) - 1, Doc: "every control flag"},
 		{Name: "VIVA_ANIMATE_NEXT_FRAME", GoName: "animateNextFrame", Value: 0, Doc: "one callback on the next painted frame"},
 		{Name: "VIVA_ANIMATE_DURATION", GoName: "animateDuration", Value: 1, Doc: "callback on every painted frame until duration_ns elapses"},
+		{Name: "VIVA_ANIMATION_LIMIT", GoName: "animationLimit", Value: 256, Doc: "most animation keys retained per slot"},
 		{Name: "VIVA_STATE_HOVERED", GoName: "stateHovered", Value: 1 << 0, Doc: "pointer is over the control"},
 		{Name: "VIVA_STATE_PRESSED", GoName: "statePressed", Value: 1 << 1, Doc: "control is held down"},
 		{Name: "VIVA_STATE_FOCUSED", GoName: "stateFocused", Value: 1 << 2, Doc: "control has keyboard focus"},

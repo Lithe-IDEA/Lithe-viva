@@ -64,7 +64,9 @@
 // a duration animation advances on the host frame clock and stops at its
 // duration. Callback and user are borrowed until the animation finishes, its
 // version changes, the slot stops declaring it, or the slot is disabled, and
-// the host never frees them.
+// the host never frees them. A slot retains at most 256 animation keys; a new
+// key past that returns VIVA_ERR_LIMIT while existing keys can still update,
+// and pruning, version changes or disable release the retained entries.
 //
 // Disable drains in-flight calls and redraw acceptance before stop and
 // destroy; a failed Enable leaves the generation unchanged and the slot
