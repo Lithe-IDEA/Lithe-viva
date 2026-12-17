@@ -8,92 +8,106 @@ import "unsafe"
 
 // Named constants from the whitelist.
 const (
-	layoutMaskWidth       = uint32(1)
-	layoutMaskHeight      = uint32(2)
-	layoutMaskMinWidth    = uint32(4)
-	layoutMaskMaxWidth    = uint32(8)
-	layoutMaskMinHeight   = uint32(16)
-	layoutMaskMaxHeight   = uint32(32)
-	layoutMaskBasis       = uint32(64)
-	layoutMaskGrow        = uint32(128)
-	layoutMaskShrink      = uint32(256)
-	layoutMaskGap         = uint32(512)
-	layoutMaskPadTop      = uint32(1024)
-	layoutMaskPadRight    = uint32(2048)
-	layoutMaskPadBottom   = uint32(4096)
-	layoutMaskPadLeft     = uint32(8192)
-	layoutMaskItems       = uint32(16384)
-	layoutMaskJustify     = uint32(32768)
-	layoutMaskSelf        = uint32(65536)
-	layoutMaskClip        = uint32(131072)
-	layoutMaskAll         = uint32(262143)
-	styleMaskBackground   = uint32(1)
-	styleMaskForeground   = uint32(2)
-	styleMaskBorderWidth  = uint32(4)
-	styleMaskBorderColor  = uint32(8)
-	styleMaskRadius       = uint32(16)
-	styleMaskAll          = uint32(31)
-	textMaskFontSize      = uint32(1)
-	textMaskWeight        = uint32(2)
-	textMaskColor         = uint32(4)
-	textMaskMaxLines      = uint32(8)
-	textMaskAll           = uint32(15)
-	buttonVariantMax      = uint32(8)
-	imageKindBytes        = uint32(0)
-	imageKindPath         = uint32(1)
-	imageKindMax          = uint32(1)
-	colorTokenMax         = uint32(24)
-	focusRequest          = uint32(1)
-	focusAuto             = uint32(2)
-	focusMaskAll          = uint32(3)
-	controlRequestFocus   = uint32(1)
-	controlAutoFocus      = uint32(2)
-	controlDisabled       = uint32(4)
-	controlMaskAll        = uint32(7)
-	stateHovered          = uint32(1)
-	statePressed          = uint32(2)
-	stateFocused          = uint32(4)
-	stateFocusVisible     = uint32(8)
-	stateDisabled         = uint32(16)
-	modifierShift         = uint32(1)
-	modifierControl       = uint32(2)
-	modifierAlt           = uint32(4)
-	modifierMeta          = uint32(8)
-	roleMax               = uint32(23)
-	tableFlagStriped      = uint32(1)
-	tableFlagFitHeadings  = uint32(2)
-	tableFlagMultiSelect  = uint32(4)
-	tableFlagCheckboxes   = uint32(8)
-	tableFlagsAll         = uint32(15)
-	tableColumnSortable   = uint32(1)
-	tableColumnFilterable = uint32(2)
-	tableColumnFiltered   = uint32(4)
-	tableColumnFlagsAll   = uint32(7)
-	tableAlignLeft        = uint32(0)
-	tableAlignCenter      = uint32(1)
-	tableAlignRight       = uint32(2)
-	tableAlignMax         = uint32(2)
-	tableSelectReplace    = uint32(0)
-	tableSelectToggle     = uint32(1)
-	tableSelectAdd        = uint32(2)
-	tableSelectClear      = uint32(3)
-	tableSelectMax        = uint32(3)
-	tableSortNone         = uint32(0)
-	tableSortAscending    = uint32(1)
-	tableSortDescending   = uint32(2)
-	tableSortMax          = uint32(2)
-	tableFocusRow         = uint32(0)
-	tableFocusClear       = uint32(1)
-	tableFocusMax         = uint32(1)
-	tableOutChanged       = uint32(1)
-	tableOutClickedRow    = uint32(2)
-	tableOutClickedHeader = uint32(4)
-	tableOutClickedFilter = uint32(8)
-	tableOutFocused       = uint32(16)
-	tableOutSortChanged   = uint32(32)
-	tableMaxColumns       = uint32(64)
-	tableMaxRows          = uint32(4096)
-	tableMaxCells         = uint32(65536)
+	layoutMaskWidth            = uint32(1)
+	layoutMaskHeight           = uint32(2)
+	layoutMaskMinWidth         = uint32(4)
+	layoutMaskMaxWidth         = uint32(8)
+	layoutMaskMinHeight        = uint32(16)
+	layoutMaskMaxHeight        = uint32(32)
+	layoutMaskBasis            = uint32(64)
+	layoutMaskGrow             = uint32(128)
+	layoutMaskShrink           = uint32(256)
+	layoutMaskGap              = uint32(512)
+	layoutMaskPadTop           = uint32(1024)
+	layoutMaskPadRight         = uint32(2048)
+	layoutMaskPadBottom        = uint32(4096)
+	layoutMaskPadLeft          = uint32(8192)
+	layoutMaskItems            = uint32(16384)
+	layoutMaskJustify          = uint32(32768)
+	layoutMaskSelf             = uint32(65536)
+	layoutMaskClip             = uint32(131072)
+	layoutMaskAll              = uint32(262143)
+	styleMaskBackground        = uint32(1)
+	styleMaskForeground        = uint32(2)
+	styleMaskBorderWidth       = uint32(4)
+	styleMaskBorderColor       = uint32(8)
+	styleMaskRadius            = uint32(16)
+	styleMaskAll               = uint32(31)
+	textMaskFontSize           = uint32(1)
+	textMaskWeight             = uint32(2)
+	textMaskColor              = uint32(4)
+	textMaskMaxLines           = uint32(8)
+	textMaskAll                = uint32(15)
+	buttonVariantMax           = uint32(8)
+	imageKindBytes             = uint32(0)
+	imageKindPath              = uint32(1)
+	imageKindMax               = uint32(1)
+	colorTokenMax              = uint32(24)
+	focusRequest               = uint32(1)
+	focusAuto                  = uint32(2)
+	focusMaskAll               = uint32(3)
+	controlRequestFocus        = uint32(1)
+	controlAutoFocus           = uint32(2)
+	controlDisabled            = uint32(4)
+	controlMaskAll             = uint32(7)
+	stateHovered               = uint32(1)
+	statePressed               = uint32(2)
+	stateFocused               = uint32(4)
+	stateFocusVisible          = uint32(8)
+	stateDisabled              = uint32(16)
+	modifierShift              = uint32(1)
+	modifierControl            = uint32(2)
+	modifierAlt                = uint32(4)
+	modifierMeta               = uint32(8)
+	roleMax                    = uint32(23)
+	scrollFlagScrollbars       = uint32(1)
+	scrollFlagAlwaysScrollbars = uint32(2)
+	scrollFlagFollow           = uint32(4)
+	scrollFlagSetOffset        = uint32(8)
+	scrollFlagSetOffsetX       = uint32(16)
+	scrollFlagsAll             = uint32(31)
+	scrollStateAtEnd           = uint32(1)
+	scrollStateAtEndX          = uint32(2)
+	scrollStateFollowing       = uint32(4)
+	scrollStateRestored        = uint32(8)
+	scrollStateMaskAll         = uint32(15)
+	scrollToY                  = uint32(1)
+	scrollToX                  = uint32(2)
+	scrollToAll                = uint32(3)
+	tableFlagStriped           = uint32(1)
+	tableFlagFitHeadings       = uint32(2)
+	tableFlagMultiSelect       = uint32(4)
+	tableFlagCheckboxes        = uint32(8)
+	tableFlagsAll              = uint32(15)
+	tableColumnSortable        = uint32(1)
+	tableColumnFilterable      = uint32(2)
+	tableColumnFiltered        = uint32(4)
+	tableColumnFlagsAll        = uint32(7)
+	tableAlignLeft             = uint32(0)
+	tableAlignCenter           = uint32(1)
+	tableAlignRight            = uint32(2)
+	tableAlignMax              = uint32(2)
+	tableSelectReplace         = uint32(0)
+	tableSelectToggle          = uint32(1)
+	tableSelectAdd             = uint32(2)
+	tableSelectClear           = uint32(3)
+	tableSelectMax             = uint32(3)
+	tableSortNone              = uint32(0)
+	tableSortAscending         = uint32(1)
+	tableSortDescending        = uint32(2)
+	tableSortMax               = uint32(2)
+	tableFocusRow              = uint32(0)
+	tableFocusClear            = uint32(1)
+	tableFocusMax              = uint32(1)
+	tableOutChanged            = uint32(1)
+	tableOutClickedRow         = uint32(2)
+	tableOutClickedHeader      = uint32(4)
+	tableOutClickedFilter      = uint32(8)
+	tableOutFocused            = uint32(16)
+	tableOutSortChanged        = uint32(32)
+	tableMaxColumns            = uint32(64)
+	tableMaxRows               = uint32(4096)
+	tableMaxCells              = uint32(65536)
 )
 
 // Go mirrors of the ABI structs. The header asserts the C layout and the
@@ -297,6 +311,70 @@ type cancelAfterArgsC struct {
 	Token      uint64
 }
 
+type pluginTableC struct {
+	Major    uint32
+	Minor    uint32
+	Size     uint32
+	Reserved uint32
+	Features uint64
+	Draw     uintptr
+	Stop     uintptr
+	Destroy  uintptr
+}
+
+type scrollArgsC struct {
+	Size      uint32
+	Key       uint32
+	Flags     uint32
+	Direction uint32
+	Grow      float32
+	Gap       float32
+	Offset    float32
+	OffsetX   float32
+	Children  uintptr
+	User      uintptr
+}
+
+type scrollStateC struct {
+	Size          uint32
+	Flags         uint32
+	Offset        float32
+	OffsetX       float32
+	Content       float32
+	Viewport      float32
+	ContentWidth  float32
+	ViewportWidth float32
+}
+
+type scrollToArgsC struct {
+	Size     uint32
+	Key      uint32
+	Flags    uint32
+	Reserved uint32
+	Offset   float32
+	OffsetX  float32
+}
+
+type scrollToKeyArgsC struct {
+	Size      uint32
+	Key       uint32
+	Flags     uint32
+	Reserved  uint32
+	TargetKey uintptr
+}
+
+type listArgsC struct {
+	Size        uint32
+	Key         uint32
+	Flags       uint32
+	RowCount    uint32
+	Grow        float32
+	RowHeight   float32
+	Reserved    uint32
+	RowCallback uintptr
+	User        uintptr
+}
+
 type tableArgsC struct {
 	Size          uint32
 	Key           uint32
@@ -397,17 +475,6 @@ type tableChosenArgsC struct {
 	RowKey    uint64
 	RowIndex  int32
 	Reserved3 uint32
-}
-
-type pluginTableC struct {
-	Major    uint32
-	Minor    uint32
-	Size     uint32
-	Reserved uint32
-	Features uint64
-	Draw     uintptr
-	Stop     uintptr
-	Destroy  uintptr
 }
 
 const (
@@ -564,6 +631,58 @@ const (
 	abiOffsetVivaCancelAfterArgsOwner      = 8
 	abiOffsetVivaCancelAfterArgsGeneration = 16
 	abiOffsetVivaCancelAfterArgsToken      = 24
+	abiSizeVivaPlugin                      = 48
+	abiOffsetVivaPluginMajor               = 0
+	abiOffsetVivaPluginMinor               = 4
+	abiOffsetVivaPluginSize                = 8
+	abiOffsetVivaPluginReserved            = 12
+	abiOffsetVivaPluginFeatures            = 16
+	abiOffsetVivaPluginDraw                = 24
+	abiOffsetVivaPluginStop                = 32
+	abiOffsetVivaPluginDestroy             = 40
+	abiSizeVivaScrollArgs                  = 48
+	abiOffsetVivaScrollArgsSize            = 0
+	abiOffsetVivaScrollArgsKey             = 4
+	abiOffsetVivaScrollArgsFlags           = 8
+	abiOffsetVivaScrollArgsDirection       = 12
+	abiOffsetVivaScrollArgsGrow            = 16
+	abiOffsetVivaScrollArgsGap             = 20
+	abiOffsetVivaScrollArgsOffset          = 24
+	abiOffsetVivaScrollArgsOffsetX         = 28
+	abiOffsetVivaScrollArgsChildren        = 32
+	abiOffsetVivaScrollArgsUser            = 40
+	abiSizeVivaScrollState                 = 32
+	abiOffsetVivaScrollStateSize           = 0
+	abiOffsetVivaScrollStateFlags          = 4
+	abiOffsetVivaScrollStateOffset         = 8
+	abiOffsetVivaScrollStateOffsetX        = 12
+	abiOffsetVivaScrollStateContent        = 16
+	abiOffsetVivaScrollStateViewport       = 20
+	abiOffsetVivaScrollStateContentWidth   = 24
+	abiOffsetVivaScrollStateViewportWidth  = 28
+	abiSizeVivaScrollToArgs                = 24
+	abiOffsetVivaScrollToArgsSize          = 0
+	abiOffsetVivaScrollToArgsKey           = 4
+	abiOffsetVivaScrollToArgsFlags         = 8
+	abiOffsetVivaScrollToArgsReserved      = 12
+	abiOffsetVivaScrollToArgsOffset        = 16
+	abiOffsetVivaScrollToArgsOffsetX       = 20
+	abiSizeVivaScrollToKeyArgs             = 24
+	abiOffsetVivaScrollToKeyArgsSize       = 0
+	abiOffsetVivaScrollToKeyArgsKey        = 4
+	abiOffsetVivaScrollToKeyArgsFlags      = 8
+	abiOffsetVivaScrollToKeyArgsReserved   = 12
+	abiOffsetVivaScrollToKeyArgsTargetKey  = 16
+	abiSizeVivaListArgs                    = 48
+	abiOffsetVivaListArgsSize              = 0
+	abiOffsetVivaListArgsKey               = 4
+	abiOffsetVivaListArgsFlags             = 8
+	abiOffsetVivaListArgsRowCount          = 12
+	abiOffsetVivaListArgsGrow              = 16
+	abiOffsetVivaListArgsRowHeight         = 20
+	abiOffsetVivaListArgsReserved          = 24
+	abiOffsetVivaListArgsRowCallback       = 32
+	abiOffsetVivaListArgsUser              = 40
 	abiSizeVivaTableArgs                   = 40
 	abiOffsetVivaTableArgsSize             = 0
 	abiOffsetVivaTableArgsKey              = 4
@@ -648,15 +767,6 @@ const (
 	abiOffsetVivaTableChosenArgsRowKey     = 16
 	abiOffsetVivaTableChosenArgsRowIndex   = 24
 	abiOffsetVivaTableChosenArgsReserved3  = 28
-	abiSizeVivaPlugin                      = 48
-	abiOffsetVivaPluginMajor               = 0
-	abiOffsetVivaPluginMinor               = 4
-	abiOffsetVivaPluginSize                = 8
-	abiOffsetVivaPluginReserved            = 12
-	abiOffsetVivaPluginFeatures            = 16
-	abiOffsetVivaPluginDraw                = 24
-	abiOffsetVivaPluginStop                = 32
-	abiOffsetVivaPluginDestroy             = 40
 )
 
 // Compile-time size and offset assertions. A negative array length fails to
@@ -968,6 +1078,110 @@ var (
 	_ [int(unsafe.Offsetof(cancelAfterArgsC{}.Generation)) - abiOffsetVivaCancelAfterArgsGeneration]struct{}
 	_ [abiOffsetVivaCancelAfterArgsToken - int(unsafe.Offsetof(cancelAfterArgsC{}.Token))]struct{}
 	_ [int(unsafe.Offsetof(cancelAfterArgsC{}.Token)) - abiOffsetVivaCancelAfterArgsToken]struct{}
+	_ [abiSizeVivaPlugin - int(unsafe.Sizeof(pluginTableC{}))]struct{}
+	_ [int(unsafe.Sizeof(pluginTableC{})) - abiSizeVivaPlugin]struct{}
+	_ [abiOffsetVivaPluginMajor - int(unsafe.Offsetof(pluginTableC{}.Major))]struct{}
+	_ [int(unsafe.Offsetof(pluginTableC{}.Major)) - abiOffsetVivaPluginMajor]struct{}
+	_ [abiOffsetVivaPluginMinor - int(unsafe.Offsetof(pluginTableC{}.Minor))]struct{}
+	_ [int(unsafe.Offsetof(pluginTableC{}.Minor)) - abiOffsetVivaPluginMinor]struct{}
+	_ [abiOffsetVivaPluginSize - int(unsafe.Offsetof(pluginTableC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(pluginTableC{}.Size)) - abiOffsetVivaPluginSize]struct{}
+	_ [abiOffsetVivaPluginReserved - int(unsafe.Offsetof(pluginTableC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(pluginTableC{}.Reserved)) - abiOffsetVivaPluginReserved]struct{}
+	_ [abiOffsetVivaPluginFeatures - int(unsafe.Offsetof(pluginTableC{}.Features))]struct{}
+	_ [int(unsafe.Offsetof(pluginTableC{}.Features)) - abiOffsetVivaPluginFeatures]struct{}
+	_ [abiOffsetVivaPluginDraw - int(unsafe.Offsetof(pluginTableC{}.Draw))]struct{}
+	_ [int(unsafe.Offsetof(pluginTableC{}.Draw)) - abiOffsetVivaPluginDraw]struct{}
+	_ [abiOffsetVivaPluginStop - int(unsafe.Offsetof(pluginTableC{}.Stop))]struct{}
+	_ [int(unsafe.Offsetof(pluginTableC{}.Stop)) - abiOffsetVivaPluginStop]struct{}
+	_ [abiOffsetVivaPluginDestroy - int(unsafe.Offsetof(pluginTableC{}.Destroy))]struct{}
+	_ [int(unsafe.Offsetof(pluginTableC{}.Destroy)) - abiOffsetVivaPluginDestroy]struct{}
+	_ [abiSizeVivaScrollArgs - int(unsafe.Sizeof(scrollArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(scrollArgsC{})) - abiSizeVivaScrollArgs]struct{}
+	_ [abiOffsetVivaScrollArgsSize - int(unsafe.Offsetof(scrollArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Size)) - abiOffsetVivaScrollArgsSize]struct{}
+	_ [abiOffsetVivaScrollArgsKey - int(unsafe.Offsetof(scrollArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Key)) - abiOffsetVivaScrollArgsKey]struct{}
+	_ [abiOffsetVivaScrollArgsFlags - int(unsafe.Offsetof(scrollArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Flags)) - abiOffsetVivaScrollArgsFlags]struct{}
+	_ [abiOffsetVivaScrollArgsDirection - int(unsafe.Offsetof(scrollArgsC{}.Direction))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Direction)) - abiOffsetVivaScrollArgsDirection]struct{}
+	_ [abiOffsetVivaScrollArgsGrow - int(unsafe.Offsetof(scrollArgsC{}.Grow))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Grow)) - abiOffsetVivaScrollArgsGrow]struct{}
+	_ [abiOffsetVivaScrollArgsGap - int(unsafe.Offsetof(scrollArgsC{}.Gap))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Gap)) - abiOffsetVivaScrollArgsGap]struct{}
+	_ [abiOffsetVivaScrollArgsOffset - int(unsafe.Offsetof(scrollArgsC{}.Offset))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Offset)) - abiOffsetVivaScrollArgsOffset]struct{}
+	_ [abiOffsetVivaScrollArgsOffsetX - int(unsafe.Offsetof(scrollArgsC{}.OffsetX))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.OffsetX)) - abiOffsetVivaScrollArgsOffsetX]struct{}
+	_ [abiOffsetVivaScrollArgsChildren - int(unsafe.Offsetof(scrollArgsC{}.Children))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.Children)) - abiOffsetVivaScrollArgsChildren]struct{}
+	_ [abiOffsetVivaScrollArgsUser - int(unsafe.Offsetof(scrollArgsC{}.User))]struct{}
+	_ [int(unsafe.Offsetof(scrollArgsC{}.User)) - abiOffsetVivaScrollArgsUser]struct{}
+	_ [abiSizeVivaScrollState - int(unsafe.Sizeof(scrollStateC{}))]struct{}
+	_ [int(unsafe.Sizeof(scrollStateC{})) - abiSizeVivaScrollState]struct{}
+	_ [abiOffsetVivaScrollStateSize - int(unsafe.Offsetof(scrollStateC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.Size)) - abiOffsetVivaScrollStateSize]struct{}
+	_ [abiOffsetVivaScrollStateFlags - int(unsafe.Offsetof(scrollStateC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.Flags)) - abiOffsetVivaScrollStateFlags]struct{}
+	_ [abiOffsetVivaScrollStateOffset - int(unsafe.Offsetof(scrollStateC{}.Offset))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.Offset)) - abiOffsetVivaScrollStateOffset]struct{}
+	_ [abiOffsetVivaScrollStateOffsetX - int(unsafe.Offsetof(scrollStateC{}.OffsetX))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.OffsetX)) - abiOffsetVivaScrollStateOffsetX]struct{}
+	_ [abiOffsetVivaScrollStateContent - int(unsafe.Offsetof(scrollStateC{}.Content))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.Content)) - abiOffsetVivaScrollStateContent]struct{}
+	_ [abiOffsetVivaScrollStateViewport - int(unsafe.Offsetof(scrollStateC{}.Viewport))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.Viewport)) - abiOffsetVivaScrollStateViewport]struct{}
+	_ [abiOffsetVivaScrollStateContentWidth - int(unsafe.Offsetof(scrollStateC{}.ContentWidth))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.ContentWidth)) - abiOffsetVivaScrollStateContentWidth]struct{}
+	_ [abiOffsetVivaScrollStateViewportWidth - int(unsafe.Offsetof(scrollStateC{}.ViewportWidth))]struct{}
+	_ [int(unsafe.Offsetof(scrollStateC{}.ViewportWidth)) - abiOffsetVivaScrollStateViewportWidth]struct{}
+	_ [abiSizeVivaScrollToArgs - int(unsafe.Sizeof(scrollToArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(scrollToArgsC{})) - abiSizeVivaScrollToArgs]struct{}
+	_ [abiOffsetVivaScrollToArgsSize - int(unsafe.Offsetof(scrollToArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(scrollToArgsC{}.Size)) - abiOffsetVivaScrollToArgsSize]struct{}
+	_ [abiOffsetVivaScrollToArgsKey - int(unsafe.Offsetof(scrollToArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(scrollToArgsC{}.Key)) - abiOffsetVivaScrollToArgsKey]struct{}
+	_ [abiOffsetVivaScrollToArgsFlags - int(unsafe.Offsetof(scrollToArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(scrollToArgsC{}.Flags)) - abiOffsetVivaScrollToArgsFlags]struct{}
+	_ [abiOffsetVivaScrollToArgsReserved - int(unsafe.Offsetof(scrollToArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(scrollToArgsC{}.Reserved)) - abiOffsetVivaScrollToArgsReserved]struct{}
+	_ [abiOffsetVivaScrollToArgsOffset - int(unsafe.Offsetof(scrollToArgsC{}.Offset))]struct{}
+	_ [int(unsafe.Offsetof(scrollToArgsC{}.Offset)) - abiOffsetVivaScrollToArgsOffset]struct{}
+	_ [abiOffsetVivaScrollToArgsOffsetX - int(unsafe.Offsetof(scrollToArgsC{}.OffsetX))]struct{}
+	_ [int(unsafe.Offsetof(scrollToArgsC{}.OffsetX)) - abiOffsetVivaScrollToArgsOffsetX]struct{}
+	_ [abiSizeVivaScrollToKeyArgs - int(unsafe.Sizeof(scrollToKeyArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(scrollToKeyArgsC{})) - abiSizeVivaScrollToKeyArgs]struct{}
+	_ [abiOffsetVivaScrollToKeyArgsSize - int(unsafe.Offsetof(scrollToKeyArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(scrollToKeyArgsC{}.Size)) - abiOffsetVivaScrollToKeyArgsSize]struct{}
+	_ [abiOffsetVivaScrollToKeyArgsKey - int(unsafe.Offsetof(scrollToKeyArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(scrollToKeyArgsC{}.Key)) - abiOffsetVivaScrollToKeyArgsKey]struct{}
+	_ [abiOffsetVivaScrollToKeyArgsFlags - int(unsafe.Offsetof(scrollToKeyArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(scrollToKeyArgsC{}.Flags)) - abiOffsetVivaScrollToKeyArgsFlags]struct{}
+	_ [abiOffsetVivaScrollToKeyArgsReserved - int(unsafe.Offsetof(scrollToKeyArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(scrollToKeyArgsC{}.Reserved)) - abiOffsetVivaScrollToKeyArgsReserved]struct{}
+	_ [abiOffsetVivaScrollToKeyArgsTargetKey - int(unsafe.Offsetof(scrollToKeyArgsC{}.TargetKey))]struct{}
+	_ [int(unsafe.Offsetof(scrollToKeyArgsC{}.TargetKey)) - abiOffsetVivaScrollToKeyArgsTargetKey]struct{}
+	_ [abiSizeVivaListArgs - int(unsafe.Sizeof(listArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(listArgsC{})) - abiSizeVivaListArgs]struct{}
+	_ [abiOffsetVivaListArgsSize - int(unsafe.Offsetof(listArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.Size)) - abiOffsetVivaListArgsSize]struct{}
+	_ [abiOffsetVivaListArgsKey - int(unsafe.Offsetof(listArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.Key)) - abiOffsetVivaListArgsKey]struct{}
+	_ [abiOffsetVivaListArgsFlags - int(unsafe.Offsetof(listArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.Flags)) - abiOffsetVivaListArgsFlags]struct{}
+	_ [abiOffsetVivaListArgsRowCount - int(unsafe.Offsetof(listArgsC{}.RowCount))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.RowCount)) - abiOffsetVivaListArgsRowCount]struct{}
+	_ [abiOffsetVivaListArgsGrow - int(unsafe.Offsetof(listArgsC{}.Grow))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.Grow)) - abiOffsetVivaListArgsGrow]struct{}
+	_ [abiOffsetVivaListArgsRowHeight - int(unsafe.Offsetof(listArgsC{}.RowHeight))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.RowHeight)) - abiOffsetVivaListArgsRowHeight]struct{}
+	_ [abiOffsetVivaListArgsReserved - int(unsafe.Offsetof(listArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.Reserved)) - abiOffsetVivaListArgsReserved]struct{}
+	_ [abiOffsetVivaListArgsRowCallback - int(unsafe.Offsetof(listArgsC{}.RowCallback))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.RowCallback)) - abiOffsetVivaListArgsRowCallback]struct{}
+	_ [abiOffsetVivaListArgsUser - int(unsafe.Offsetof(listArgsC{}.User))]struct{}
+	_ [int(unsafe.Offsetof(listArgsC{}.User)) - abiOffsetVivaListArgsUser]struct{}
 	_ [abiSizeVivaTableArgs - int(unsafe.Sizeof(tableArgsC{}))]struct{}
 	_ [int(unsafe.Sizeof(tableArgsC{})) - abiSizeVivaTableArgs]struct{}
 	_ [abiOffsetVivaTableArgsSize - int(unsafe.Offsetof(tableArgsC{}.Size))]struct{}
@@ -1136,22 +1350,4 @@ var (
 	_ [int(unsafe.Offsetof(tableChosenArgsC{}.RowIndex)) - abiOffsetVivaTableChosenArgsRowIndex]struct{}
 	_ [abiOffsetVivaTableChosenArgsReserved3 - int(unsafe.Offsetof(tableChosenArgsC{}.Reserved3))]struct{}
 	_ [int(unsafe.Offsetof(tableChosenArgsC{}.Reserved3)) - abiOffsetVivaTableChosenArgsReserved3]struct{}
-	_ [abiSizeVivaPlugin - int(unsafe.Sizeof(pluginTableC{}))]struct{}
-	_ [int(unsafe.Sizeof(pluginTableC{})) - abiSizeVivaPlugin]struct{}
-	_ [abiOffsetVivaPluginMajor - int(unsafe.Offsetof(pluginTableC{}.Major))]struct{}
-	_ [int(unsafe.Offsetof(pluginTableC{}.Major)) - abiOffsetVivaPluginMajor]struct{}
-	_ [abiOffsetVivaPluginMinor - int(unsafe.Offsetof(pluginTableC{}.Minor))]struct{}
-	_ [int(unsafe.Offsetof(pluginTableC{}.Minor)) - abiOffsetVivaPluginMinor]struct{}
-	_ [abiOffsetVivaPluginSize - int(unsafe.Offsetof(pluginTableC{}.Size))]struct{}
-	_ [int(unsafe.Offsetof(pluginTableC{}.Size)) - abiOffsetVivaPluginSize]struct{}
-	_ [abiOffsetVivaPluginReserved - int(unsafe.Offsetof(pluginTableC{}.Reserved))]struct{}
-	_ [int(unsafe.Offsetof(pluginTableC{}.Reserved)) - abiOffsetVivaPluginReserved]struct{}
-	_ [abiOffsetVivaPluginFeatures - int(unsafe.Offsetof(pluginTableC{}.Features))]struct{}
-	_ [int(unsafe.Offsetof(pluginTableC{}.Features)) - abiOffsetVivaPluginFeatures]struct{}
-	_ [abiOffsetVivaPluginDraw - int(unsafe.Offsetof(pluginTableC{}.Draw))]struct{}
-	_ [int(unsafe.Offsetof(pluginTableC{}.Draw)) - abiOffsetVivaPluginDraw]struct{}
-	_ [abiOffsetVivaPluginStop - int(unsafe.Offsetof(pluginTableC{}.Stop))]struct{}
-	_ [int(unsafe.Offsetof(pluginTableC{}.Stop)) - abiOffsetVivaPluginStop]struct{}
-	_ [abiOffsetVivaPluginDestroy - int(unsafe.Offsetof(pluginTableC{}.Destroy))]struct{}
-	_ [int(unsafe.Offsetof(pluginTableC{}.Destroy)) - abiOffsetVivaPluginDestroy]struct{}
 )

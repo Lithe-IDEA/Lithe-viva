@@ -284,6 +284,7 @@ func apiControl(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int
 	s.setKey(key)
 	stats.control.Add(1)
 	box := ui.Control(label, handlers)
+	s.noteTarget(box)
 	if flags&controlDisabled != 0 {
 		box = box.Disabled(true)
 	}

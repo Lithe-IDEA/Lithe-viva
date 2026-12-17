@@ -345,6 +345,44 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_ROLE_COLUMNHEADER 23u
 /* highest role constant */
 #define VIVA_ROLE_MAX 23u
+/* scrolls up and down only */
+#define VIVA_SCROLL_DIRECTION_VERTICAL 0u
+/* scrolls up and down and left and right (Viva Box.Sideways); horizontal-only is not offered by Viva */
+#define VIVA_SCROLL_DIRECTION_SIDEWAYS 1u
+/* draw scrollbars when the content overflows */
+#define VIVA_SCROLL_FLAG_SCROLLBARS 1u
+/* keep scrollbars drawn even at rest */
+#define VIVA_SCROLL_FLAG_ALWAYS_SCROLLBARS 2u
+/* keep the area at its end as content is added */
+#define VIVA_SCROLL_FLAG_FOLLOW 4u
+/* apply offset at this declaration */
+#define VIVA_SCROLL_FLAG_SET_OFFSET 8u
+/* apply offset_x at this declaration; requires sideways direction */
+#define VIVA_SCROLL_FLAG_SET_OFFSET_X 16u
+/* every scroll flag */
+#define VIVA_SCROLL_FLAGS_ALL 31u
+/* the area is at its vertical end as of the last paint */
+#define VIVA_SCROLL_STATE_AT_END 1u
+/* a sideways area is at its horizontal end as of the last paint */
+#define VIVA_SCROLL_STATE_AT_END_X 2u
+/* the area is following its end and not detached */
+#define VIVA_SCROLL_STATE_FOLLOWING 4u
+/* the host reapplied a saved offset to this declaration after a gap, disable or enable */
+#define VIVA_SCROLL_STATE_RESTORED 8u
+/* every scroll state bit */
+#define VIVA_SCROLL_STATE_MASK_ALL 15u
+/* set the vertical offset */
+#define VIVA_SCROLL_TO_Y 1u
+/* set the horizontal offset */
+#define VIVA_SCROLL_TO_X 2u
+/* every scroll-to axis bit */
+#define VIVA_SCROLL_TO_ALL 3u
+/* largest row_count a virtualized List accepts */
+#define VIVA_LIST_MAX_ROWS 1000000u
+/* largest row_height estimate a virtualized List accepts */
+#define VIVA_LIST_MAX_ROW_HEIGHT 100000u
+/* extra rows on each side of the viewport whose callback is invoked during declaration */
+#define VIVA_LIST_OVERSCAN 2u
 /* alternate row fill */
 #define VIVA_TABLE_STRIPED 1u
 /* size columns to their headings */
@@ -461,6 +499,14 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_OP_AFTER 67u
 /* Cancels a deferred callback by token; idempotent. */
 #define VIVA_OP_CANCEL_AFTER 68u
+/* Declares a vertical or sideways Scroll area whose host-owned offset is read through out and restored across gaps, disable and enable. */
+#define VIVA_OP_SCROLL 96u
+/* Programmatically scrolls the Scroll area with key in the current parent scope, setting its vertical and/or horizontal offset. */
+#define VIVA_OP_SCROLL_TO 97u
+/* Asks the Scroll area with key in the current parent scope to reveal the element with the stable string key target_key; writes 1 when the request was accepted. */
+#define VIVA_OP_SCROLL_TO_KEY 98u
+/* Declares a virtualized List: the plugin gives total row_count and row_height estimate, the host keeps visible identity/selection/scroll state (including the scroll offset across redraws and disable/enable) and calls row_callback only for the visible range plus prefetch rows; a row callback error stops further rows for that declaration. */
+#define VIVA_OP_LIST 99u
 /* Starts a table declaration with copied config and declared column and row counts. */
 #define VIVA_OP_TABLE_BEGIN 272u
 /* Adds a column with a stable key and copied header title to the pending table. */
@@ -484,6 +530,11 @@ typedef VivaStatus (VIVA_CALL *VivaCall)(VivaCtx ctx, uint32_t op, const void *a
 
 /* A plugin callback the host calls while a container is declared. */
 typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
+
+/* A plugin callback the host calls synchronously only while a virtualized
+   List is declared: row is the zero-based index and key is the host's stable
+   row key. Never retained, never called after VIVA_OP_LIST returns. */
+typedef VivaStatus (VIVA_CALL *VivaListRowCallback)(VivaCtx ctx, void *user, uint32_t row, uint32_t key);
 
 /* Interaction callbacks. Every callback carries the owner and generation it
    was registered with; the host drops stale generations and never calls an
@@ -716,6 +767,76 @@ typedef struct VivaCancelAfterArgs {
     uint64_t token; /* deferred callback token */
 } VivaCancelAfterArgs;
 
+/* What a plugin returns from viva_plugin_open. */
+typedef struct VivaPlugin {
+    uint32_t major; /* ABI major */
+    uint32_t minor; /* ABI minor */
+    uint32_t size; /* sizeof(VivaPlugin) */
+    uint32_t reserved; /* build id */
+    uint64_t features; /* required host features */
+    VivaStatus (VIVA_CALL *draw)(VivaCtx ctx, void *instance); /* draw callback */
+    VivaStatus (VIVA_CALL *stop)(void *instance); /* stop callback */
+    VivaStatus (VIVA_CALL *destroy)(void *instance); /* destroy callback */
+} VivaPlugin;
+
+/* Arguments of VIVA_OP_SCROLL. */
+typedef struct VivaScrollArgs {
+    uint32_t size; /* sizeof(VivaScrollArgs) */
+    uint32_t key; /* stable key among the parent scope's children */
+    uint32_t flags; /* scroll options and offset-set flags */
+    uint32_t direction; /* scroll direction */
+    float grow; /* growth weight */
+    float gap; /* gap between children */
+    float offset; /* vertical offset to apply at this declaration */
+    float offset_x; /* horizontal offset to apply at this declaration */
+    VivaChildren children; /* synchronous children callback, or NULL */
+    void *user; /* opaque pointer passed to children */
+} VivaScrollArgs;
+
+/* Scroll state written by VIVA_OP_SCROLL when out is non-NULL: offsets and content/viewport extents as of the last paint, plus state flags for this declaration. */
+typedef struct VivaScrollState {
+    uint32_t size; /* sizeof(VivaScrollState) */
+    uint32_t flags; /* state bits observed for this declaration */
+    float offset; /* vertical offset as of the last paint */
+    float offset_x; /* horizontal offset as of the last paint */
+    float content; /* content height as of the last paint */
+    float viewport; /* viewport height as of the last paint */
+    float content_width; /* content width as of the last paint */
+    float viewport_width; /* viewport width as of the last paint */
+} VivaScrollState;
+
+/* Arguments of VIVA_OP_SCROLL_TO. */
+typedef struct VivaScrollToArgs {
+    uint32_t size; /* sizeof(VivaScrollToArgs) */
+    uint32_t key; /* key of the target Scroll area */
+    uint32_t flags; /* which axes to set */
+    uint32_t reserved; /* reserved */
+    float offset; /* vertical offset */
+    float offset_x; /* horizontal offset */
+} VivaScrollToArgs;
+
+/* Arguments of VIVA_OP_SCROLL_TO_KEY. */
+typedef struct VivaScrollToKeyArgs {
+    uint32_t size; /* sizeof(VivaScrollToKeyArgs) */
+    uint32_t key; /* key of the target Scroll area */
+    uint32_t flags; /* reserved flags */
+    uint32_t reserved; /* reserved */
+    const VivaStr *target_key; /* stable string key (set by VIVA_OP_KEY) of the element to reveal */
+} VivaScrollToKeyArgs;
+
+/* Arguments of VIVA_OP_LIST. */
+typedef struct VivaListArgs {
+    uint32_t size; /* sizeof(VivaListArgs) */
+    uint32_t key; /* stable key among the parent scope's children and of the host's persistent ListState */
+    uint32_t flags; /* reserved flags, must be zero */
+    uint32_t row_count; /* total number of rows in the virtual list */
+    float grow; /* growth weight */
+    float row_height; /* row height estimate in logical pixels, also the minimum height of each declared row */
+    uint32_t reserved; /* reserved for future use */
+    VivaListRowCallback row_callback; /* synchronous row declaration callback */
+    void *user; /* opaque pointer passed to row_callback */
+} VivaListArgs;
+
 /* Arguments of VIVA_OP_TABLE_BEGIN. */
 typedef struct VivaTableArgs {
     uint32_t size; /* sizeof(VivaTableArgs) */
@@ -826,18 +947,6 @@ typedef struct VivaTableChosenArgs {
     int32_t row_index; /* row index in the current declaration */
     uint32_t reserved3; /* reserved */
 } VivaTableChosenArgs;
-
-/* What a plugin returns from viva_plugin_open. */
-typedef struct VivaPlugin {
-    uint32_t major; /* ABI major */
-    uint32_t minor; /* ABI minor */
-    uint32_t size; /* sizeof(VivaPlugin) */
-    uint32_t reserved; /* build id */
-    uint64_t features; /* required host features */
-    VivaStatus (VIVA_CALL *draw)(VivaCtx ctx, void *instance); /* draw callback */
-    VivaStatus (VIVA_CALL *stop)(void *instance); /* stop callback */
-    VivaStatus (VIVA_CALL *destroy)(void *instance); /* destroy callback */
-} VivaPlugin;
 
 /* The plugin's single entry point. */
 typedef VivaStatus (VIVA_CALL *VivaPluginOpen)(VivaCall call, uint64_t host_abi, uint64_t owner,
@@ -954,6 +1063,23 @@ static inline VivaStatus viva_focus(VivaCall call, VivaCtx ctx, const VivaFocusA
 
 static inline VivaStatus viva_control(VivaCall call, VivaCtx ctx, const VivaControlArgs *control, uint32_t *state) {
     return call(ctx, VIVA_OP_CONTROL, control, state);
+}
+
+static inline VivaStatus viva_scroll(VivaCall call, VivaCtx ctx, const VivaScrollArgs *scroll, VivaScrollState *state) {
+    return call(ctx, VIVA_OP_SCROLL, scroll, state);
+}
+
+static inline VivaStatus viva_scroll_to(VivaCall call, VivaCtx ctx, const VivaScrollToArgs *scroll_to) {
+    return call(ctx, VIVA_OP_SCROLL_TO, scroll_to, NULL);
+}
+
+static inline VivaStatus viva_scroll_to_key(VivaCall call, VivaCtx ctx, const VivaScrollToKeyArgs *scroll_to_key,
+                                            uint32_t *accepted) {
+    return call(ctx, VIVA_OP_SCROLL_TO_KEY, scroll_to_key, accepted);
+}
+
+static inline VivaStatus viva_list(VivaCall call, VivaCtx ctx, const VivaListArgs *list) {
+    return call(ctx, VIVA_OP_LIST, list, NULL);
 }
 
 static inline VivaStatus viva_after(VivaCall call, uint64_t owner, uint64_t generation,
@@ -1163,6 +1289,58 @@ VIVA_STATIC_ASSERT(offsetof(VivaCancelAfterArgs, reserved) == 4, "VivaCancelAfte
 VIVA_STATIC_ASSERT(offsetof(VivaCancelAfterArgs, owner) == 8, "VivaCancelAfterArgs.owner");
 VIVA_STATIC_ASSERT(offsetof(VivaCancelAfterArgs, generation) == 16, "VivaCancelAfterArgs.generation");
 VIVA_STATIC_ASSERT(offsetof(VivaCancelAfterArgs, token) == 24, "VivaCancelAfterArgs.token");
+VIVA_STATIC_ASSERT(sizeof(VivaPlugin) == 48, "VivaPlugin size");
+VIVA_STATIC_ASSERT(offsetof(VivaPlugin, major) == 0, "VivaPlugin.major");
+VIVA_STATIC_ASSERT(offsetof(VivaPlugin, minor) == 4, "VivaPlugin.minor");
+VIVA_STATIC_ASSERT(offsetof(VivaPlugin, size) == 8, "VivaPlugin.size");
+VIVA_STATIC_ASSERT(offsetof(VivaPlugin, reserved) == 12, "VivaPlugin.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaPlugin, features) == 16, "VivaPlugin.features");
+VIVA_STATIC_ASSERT(offsetof(VivaPlugin, draw) == 24, "VivaPlugin.draw");
+VIVA_STATIC_ASSERT(offsetof(VivaPlugin, stop) == 32, "VivaPlugin.stop");
+VIVA_STATIC_ASSERT(offsetof(VivaPlugin, destroy) == 40, "VivaPlugin.destroy");
+VIVA_STATIC_ASSERT(sizeof(VivaScrollArgs) == 48, "VivaScrollArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollArgs, size) == 0, "VivaScrollArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollArgs, key) == 4, "VivaScrollArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollArgs, flags) == 8, "VivaScrollArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollArgs, direction) == 12, "VivaScrollArgs.direction");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollArgs, grow) == 16, "VivaScrollArgs.grow");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollArgs, gap) == 20, "VivaScrollArgs.gap");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollArgs, offset) == 24, "VivaScrollArgs.offset");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollArgs, offset_x) == 28, "VivaScrollArgs.offset_x");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollArgs, children) == 32, "VivaScrollArgs.children");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollArgs, user) == 40, "VivaScrollArgs.user");
+VIVA_STATIC_ASSERT(sizeof(VivaScrollState) == 32, "VivaScrollState size");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollState, size) == 0, "VivaScrollState.size");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollState, flags) == 4, "VivaScrollState.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollState, offset) == 8, "VivaScrollState.offset");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollState, offset_x) == 12, "VivaScrollState.offset_x");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollState, content) == 16, "VivaScrollState.content");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollState, viewport) == 20, "VivaScrollState.viewport");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollState, content_width) == 24, "VivaScrollState.content_width");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollState, viewport_width) == 28, "VivaScrollState.viewport_width");
+VIVA_STATIC_ASSERT(sizeof(VivaScrollToArgs) == 24, "VivaScrollToArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollToArgs, size) == 0, "VivaScrollToArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollToArgs, key) == 4, "VivaScrollToArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollToArgs, flags) == 8, "VivaScrollToArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollToArgs, reserved) == 12, "VivaScrollToArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollToArgs, offset) == 16, "VivaScrollToArgs.offset");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollToArgs, offset_x) == 20, "VivaScrollToArgs.offset_x");
+VIVA_STATIC_ASSERT(sizeof(VivaScrollToKeyArgs) == 24, "VivaScrollToKeyArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollToKeyArgs, size) == 0, "VivaScrollToKeyArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollToKeyArgs, key) == 4, "VivaScrollToKeyArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollToKeyArgs, flags) == 8, "VivaScrollToKeyArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollToKeyArgs, reserved) == 12, "VivaScrollToKeyArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaScrollToKeyArgs, target_key) == 16, "VivaScrollToKeyArgs.target_key");
+VIVA_STATIC_ASSERT(sizeof(VivaListArgs) == 48, "VivaListArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaListArgs, size) == 0, "VivaListArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaListArgs, key) == 4, "VivaListArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaListArgs, flags) == 8, "VivaListArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaListArgs, row_count) == 12, "VivaListArgs.row_count");
+VIVA_STATIC_ASSERT(offsetof(VivaListArgs, grow) == 16, "VivaListArgs.grow");
+VIVA_STATIC_ASSERT(offsetof(VivaListArgs, row_height) == 20, "VivaListArgs.row_height");
+VIVA_STATIC_ASSERT(offsetof(VivaListArgs, reserved) == 24, "VivaListArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaListArgs, row_callback) == 32, "VivaListArgs.row_callback");
+VIVA_STATIC_ASSERT(offsetof(VivaListArgs, user) == 40, "VivaListArgs.user");
 VIVA_STATIC_ASSERT(sizeof(VivaTableArgs) == 40, "VivaTableArgs size");
 VIVA_STATIC_ASSERT(offsetof(VivaTableArgs, size) == 0, "VivaTableArgs.size");
 VIVA_STATIC_ASSERT(offsetof(VivaTableArgs, key) == 4, "VivaTableArgs.key");
@@ -1247,14 +1425,5 @@ VIVA_STATIC_ASSERT(offsetof(VivaTableChosenArgs, reserved2) == 12, "VivaTableCho
 VIVA_STATIC_ASSERT(offsetof(VivaTableChosenArgs, row_key) == 16, "VivaTableChosenArgs.row_key");
 VIVA_STATIC_ASSERT(offsetof(VivaTableChosenArgs, row_index) == 24, "VivaTableChosenArgs.row_index");
 VIVA_STATIC_ASSERT(offsetof(VivaTableChosenArgs, reserved3) == 28, "VivaTableChosenArgs.reserved3");
-VIVA_STATIC_ASSERT(sizeof(VivaPlugin) == 48, "VivaPlugin size");
-VIVA_STATIC_ASSERT(offsetof(VivaPlugin, major) == 0, "VivaPlugin.major");
-VIVA_STATIC_ASSERT(offsetof(VivaPlugin, minor) == 4, "VivaPlugin.minor");
-VIVA_STATIC_ASSERT(offsetof(VivaPlugin, size) == 8, "VivaPlugin.size");
-VIVA_STATIC_ASSERT(offsetof(VivaPlugin, reserved) == 12, "VivaPlugin.reserved");
-VIVA_STATIC_ASSERT(offsetof(VivaPlugin, features) == 16, "VivaPlugin.features");
-VIVA_STATIC_ASSERT(offsetof(VivaPlugin, draw) == 24, "VivaPlugin.draw");
-VIVA_STATIC_ASSERT(offsetof(VivaPlugin, stop) == 32, "VivaPlugin.stop");
-VIVA_STATIC_ASSERT(offsetof(VivaPlugin, destroy) == 40, "VivaPlugin.destroy");
 
 #endif /* VIVA_H */

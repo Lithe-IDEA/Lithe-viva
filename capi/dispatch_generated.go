@@ -31,6 +31,10 @@ const (
 	opControl       = uint32(66)
 	opAfter         = uint32(67)
 	opCancelAfter   = uint32(68)
+	opScroll        = uint32(96)
+	opScrollTo      = uint32(97)
+	opScrollToKey   = uint32(98)
+	opList          = uint32(99)
 	opTableBegin    = uint32(272)
 	opTableColumn   = uint32(273)
 	opTableRow      = uint32(274)
@@ -94,6 +98,14 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiAfter(args, out)
 	case opCancelAfter:
 		return apiCancelAfter(args)
+	case opScroll:
+		return apiScroll(ctx, args, out, callerThread)
+	case opScrollTo:
+		return apiScrollTo(ctx, args, callerThread)
+	case opScrollToKey:
+		return apiScrollToKey(ctx, args, out, callerThread)
+	case opList:
+		return apiList(ctx, args, callerThread)
 	case opTableBegin:
 		return apiTableBegin(ctx, args, callerThread)
 	case opTableColumn:

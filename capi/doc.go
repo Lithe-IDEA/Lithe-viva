@@ -11,12 +11,15 @@
 // wrapped or truncated text, Icon for compiled vector paths, Image for
 // image resources registered from bytes or a path and released explicitly,
 // ButtonVariant for themed buttons, Spacer, Divider, Flow, Stack and Slot for
-// containers, Layout for a grouped set of layout properties and Style for
-// grouped colors, border and radius on the next element, plus a redraw request
-// it may raise from any thread. Semantic colors follow the page's current
-// light/dark theme. Nothing in C builds a tree, keeps a window or
-// starts a Go runtime; what the plugin declares is declared by the page that
-// mounts it, in that page's own layout and paint.
+// containers, Scroll for a host-scrolled area, ScrollTo and ScrollToKey for
+// programmatic offsets and revealing an element by stable string key, List
+// for a virtualized list whose row callback is borrowed for the declaration
+// only, Layout for a grouped set of layout properties and Style for grouped
+// colors, border and radius on the next element, plus a redraw request it may
+// raise from any thread. Semantic colors follow the page's current light/dark
+// theme. Nothing in C builds a tree, keeps a window or starts a Go runtime;
+// what the plugin declares is declared by the page that mounts it, in that
+// page's own layout and paint.
 //
 // Two builds of this package implement the same contract, and a plugin is
 // written against viva.h alone:
@@ -70,10 +73,12 @@
 //	                        style mask, an invalid color token, a non-finite or
 //	                        out-of-range layout or style value, a pending
 //	                        layout or style left by a callback, invalid UTF-8
-//	VIVA_ERR_LIMIT          past the per-string, per-frame text, element or
-//	                        nesting budget
-//	VIVA_ERR_CALLBACK       the plugin's own callback returned an error, or
-//	                        panicked the host
+//
+// VIVA_ERR_LIMIT          past the per-string, per-frame text, element,
+//
+//	                       nesting or VIVA_LIST_MAX_ROWS budget
+//		VIVA_ERR_CALLBACK       the plugin's own callback returned an error, or
+//		                        panicked the host
 //
 // A plugin's children callback that fails does not escape into the page: the
 // container it was declared in still closes normally, so the parent scope is
