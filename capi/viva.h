@@ -209,6 +209,12 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_BUTTON_LINK 8u
 /* highest button variant */
 #define VIVA_BUTTON_VARIANT_MAX 8u
+/* encoded image bytes in VivaImageRegisterArgs.data */
+#define VIVA_IMAGE_BYTES 0u
+/* UTF-8 file path in VivaImageRegisterArgs.data */
+#define VIVA_IMAGE_PATH 1u
+/* highest image register kind */
+#define VIVA_IMAGE_KIND_MAX 1u
 /* literal RGBA8 color in r/g/b/a */
 #define VIVA_COLOR_LITERAL 0u
 /* theme Background */
@@ -283,6 +289,22 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_OP_ICON 33u
 /* Declares a Button with a theme variant and writes whether it was clicked in this frame. */
 #define VIVA_OP_BUTTON_VARIANT 34u
+/* Registers a decoded image resource from bytes or a file path and writes an opaque handle that belongs to the slot's lifecycle generation. */
+#define VIVA_OP_IMAGE_REGISTER 35u
+/* Declares an Image from a live image resource handle. */
+#define VIVA_OP_IMAGE 36u
+/* Explicitly releases an image resource handle registered in this slot generation. */
+#define VIVA_OP_IMAGE_RELEASE 37u
+/* Declares empty space that grows to take what its siblings leave. */
+#define VIVA_OP_SPACER 38u
+/* Declares a one-pixel divider line in the theme's border color. */
+#define VIVA_OP_DIVIDER 39u
+/* Declares a wrapping row container whose children share each line as in a Row. */
+#define VIVA_OP_FLOW 40u
+/* Declares a container that paints its children over one another in the same content area. */
+#define VIVA_OP_STACK 41u
+/* Declares a slot that reserves room for the application to paint itself. */
+#define VIVA_OP_SLOT 42u
 
 /* The one host entry: every declaration goes through it.
    out is the operation's result, or NULL. */
@@ -418,6 +440,33 @@ typedef struct VivaButtonVariantArgs {
     const VivaStr *label; /* borrowed UTF-8 span */
 } VivaButtonVariantArgs;
 
+/* Arguments of VIVA_OP_IMAGE_REGISTER. kind selects whether data holds encoded image bytes or a UTF-8 file path. */
+typedef struct VivaImageRegisterArgs {
+    uint32_t size; /* sizeof(VivaImageRegisterArgs) */
+    uint32_t kind; /* data format */
+    const VivaStr *data; /* borrowed image bytes or UTF-8 path */
+} VivaImageRegisterArgs;
+
+/* Arguments of VIVA_OP_IMAGE. */
+typedef struct VivaImageArgs {
+    uint32_t size; /* sizeof(VivaImageArgs) */
+    uint32_t reserved; /* reserved and ignored */
+    uint64_t handle; /* image resource handle */
+} VivaImageArgs;
+
+/* Arguments of VIVA_OP_IMAGE_RELEASE. */
+typedef struct VivaImageReleaseArgs {
+    uint32_t size; /* sizeof(VivaImageReleaseArgs) */
+    uint32_t reserved; /* reserved and ignored */
+    uint64_t handle; /* image resource handle */
+} VivaImageReleaseArgs;
+
+/* Arguments of leaf operations that take no element-specific fields (Spacer, Divider and Slot). */
+typedef struct VivaLeafArgs {
+    uint32_t size; /* sizeof(VivaLeafArgs) */
+    uint32_t reserved; /* reserved and ignored */
+} VivaLeafArgs;
+
 /* What a plugin returns from viva_plugin_open. */
 typedef struct VivaPlugin {
     uint32_t major; /* ABI major */
@@ -489,6 +538,48 @@ static inline VivaStatus viva_button_variant(VivaCall call, VivaCtx ctx, uint32_
     VivaStr str = {label, len, 0u};
     VivaButtonVariantArgs args = {(uint32_t)sizeof(VivaButtonVariantArgs), key, variant, &str};
     return call(ctx, VIVA_OP_BUTTON_VARIANT, &args, clicked);
+}
+
+static inline VivaStatus viva_image_register(VivaCall call, VivaCtx ctx, const VivaImageRegisterArgs *args,
+                                             uint64_t *handle) {
+    return call(ctx, VIVA_OP_IMAGE_REGISTER, args, handle);
+}
+
+static inline VivaStatus viva_image(VivaCall call, VivaCtx ctx, uint64_t handle) {
+    VivaImageArgs args = {(uint32_t)sizeof(VivaImageArgs), 0u, handle};
+    return call(ctx, VIVA_OP_IMAGE, &args, NULL);
+}
+
+static inline VivaStatus viva_image_release(VivaCall call, VivaCtx ctx, uint64_t handle) {
+    VivaImageReleaseArgs args = {(uint32_t)sizeof(VivaImageReleaseArgs), 0u, handle};
+    return call(ctx, VIVA_OP_IMAGE_RELEASE, &args, NULL);
+}
+
+static inline VivaStatus viva_spacer(VivaCall call, VivaCtx ctx) {
+    VivaLeafArgs args = {(uint32_t)sizeof(VivaLeafArgs), 0u};
+    return call(ctx, VIVA_OP_SPACER, &args, NULL);
+}
+
+static inline VivaStatus viva_divider(VivaCall call, VivaCtx ctx) {
+    VivaLeafArgs args = {(uint32_t)sizeof(VivaLeafArgs), 0u};
+    return call(ctx, VIVA_OP_DIVIDER, &args, NULL);
+}
+
+static inline VivaStatus viva_flow(VivaCall call, VivaCtx ctx, uint32_t key, float grow, float gap,
+                                   VivaChildren children, void *user) {
+    VivaBoxArgs args = {(uint32_t)sizeof(VivaBoxArgs), key, grow, gap, children, user};
+    return call(ctx, VIVA_OP_FLOW, &args, NULL);
+}
+
+static inline VivaStatus viva_stack(VivaCall call, VivaCtx ctx, uint32_t key, float grow, float gap,
+                                    VivaChildren children, void *user) {
+    VivaBoxArgs args = {(uint32_t)sizeof(VivaBoxArgs), key, grow, gap, children, user};
+    return call(ctx, VIVA_OP_STACK, &args, NULL);
+}
+
+static inline VivaStatus viva_slot(VivaCall call, VivaCtx ctx) {
+    VivaLeafArgs args = {(uint32_t)sizeof(VivaLeafArgs), 0u};
+    return call(ctx, VIVA_OP_SLOT, &args, NULL);
 }
 
 /* The ABI is checked at compile time: a plugin built against a different
@@ -592,6 +683,21 @@ VIVA_STATIC_ASSERT(offsetof(VivaButtonVariantArgs, size) == 0, "VivaButtonVarian
 VIVA_STATIC_ASSERT(offsetof(VivaButtonVariantArgs, key) == 4, "VivaButtonVariantArgs.key");
 VIVA_STATIC_ASSERT(offsetof(VivaButtonVariantArgs, variant) == 8, "VivaButtonVariantArgs.variant");
 VIVA_STATIC_ASSERT(offsetof(VivaButtonVariantArgs, label) == 16, "VivaButtonVariantArgs.label");
+VIVA_STATIC_ASSERT(sizeof(VivaImageRegisterArgs) == 16, "VivaImageRegisterArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaImageRegisterArgs, size) == 0, "VivaImageRegisterArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaImageRegisterArgs, kind) == 4, "VivaImageRegisterArgs.kind");
+VIVA_STATIC_ASSERT(offsetof(VivaImageRegisterArgs, data) == 8, "VivaImageRegisterArgs.data");
+VIVA_STATIC_ASSERT(sizeof(VivaImageArgs) == 16, "VivaImageArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaImageArgs, size) == 0, "VivaImageArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaImageArgs, reserved) == 4, "VivaImageArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaImageArgs, handle) == 8, "VivaImageArgs.handle");
+VIVA_STATIC_ASSERT(sizeof(VivaImageReleaseArgs) == 16, "VivaImageReleaseArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaImageReleaseArgs, size) == 0, "VivaImageReleaseArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaImageReleaseArgs, reserved) == 4, "VivaImageReleaseArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaImageReleaseArgs, handle) == 8, "VivaImageReleaseArgs.handle");
+VIVA_STATIC_ASSERT(sizeof(VivaLeafArgs) == 8, "VivaLeafArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaLeafArgs, size) == 0, "VivaLeafArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaLeafArgs, reserved) == 4, "VivaLeafArgs.reserved");
 VIVA_STATIC_ASSERT(sizeof(VivaPlugin) == 48, "VivaPlugin size");
 VIVA_STATIC_ASSERT(offsetof(VivaPlugin, major) == 0, "VivaPlugin.major");
 VIVA_STATIC_ASSERT(offsetof(VivaPlugin, minor) == 4, "VivaPlugin.minor");

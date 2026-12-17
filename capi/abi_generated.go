@@ -39,6 +39,9 @@ const (
 	textMaskMaxLines     = uint32(8)
 	textMaskAll          = uint32(15)
 	buttonVariantMax     = uint32(8)
+	imageKindBytes       = uint32(0)
+	imageKindPath        = uint32(1)
+	imageKindMax         = uint32(1)
 	colorTokenMax        = uint32(24)
 )
 
@@ -159,6 +162,29 @@ type buttonVariantArgsC struct {
 	Label   uintptr
 }
 
+type imageRegisterArgsC struct {
+	Size uint32
+	Kind uint32
+	Data uintptr
+}
+
+type imageArgsC struct {
+	Size     uint32
+	Reserved uint32
+	Handle   uint64
+}
+
+type imageReleaseArgsC struct {
+	Size     uint32
+	Reserved uint32
+	Handle   uint64
+}
+
+type leafArgsC struct {
+	Size     uint32
+	Reserved uint32
+}
+
 type pluginTableC struct {
 	Major    uint32
 	Minor    uint32
@@ -262,6 +288,21 @@ const (
 	abiOffsetVivaButtonVariantArgsKey     = 4
 	abiOffsetVivaButtonVariantArgsVariant = 8
 	abiOffsetVivaButtonVariantArgsLabel   = 16
+	abiSizeVivaImageRegisterArgs          = 16
+	abiOffsetVivaImageRegisterArgsSize    = 0
+	abiOffsetVivaImageRegisterArgsKind    = 4
+	abiOffsetVivaImageRegisterArgsData    = 8
+	abiSizeVivaImageArgs                  = 16
+	abiOffsetVivaImageArgsSize            = 0
+	abiOffsetVivaImageArgsReserved        = 4
+	abiOffsetVivaImageArgsHandle          = 8
+	abiSizeVivaImageReleaseArgs           = 16
+	abiOffsetVivaImageReleaseArgsSize     = 0
+	abiOffsetVivaImageReleaseArgsReserved = 4
+	abiOffsetVivaImageReleaseArgsHandle   = 8
+	abiSizeVivaLeafArgs                   = 8
+	abiOffsetVivaLeafArgsSize             = 0
+	abiOffsetVivaLeafArgsReserved         = 4
 	abiSizeVivaPlugin                     = 48
 	abiOffsetVivaPluginMajor              = 0
 	abiOffsetVivaPluginMinor              = 4
@@ -458,6 +499,36 @@ var (
 	_ [int(unsafe.Offsetof(buttonVariantArgsC{}.Variant)) - abiOffsetVivaButtonVariantArgsVariant]struct{}
 	_ [abiOffsetVivaButtonVariantArgsLabel - int(unsafe.Offsetof(buttonVariantArgsC{}.Label))]struct{}
 	_ [int(unsafe.Offsetof(buttonVariantArgsC{}.Label)) - abiOffsetVivaButtonVariantArgsLabel]struct{}
+	_ [abiSizeVivaImageRegisterArgs - int(unsafe.Sizeof(imageRegisterArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(imageRegisterArgsC{})) - abiSizeVivaImageRegisterArgs]struct{}
+	_ [abiOffsetVivaImageRegisterArgsSize - int(unsafe.Offsetof(imageRegisterArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(imageRegisterArgsC{}.Size)) - abiOffsetVivaImageRegisterArgsSize]struct{}
+	_ [abiOffsetVivaImageRegisterArgsKind - int(unsafe.Offsetof(imageRegisterArgsC{}.Kind))]struct{}
+	_ [int(unsafe.Offsetof(imageRegisterArgsC{}.Kind)) - abiOffsetVivaImageRegisterArgsKind]struct{}
+	_ [abiOffsetVivaImageRegisterArgsData - int(unsafe.Offsetof(imageRegisterArgsC{}.Data))]struct{}
+	_ [int(unsafe.Offsetof(imageRegisterArgsC{}.Data)) - abiOffsetVivaImageRegisterArgsData]struct{}
+	_ [abiSizeVivaImageArgs - int(unsafe.Sizeof(imageArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(imageArgsC{})) - abiSizeVivaImageArgs]struct{}
+	_ [abiOffsetVivaImageArgsSize - int(unsafe.Offsetof(imageArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(imageArgsC{}.Size)) - abiOffsetVivaImageArgsSize]struct{}
+	_ [abiOffsetVivaImageArgsReserved - int(unsafe.Offsetof(imageArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(imageArgsC{}.Reserved)) - abiOffsetVivaImageArgsReserved]struct{}
+	_ [abiOffsetVivaImageArgsHandle - int(unsafe.Offsetof(imageArgsC{}.Handle))]struct{}
+	_ [int(unsafe.Offsetof(imageArgsC{}.Handle)) - abiOffsetVivaImageArgsHandle]struct{}
+	_ [abiSizeVivaImageReleaseArgs - int(unsafe.Sizeof(imageReleaseArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(imageReleaseArgsC{})) - abiSizeVivaImageReleaseArgs]struct{}
+	_ [abiOffsetVivaImageReleaseArgsSize - int(unsafe.Offsetof(imageReleaseArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(imageReleaseArgsC{}.Size)) - abiOffsetVivaImageReleaseArgsSize]struct{}
+	_ [abiOffsetVivaImageReleaseArgsReserved - int(unsafe.Offsetof(imageReleaseArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(imageReleaseArgsC{}.Reserved)) - abiOffsetVivaImageReleaseArgsReserved]struct{}
+	_ [abiOffsetVivaImageReleaseArgsHandle - int(unsafe.Offsetof(imageReleaseArgsC{}.Handle))]struct{}
+	_ [int(unsafe.Offsetof(imageReleaseArgsC{}.Handle)) - abiOffsetVivaImageReleaseArgsHandle]struct{}
+	_ [abiSizeVivaLeafArgs - int(unsafe.Sizeof(leafArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(leafArgsC{})) - abiSizeVivaLeafArgs]struct{}
+	_ [abiOffsetVivaLeafArgsSize - int(unsafe.Offsetof(leafArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(leafArgsC{}.Size)) - abiOffsetVivaLeafArgsSize]struct{}
+	_ [abiOffsetVivaLeafArgsReserved - int(unsafe.Offsetof(leafArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(leafArgsC{}.Reserved)) - abiOffsetVivaLeafArgsReserved]struct{}
 	_ [abiSizeVivaPlugin - int(unsafe.Sizeof(pluginTableC{}))]struct{}
 	_ [int(unsafe.Sizeof(pluginTableC{})) - abiSizeVivaPlugin]struct{}
 	_ [abiOffsetVivaPluginMajor - int(unsafe.Offsetof(pluginTableC{}.Major))]struct{}

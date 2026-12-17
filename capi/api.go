@@ -15,51 +15,11 @@ import (
 // callback returns, the host leaves this container declared normally, so the
 // parent scope is restored for whatever the plugin declares next.
 func apiBox(ctx uint64, column bool, argsPtr unsafe.Pointer, callerThread int64) int32 {
-	s, code := lookupScope(ctx)
-	if code != statusOK {
-		stats.rejectedStale.Add(1)
-		return code
-	}
-	if code = s.check(callerThread); code != statusOK {
-		return code
-	}
-	layout, hasLayout := s.takeLayout()
-	style, hasStyle := s.takeStyle()
-	if code = s.beginElement(); code != statusOK {
-		return code
-	}
-	args, code := readBoxArgs(argsPtr)
-	if code != statusOK {
-		stats.rejectedInvalid.Add(1)
-		return code
-	}
+	kind := containerRow
 	if column {
-		stats.column.Add(1)
-	} else {
-		stats.row.Add(1)
+		kind = containerColumn
 	}
-	ui.Key(s.elementKey(args.key))
-	var box ui.Box
-	if column {
-		box = ui.Column()
-	} else {
-		box = ui.Row()
-	}
-	box = box.Grow(args.grow).Gap(args.gap)
-	if hasLayout {
-		box = applyLayout(box, layout)
-	}
-	if hasStyle {
-		box = applyStyle(box, style)
-	}
-	if args.children == 0 {
-		return statusOK
-	}
-	var childStatus int32 = statusOK
-	box.Children(func() {
-		childStatus = s.callChildren(args.children, args.user)
-	})
-	return childStatus
+	return apiContainer(ctx, kind, argsPtr, callerThread)
 }
 
 // apiText declares a Text with a copy of the plugin's borrowed span.

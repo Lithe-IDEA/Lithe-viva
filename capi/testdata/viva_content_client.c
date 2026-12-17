@@ -1,8 +1,8 @@
 /*
  * The acceptance client for the content operations of viva.h: styled
- * paragraphs, icons and button variants. Like viva_client.c it includes viva.h
- * and nothing from Viva, and declares everything through the single call entry
- * the host hands it.
+ * paragraphs, icons, button variants, image resources and the basic
+ * containers. Like viva_client.c it includes viva.h and nothing from Viva, and
+ * declares everything through the single call entry the host hands it.
  *
  * The exported viva_content_* functions are the host test's controls, not part
  * of the ABI contract: they let a test choose the scene, run status probes and
@@ -17,7 +17,7 @@
 #include <string.h>
 
 #define CONTENT_SPAN(literal) (literal), (uint32_t)(sizeof(literal) - 1)
-#define CONTENT_PROBE_MAX 48
+#define CONTENT_PROBE_MAX 64
 
 static VivaStr content_str(const char *text, uint32_t len) {
     VivaStr s = {text, len, 0u};
@@ -31,11 +31,16 @@ typedef struct Content {
     uint64_t owner;
     uint64_t generation;
 
-    uint32_t scene; /* 0 = empty, 1 = paragraphs, 2 = icons, 3 = button variants */
+    uint32_t scene; /* 0 = empty, 1 = paragraphs, 2 = icons, 3 = button variants,
+                       4 = images, 5 = containers */
     uint32_t probe; /* 0 = off, 1 = content status probes */
     VivaStatus probe_status[CONTENT_PROBE_MAX];
     uint32_t clicks;
     uint32_t clicked_last_frame;
+    char image_path[1024];
+    uint64_t image_bytes_handle;
+    uint64_t image_path_handle;
+    uint64_t probe_previous_handle;
 } Content;
 
 static VivaLayoutArgs new_layout(uint32_t mask) {
@@ -284,6 +289,236 @@ static VivaStatus draw_icon_scene(Content *c, VivaCtx ctx) {
     return viva_column(c->call, ctx, 1, 0.0f, 8.0f, icon_children, c);
 }
 
+/* ---- image scene -------------------------------------------------------- */
+
+static int read_entire_file(const char *path, unsigned char **out, size_t *out_len) {
+    FILE *f;
+    long size;
+    unsigned char *buf;
+
+    *out = NULL;
+    *out_len = 0;
+    if (path == NULL || path[0] == '\0') {
+        return 0;
+    }
+    f = fopen(path, "rb");
+    if (f == NULL) {
+        return 0;
+    }
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        return 0;
+    }
+    size = ftell(f);
+    if (size <= 0 || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return 0;
+    }
+    buf = (unsigned char *)malloc((size_t)size);
+    if (buf == NULL) {
+        fclose(f);
+        return 0;
+    }
+    if (fread(buf, 1, (size_t)size, f) != (size_t)size) {
+        free(buf);
+        fclose(f);
+        return 0;
+    }
+    fclose(f);
+    *out = buf;
+    *out_len = (size_t)size;
+    return 1;
+}
+
+static VivaStatus VIVA_CALL image_scene_children(VivaCtx ctx, void *user) {
+    Content *c = (Content *)user;
+    VivaLayoutArgs l;
+    VivaStyleArgs s;
+    VivaImageRegisterArgs reg;
+    VivaStatus st;
+    VivaStr str;
+
+    /* Register a handle from encoded bytes, once per plugin instance. */
+    if (c->image_bytes_handle == 0) {
+        unsigned char *buf = NULL;
+        size_t len = 0;
+        if (!read_entire_file(c->image_path, &buf, &len)) {
+            return VIVA_ERR_INVALID_ARG;
+        }
+        memset(&reg, 0, sizeof reg);
+        reg.size = (uint32_t)sizeof reg;
+        reg.kind = VIVA_IMAGE_BYTES;
+        str = content_str((const char *)buf, (uint32_t)len);
+        reg.data = &str;
+        st = viva_image_register(c->call, ctx, &reg, &c->image_bytes_handle);
+        free(buf);
+        if (st != VIVA_OK) {
+            return st;
+        }
+    }
+
+    /* Show the bytes-registered image with a radius. */
+    l = new_layout(VIVA_LAYOUT_WIDTH | VIVA_LAYOUT_HEIGHT);
+    l.width = 64.0f;
+    l.height = 48.0f;
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    s = new_style(VIVA_STYLE_RADIUS);
+    s.radius = 8.0f;
+    if ((st = viva_style(c->call, ctx, &s)) != VIVA_OK) {
+        return st;
+    }
+    if ((st = viva_image(c->call, ctx, c->image_bytes_handle)) != VIVA_OK) {
+        return st;
+    }
+
+    /* Register a second handle from the path and show it unscaled. */
+    if (c->image_path_handle == 0) {
+        memset(&reg, 0, sizeof reg);
+        reg.size = (uint32_t)sizeof reg;
+        reg.kind = VIVA_IMAGE_PATH;
+        {
+            size_t n = strlen(c->image_path);
+            VivaStr path = content_str(c->image_path, (uint32_t)n);
+            reg.data = &path;
+            st = viva_image_register(c->call, ctx, &reg, &c->image_path_handle);
+        }
+        if (st != VIVA_OK) {
+            return st;
+        }
+    }
+    l = new_layout(VIVA_LAYOUT_WIDTH | VIVA_LAYOUT_HEIGHT);
+    l.width = 32.0f;
+    l.height = 32.0f;
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    return viva_image(c->call, ctx, c->image_path_handle);
+}
+
+static VivaStatus draw_image_scene(Content *c, VivaCtx ctx) {
+    VivaLayoutArgs l = new_layout(VIVA_LAYOUT_WIDTH | VIVA_LAYOUT_HEIGHT | VIVA_LAYOUT_GAP |
+                                  VIVA_LAYOUT_PAD_TOP | VIVA_LAYOUT_PAD_RIGHT |
+                                  VIVA_LAYOUT_PAD_BOTTOM | VIVA_LAYOUT_PAD_LEFT);
+    VivaStatus st;
+    l.width = 180.0f;
+    l.height = 160.0f;
+    l.gap = 8.0f;
+    l.pad_top = 8.0f;
+    l.pad_right = 8.0f;
+    l.pad_bottom = 8.0f;
+    l.pad_left = 8.0f;
+    if (c->image_path[0] == '\0') {
+        return VIVA_OK;
+    }
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    return viva_column(c->call, ctx, 1, 0.0f, 8.0f, image_scene_children, c);
+}
+
+/* ---- container scene ---------------------------------------------------- */
+
+static VivaStatus VIVA_CALL flow_children(VivaCtx ctx, void *user) {
+    Content *c = (Content *)user;
+    VivaStatus st;
+
+    if ((st = viva_text(c->call, ctx, 1, "F: one", 6u)) != VIVA_OK) {
+        return st;
+    }
+    if ((st = viva_text(c->call, ctx, 2, "F: two", 6u)) != VIVA_OK) {
+        return st;
+    }
+    return viva_text(c->call, ctx, 3, "F: three", 8u);
+}
+
+static VivaStatus VIVA_CALL stack_children(VivaCtx ctx, void *user) {
+    Content *c = (Content *)user;
+    VivaStatus st;
+
+    if ((st = viva_text(c->call, ctx, 1, "S: back", 7u)) != VIVA_OK) {
+        return st;
+    }
+    return viva_text(c->call, ctx, 2, "S: front", 8u);
+}
+
+static VivaStatus VIVA_CALL container_scene_children(VivaCtx ctx, void *user) {
+    Content *c = (Content *)user;
+    VivaLayoutArgs l;
+    VivaStyleArgs s;
+    VivaStatus st;
+
+    if ((st = viva_text(c->call, ctx, 1, "C: top", 6u)) != VIVA_OK) {
+        return st;
+    }
+    if ((st = viva_divider(c->call, ctx)) != VIVA_OK) {
+        return st;
+    }
+
+    l = new_layout(VIVA_LAYOUT_HEIGHT);
+    l.height = 12.0f;
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    if ((st = viva_spacer(c->call, ctx)) != VIVA_OK) {
+        return st;
+    }
+
+    l = new_layout(VIVA_LAYOUT_WIDTH);
+    l.width = 200.0f;
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    if ((st = viva_flow(c->call, ctx, 2u, 0.0f, 4.0f, flow_children, c)) != VIVA_OK) {
+        return st;
+    }
+
+    l = new_layout(VIVA_LAYOUT_WIDTH | VIVA_LAYOUT_HEIGHT);
+    l.width = 120.0f;
+    l.height = 40.0f;
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    if ((st = viva_stack(c->call, ctx, 3u, 0.0f, 0.0f, stack_children, c)) != VIVA_OK) {
+        return st;
+    }
+
+    l = new_layout(VIVA_LAYOUT_WIDTH | VIVA_LAYOUT_HEIGHT);
+    l.width = 80.0f;
+    l.height = 24.0f;
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    s = new_style(VIVA_STYLE_BACKGROUND);
+    s.background = semantic_color(VIVA_COLOR_CARD);
+    if ((st = viva_style(c->call, ctx, &s)) != VIVA_OK) {
+        return st;
+    }
+    if ((st = viva_slot(c->call, ctx)) != VIVA_OK) {
+        return st;
+    }
+    return viva_divider(c->call, ctx);
+}
+
+static VivaStatus draw_container_scene(Content *c, VivaCtx ctx) {
+    VivaLayoutArgs l = new_layout(VIVA_LAYOUT_WIDTH | VIVA_LAYOUT_HEIGHT | VIVA_LAYOUT_GAP |
+                                  VIVA_LAYOUT_PAD_TOP | VIVA_LAYOUT_PAD_RIGHT |
+                                  VIVA_LAYOUT_PAD_BOTTOM | VIVA_LAYOUT_PAD_LEFT);
+    VivaStatus st;
+    l.width = 240.0f;
+    l.height = 220.0f;
+    l.gap = 8.0f;
+    l.pad_top = 10.0f;
+    l.pad_right = 10.0f;
+    l.pad_bottom = 10.0f;
+    l.pad_left = 10.0f;
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    return viva_column(c->call, ctx, 1, 0.0f, 8.0f, container_scene_children, c);
+}
+
 /* ---- button variant scene ----------------------------------------------- */
 
 typedef struct VariantRow {
@@ -359,6 +594,13 @@ static void run_content_probe(Content *c, VivaCtx ctx) {
     VivaPathCommand cmds[2];
     VivaStr str;
     VivaStatus st;
+    VivaImageRegisterArgs reg;
+    VivaImageArgs ia;
+    VivaImageReleaseArgs ra;
+    VivaLeafArgs leaf;
+    VivaBoxArgs box;
+    uint64_t img_handle = 0;
+    uint64_t dummy = 0;
     uint32_t clicked = 0;
     int i = 0;
 
@@ -512,6 +754,120 @@ static void run_content_probe(Content *c, VivaCtx ctx) {
     /* 25: a valid button variant declares */
     st = viva_button_variant(c->call, ctx, 2u, VIVA_BUTTON_PRIMARY, "B: probe", 8u, &clicked);
     c->probe_status[i++] = st;
+
+    /* 26: image register with a NULL argument */
+    c->probe_status[i++] = viva_image_register(c->call, ctx, NULL, &dummy);
+
+    /* 27: image register truncated below its struct size */
+    memset(&reg, 0, sizeof reg);
+    reg.size = (uint32_t)(sizeof reg - 4);
+    c->probe_status[i++] = viva_image_register(c->call, ctx, &reg, &dummy);
+
+    /* 28: unknown register kind */
+    memset(&reg, 0, sizeof reg);
+    reg.size = (uint32_t)sizeof reg;
+    reg.kind = VIVA_IMAGE_KIND_MAX + 1u;
+    c->probe_status[i++] = viva_image_register(c->call, ctx, &reg, &dummy);
+
+    /* 29: byte form with an empty span */
+    memset(&reg, 0, sizeof reg);
+    reg.size = (uint32_t)sizeof reg;
+    reg.kind = VIVA_IMAGE_BYTES;
+    str = CONTENT_STR("");
+    reg.data = &str;
+    c->probe_status[i++] = viva_image_register(c->call, ctx, &reg, &dummy);
+
+    /* 30: byte form with data that is not an image */
+    memset(&reg, 0, sizeof reg);
+    reg.size = (uint32_t)sizeof reg;
+    reg.kind = VIVA_IMAGE_BYTES;
+    str = CONTENT_STR("not an image");
+    reg.data = &str;
+    c->probe_status[i++] = viva_image_register(c->call, ctx, &reg, &dummy);
+
+    /* 31: path form naming a missing file */
+    memset(&reg, 0, sizeof reg);
+    reg.size = (uint32_t)sizeof reg;
+    reg.kind = VIVA_IMAGE_PATH;
+    str = CONTENT_STR("/nonexistent/viva-content-image.png");
+    reg.data = &str;
+    c->probe_status[i++] = viva_image_register(c->call, ctx, &reg, &dummy);
+
+    /* 32: path form registering the configured image */
+    memset(&reg, 0, sizeof reg);
+    reg.size = (uint32_t)sizeof reg;
+    reg.kind = VIVA_IMAGE_PATH;
+    {
+        size_t n = strlen(c->image_path);
+        VivaStr path = content_str(c->image_path, (uint32_t)n);
+        reg.data = &path;
+        c->probe_status[i++] = viva_image_register(c->call, ctx, &reg, &img_handle);
+    }
+
+    /* 33: image truncated below its struct size */
+    memset(&ia, 0, sizeof ia);
+    ia.size = (uint32_t)(sizeof ia - 4);
+    ia.handle = img_handle;
+    c->probe_status[i++] = c->call(ctx, VIVA_OP_IMAGE, &ia, NULL);
+
+    /* 34: image with a zero handle */
+    c->probe_status[i++] = viva_image(c->call, ctx, 0u);
+
+    /* 35: a valid image declares */
+    c->probe_status[i++] = viva_image(c->call, ctx, img_handle);
+
+    /* 36: image with a NULL argument */
+    c->probe_status[i++] = c->call(ctx, VIVA_OP_IMAGE, NULL, NULL);
+
+    /* 37: release truncated below its struct size */
+    memset(&ra, 0, sizeof ra);
+    ra.size = (uint32_t)(sizeof ra - 4);
+    ra.handle = img_handle;
+    c->probe_status[i++] = c->call(ctx, VIVA_OP_IMAGE_RELEASE, &ra, NULL);
+
+    /* 38: explicit release succeeds */
+    c->probe_status[i++] = viva_image_release(c->call, ctx, img_handle);
+
+    /* 39: a released handle is stale */
+    c->probe_status[i++] = viva_image(c->call, ctx, img_handle);
+
+    /* 40: releasing a released handle is stale */
+    c->probe_status[i++] = viva_image_release(c->call, ctx, img_handle);
+
+    /* 41: spacer with a NULL argument */
+    c->probe_status[i++] = c->call(ctx, VIVA_OP_SPACER, NULL, NULL);
+
+    /* 42: spacer truncated below its struct size */
+    memset(&leaf, 0, sizeof leaf);
+    leaf.size = (uint32_t)(sizeof leaf - 4);
+    c->probe_status[i++] = c->call(ctx, VIVA_OP_SPACER, &leaf, NULL);
+
+    /* 43: a valid spacer declares */
+    c->probe_status[i++] = viva_spacer(c->call, ctx);
+
+    /* 44: a valid divider declares */
+    c->probe_status[i++] = viva_divider(c->call, ctx);
+
+    /* 45: a valid slot declares */
+    c->probe_status[i++] = viva_slot(c->call, ctx);
+
+    /* 46: flow with a NULL argument */
+    c->probe_status[i++] = c->call(ctx, VIVA_OP_FLOW, NULL, NULL);
+
+    /* 47: an image handle from a previous lifecycle generation (set by the
+       test after disable/enable); zero when none was set */
+    c->probe_status[i++] = viva_image(c->call, ctx, c->probe_previous_handle);
+
+    /* 48: stack truncated below its struct size */
+    memset(&box, 0, sizeof box);
+    box.size = (uint32_t)(sizeof box - 4);
+    c->probe_status[i++] = c->call(ctx, VIVA_OP_STACK, &box, NULL);
+
+    /* 49: a valid empty flow declares */
+    c->probe_status[i++] = viva_flow(c->call, ctx, 42u, 0.0f, 4.0f, NULL, NULL);
+
+    /* 50: a valid empty stack declares */
+    c->probe_status[i++] = viva_stack(c->call, ctx, 43u, 0.0f, 0.0f, NULL, NULL);
 }
 
 /* ---- plugin lifecycle --------------------------------------------------- */
@@ -536,6 +892,12 @@ static VivaStatus VIVA_CALL content_draw(VivaCtx ctx, void *instance) {
         break;
     case 3:
         st = draw_button_variant_scene(c, ctx);
+        break;
+    case 4:
+        st = draw_image_scene(c, ctx);
+        break;
+    case 5:
+        st = draw_container_scene(c, ctx);
         break;
     default:
         st = VIVA_OK;
@@ -642,4 +1004,32 @@ VIVA_API uint32_t VIVA_CALL viva_content_clicked_last(void *instance) {
         return 0u;
     }
     return c->clicked_last_frame;
+}
+
+VIVA_API VivaStatus VIVA_CALL viva_content_set_image_path(void *instance, const char *path) {
+    Content *c = (Content *)instance;
+    if (c == NULL || path == NULL) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    snprintf(c->image_path, sizeof c->image_path, "%s", path);
+    c->image_bytes_handle = 0;
+    c->image_path_handle = 0;
+    return viva_request_redraw(c->call, c->owner, c->generation);
+}
+
+VIVA_API uint64_t VIVA_CALL viva_content_image_handle(void *instance, uint32_t which) {
+    Content *c = (Content *)instance;
+    if (c == NULL) {
+        return 0u;
+    }
+    return which == 0u ? c->image_bytes_handle : c->image_path_handle;
+}
+
+VIVA_API VivaStatus VIVA_CALL viva_content_set_probe_previous_handle(void *instance, uint64_t handle) {
+    Content *c = (Content *)instance;
+    if (c == NULL) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    c->probe_previous_handle = handle;
+    return viva_request_redraw(c->call, c->owner, c->generation);
 }

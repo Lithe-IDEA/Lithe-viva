@@ -174,7 +174,15 @@ type Counters struct {
 	Button              int64
 	Paragraph           int64
 	Icon                int64
+	ImageRegister       int64
+	Image               int64
+	ImageRelease        int64
 	ButtonVariant       int64
+	Spacer              int64
+	Divider             int64
+	Flow                int64
+	Stack               int64
+	Slot                int64
 	Layout              int64
 	Style               int64
 	ChildCallbacks      int64
@@ -208,7 +216,15 @@ type counters struct {
 	button              atomic.Int64
 	paragraph           atomic.Int64
 	icon                atomic.Int64
+	imageRegister       atomic.Int64
+	image               atomic.Int64
+	imageRelease        atomic.Int64
 	buttonVariant       atomic.Int64
+	spacer              atomic.Int64
+	divider             atomic.Int64
+	flow                atomic.Int64
+	stack               atomic.Int64
+	slot                atomic.Int64
 	layout              atomic.Int64
 	style               atomic.Int64
 	childCallbacks      atomic.Int64
@@ -246,7 +262,15 @@ func Stats() Counters {
 		Button:              stats.button.Load(),
 		Paragraph:           stats.paragraph.Load(),
 		Icon:                stats.icon.Load(),
+		ImageRegister:       stats.imageRegister.Load(),
+		Image:               stats.image.Load(),
+		ImageRelease:        stats.imageRelease.Load(),
 		ButtonVariant:       stats.buttonVariant.Load(),
+		Spacer:              stats.spacer.Load(),
+		Divider:             stats.divider.Load(),
+		Flow:                stats.flow.Load(),
+		Stack:               stats.stack.Load(),
+		Slot:                stats.slot.Load(),
 		Layout:              stats.layout.Load(),
 		Style:               stats.style.Load(),
 		ChildCallbacks:      stats.childCallbacks.Load(),
