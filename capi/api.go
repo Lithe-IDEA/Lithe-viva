@@ -38,7 +38,7 @@ func apiBox(ctx uint64, column bool, argsPtr unsafe.Pointer, callerThread int64)
 	} else {
 		stats.row.Add(1)
 	}
-	ui.Key(s.elementKey(args.key))
+	ui.Key(s.takeKey(args.key))
 	var box ui.Box
 	if column {
 		box = ui.Column()
@@ -51,6 +51,9 @@ func apiBox(ctx uint64, column bool, argsPtr unsafe.Pointer, callerThread int64)
 	}
 	if hasStyle {
 		box = applyStyle(box, style)
+	}
+	if code = s.applyFocus(box, args.key); code != statusOK {
+		return code
 	}
 	if args.children == 0 {
 		return statusOK
@@ -85,6 +88,13 @@ func apiText(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	text, code := readStr(strPtr, s)
 	if code != statusOK {
 		return code
+	}
+	// Text has no identity in Viva: a pending string key is consumed and
+	// ignored, while a pending focus configuration has nothing to apply to.
+	s.takeKey(0)
+	if _, hasFocus := s.takeFocus(); hasFocus {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
 	}
 	stats.text.Add(1)
 	box := ui.Text(text)
@@ -126,7 +136,7 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	if code != statusOK {
 		return code
 	}
-	ui.Key(s.elementKey(key))
+	ui.Key(s.takeKey(key))
 	stats.button.Add(1)
 	clicked := uint32(0)
 	button := ui.Button(label)
@@ -135,6 +145,9 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	}
 	if hasStyle {
 		button = applyStyle(button, style)
+	}
+	if code = s.applyFocus(button, key); code != statusOK {
+		return code
 	}
 	if button.Clicked() {
 		clicked = 1

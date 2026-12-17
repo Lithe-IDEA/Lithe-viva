@@ -38,6 +38,14 @@ type scope struct {
 	hasPendingLayout bool
 	pendingStyle     styleValues
 	hasPendingStyle  bool
+
+	// pendingKey is the explicit stable string key set by VIVA_OP_KEY for the
+	// next element declared in this scope. pendingFocus is the focus request
+	// and callback set by VIVA_OP_FOCUS for that same element.
+	pendingKey    string
+	hasPendingKey bool
+	pendingFocus  focusValues
+	hasFocus      bool
 }
 
 var scopes struct {
@@ -177,6 +185,49 @@ func (s *scope) rejectPendingStyle() bool {
 	return true
 }
 
+func (s *scope) takeKey(key uint32) string {
+	if s.hasPendingKey {
+		name := s.pendingKey
+		s.pendingKey = ""
+		s.hasPendingKey = false
+		if s.depth == 0 {
+			return s.inst.mountKey + ":" + name
+		}
+		return name
+	}
+	return s.elementKey(key)
+}
+
+func (s *scope) rejectPendingKey() bool {
+	if !s.hasPendingKey {
+		return false
+	}
+	s.pendingKey = ""
+	s.hasPendingKey = false
+	stats.rejectedInvalid.Add(1)
+	return true
+}
+
+func (s *scope) takeFocus() (focusValues, bool) {
+	if !s.hasFocus {
+		return focusValues{}, false
+	}
+	f := s.pendingFocus
+	s.pendingFocus = focusValues{}
+	s.hasFocus = false
+	return f, true
+}
+
+func (s *scope) rejectPendingFocus() bool {
+	if !s.hasFocus {
+		return false
+	}
+	s.pendingFocus = focusValues{}
+	s.hasFocus = false
+	stats.rejectedInvalid.Add(1)
+	return true
+}
+
 func (s *scope) beginElement() int32 {
 	s.elements++
 	if s.elements > maxElementsPerFrame {
@@ -225,6 +276,12 @@ func (s *scope) callChildren(children, user uintptr) (childStatus int32) {
 	}()
 	dangling := s.rejectPendingLayout()
 	if s.rejectPendingStyle() {
+		dangling = true
+	}
+	if s.rejectPendingKey() {
+		dangling = true
+	}
+	if s.rejectPendingFocus() {
 		dangling = true
 	}
 	if dangling && childStatus == statusOK {
