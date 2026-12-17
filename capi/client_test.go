@@ -38,6 +38,8 @@ var (
 
 	clientPath         string
 	interactClientPath string
+	scrollClientPath   string
+	listClientPath     string
 	clientLib          library
 	clientSyms         = map[string]uintptr{}
 )
@@ -82,12 +84,12 @@ func buildClient() (path, dir string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	name, interactName := "libviva_client.so", "libviva_interact.so"
+	name, interactName, scrollName, listName := "libviva_client.so", "libviva_interact.so", "libviva_scroll.so", "libviva_list.so"
 	switch runtime.GOOS {
 	case "darwin":
-		name, interactName = "libviva_client.dylib", "libviva_interact.dylib"
+		name, interactName, scrollName, listName = "libviva_client.dylib", "libviva_interact.dylib", "libviva_scroll.dylib", "libviva_list.dylib"
 	case "windows":
-		name, interactName = "libviva_client.dll", "libviva_interact.dll"
+		name, interactName, scrollName, listName = "libviva_client.dll", "libviva_interact.dll", "libviva_scroll.dll", "libviva_list.dll"
 	}
 	path, err = compileClient(root, dir, "viva_client.c", name)
 	if err != nil {
@@ -95,6 +97,16 @@ func buildClient() (path, dir string, err error) {
 		return "", "", err
 	}
 	interactClientPath, err = compileClient(root, dir, "viva_interact_client.c", interactName)
+	if err != nil {
+		os.RemoveAll(dir)
+		return "", "", err
+	}
+	scrollClientPath, err = compileClient(root, dir, "viva_scroll_client.c", scrollName)
+	if err != nil {
+		os.RemoveAll(dir)
+		return "", "", err
+	}
+	listClientPath, err = compileClient(root, dir, "viva_list_client.c", listName)
 	if err != nil {
 		os.RemoveAll(dir)
 		return "", "", err
@@ -152,6 +164,68 @@ func runTests(m *testing.M) int {
 				name = "libviva_interact.so"
 			}
 			interactClientPath, err = compileClient(root, interactDir, "viva_interact_client.c", name)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+		}
+	}
+
+	scrollDir := ""
+	if scrollClientPath == "" {
+		if fromEnv := os.Getenv("VIVA_CAPI_SCROLL_LIB"); fromEnv != "" {
+			scrollClientPath = fromEnv
+		} else {
+			root, err := filepath.Abs(".")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			scrollDir, err = os.MkdirTemp("", "viva-capi-scroll-")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			defer os.RemoveAll(scrollDir)
+			name := "libviva_scroll.so"
+			switch runtime.GOOS {
+			case "darwin":
+				name = "libviva_scroll.dylib"
+			case "windows":
+				name = "libviva_scroll.dll"
+			}
+			scrollClientPath, err = compileClient(root, scrollDir, "viva_scroll_client.c", name)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+		}
+	}
+
+	listDir := ""
+	if listClientPath == "" {
+		if fromEnv := os.Getenv("VIVA_CAPI_LIST_LIB"); fromEnv != "" {
+			listClientPath = fromEnv
+		} else {
+			root, err := filepath.Abs(".")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			listDir, err = os.MkdirTemp("", "viva-capi-list-")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			defer os.RemoveAll(listDir)
+			name := "libviva_list.so"
+			switch runtime.GOOS {
+			case "darwin":
+				name = "libviva_list.dylib"
+			case "windows":
+				name = "libviva_list.dll"
+			}
+			listClientPath, err = compileClient(root, listDir, "viva_list_client.c", name)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				return 1
