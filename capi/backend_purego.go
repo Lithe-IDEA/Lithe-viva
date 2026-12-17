@@ -5,6 +5,7 @@ package capi
 import (
 	"sync"
 	"sync/atomic"
+	"unsafe"
 
 	"github.com/ebitengine/purego"
 )
@@ -29,31 +30,6 @@ func initPurego() {
 
 func (puregoBackend) Name() string { return "purego" }
 
-func (puregoBackend) CallPointer() uintptr {
-	initPurego()
-	return pure.call
-}
-
-func (puregoBackend) CallTwo(fn uintptr, a, b uint64) int32 {
-	r1, _, _ := purego.SyscallN(fn, uintptr(a), uintptr(b))
-	return int32(r1)
-}
-
-func (puregoBackend) CallFour(fn uintptr, a, b, c, d uint64) int32 {
-	r1, _, _ := purego.SyscallN(fn, uintptr(a), uintptr(b), uintptr(c), uintptr(d))
-	return int32(r1)
-}
-
-func (puregoBackend) CallFive(fn uintptr, a, b, c, d, e uint64) int32 {
-	r1, _, _ := purego.SyscallN(fn, uintptr(a), uintptr(b), uintptr(c), uintptr(d), uintptr(e))
-	return int32(r1)
-}
-
-func (puregoBackend) CallSix(fn uintptr, a, b, c, d, e, f uint64) int32 {
-	r1, _, _ := purego.SyscallN(fn, uintptr(a), uintptr(b), uintptr(c), uintptr(d), uintptr(e), uintptr(f))
-	return int32(r1)
-}
-
 func (puregoBackend) CallbackCount() int64 {
 	initPurego()
 	return pure.count.Load()
@@ -61,8 +37,70 @@ func (puregoBackend) CallbackCount() int64 {
 
 func init() {
 	active = puregoBackend{}
-	callPointerFn = puregoBackend{}.CallPointer
-	callTwoFn = puregoBackend{}.CallTwo
-	callFiveFn = puregoBackend{}.CallFive
-	callSixFn = puregoBackend{}.CallSix
+}
+
+func callOpen(fn uintptr, abi, owner, generation uint64, plugin, instanceOut *unsafe.Pointer) int32 {
+	initPurego()
+	r1, _, _ := purego.SyscallN(fn, pure.call, uintptr(abi), uintptr(owner), uintptr(generation), uintptr(unsafe.Pointer(plugin)), uintptr(unsafe.Pointer(instanceOut)))
+	return int32(r1)
+}
+
+func callDraw(fn uintptr, ctx uint64, instance uintptr) int32 {
+	r1, _, _ := purego.SyscallN(fn, uintptr(ctx), instance)
+	return int32(r1)
+}
+
+func callChildren(fn uintptr, ctx uint64, user uintptr) int32 {
+	r1, _, _ := purego.SyscallN(fn, uintptr(ctx), user)
+	return int32(r1)
+}
+
+func callLifecycle(fn, instance uintptr) int32 {
+	r1, _, _ := purego.SyscallN(fn, instance)
+	return int32(r1)
+}
+
+func callListRow(fn uintptr, ctx uint64, user uintptr, row, key uint32) int32 {
+	r1, _, _ := purego.SyscallN(fn, uintptr(ctx), user, uintptr(row), uintptr(key))
+	return int32(r1)
+}
+
+func callPaint(fn uintptr, ctx, owner, generation uint64, info *paintInfoC, user uintptr) int32 {
+	r1, _, _ := purego.SyscallN(fn, uintptr(ctx), uintptr(owner), uintptr(generation), uintptr(unsafe.Pointer(info)), user)
+	return int32(r1)
+}
+
+func callLayout(fn uintptr, ctx, owner, generation uint64, info *layoutInfoC, user uintptr) int32 {
+	r1, _, _ := purego.SyscallN(fn, uintptr(ctx), uintptr(owner), uintptr(generation), uintptr(unsafe.Pointer(info)), user)
+	return int32(r1)
+}
+
+func callKey(fn uintptr, owner, generation uint64, event *keyEventC, user uintptr) int32 {
+	r1, _, _ := purego.SyscallN(fn, uintptr(owner), uintptr(generation), uintptr(unsafe.Pointer(event)), user)
+	return int32(r1)
+}
+
+func callFocus(fn uintptr, owner, generation uint64, event *focusEventC, user uintptr) {
+	purego.SyscallN(fn, uintptr(owner), uintptr(generation), uintptr(unsafe.Pointer(event)), user)
+}
+
+func callEdit(fn uintptr, owner, generation uint64, event *editEventC, user uintptr) {
+	purego.SyscallN(fn, uintptr(owner), uintptr(generation), uintptr(unsafe.Pointer(event)), user)
+}
+
+func callDragAccept(fn uintptr, owner, generation uint64, event *dragEventC, user uintptr) int32 {
+	r1, _, _ := purego.SyscallN(fn, uintptr(owner), uintptr(generation), uintptr(unsafe.Pointer(event)), user)
+	return int32(r1)
+}
+
+func callDragDrop(fn uintptr, owner, generation uint64, event *dragEventC, user uintptr) {
+	purego.SyscallN(fn, uintptr(owner), uintptr(generation), uintptr(unsafe.Pointer(event)), user)
+}
+
+func callDeferred(fn uintptr, owner, generation, token uint64, user uintptr) {
+	purego.SyscallN(fn, uintptr(owner), uintptr(generation), uintptr(token), user)
+}
+
+func callAnimateCallback(fn uintptr, owner, generation, elapsed, duration uint64, user uintptr) {
+	purego.SyscallN(fn, uintptr(owner), uintptr(generation), uintptr(elapsed), uintptr(duration), user)
 }

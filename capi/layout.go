@@ -279,8 +279,7 @@ func (l *pluginLayout) invoke(phase uint32, ctx *base.LayoutContext, bounds base
 	pins.Pin(info)
 	defer pins.Unpin()
 	stats.layoutCallbacks.Add(1)
-	status := callFive(node.callback, cctx, node.owner, node.generation,
-		uint64(uintptr(unsafe.Pointer(info))), uint64(node.user))
+	status := callLayout(node.callback, cctx, node.owner, node.generation, info, node.user)
 	runtime.KeepAlive(info)
 	if status != statusOK {
 		stats.layoutCallbackErrors.Add(1)

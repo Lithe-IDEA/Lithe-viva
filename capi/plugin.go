@@ -59,6 +59,7 @@ type Instance struct {
 	state       State
 	transitions []State
 	closed      bool
+	drainDone   chan struct{} // non-nil while one caller owns the drain and teardown
 
 	// focusMu guards the focus-change registrations of the controls declared
 	// in the last draw and the focus state seen in the last paint. The UI
@@ -245,8 +246,7 @@ func (i *Instance) open(gen uint64) error {
 	pins.Pin(instanceOut)
 	defer pins.Unpin()
 	stats.pluginOpen.Add(1)
-	status := callSix(i.openSym, uint64(callPointer()), hostABI(), i.owner, gen,
-		uint64(uintptr(unsafe.Pointer(pluginOut))), uint64(uintptr(unsafe.Pointer(instanceOut))))
+	status := callOpen(i.openSym, hostABI(), i.owner, gen, pluginOut, instanceOut)
 	runtime.KeepAlive(pluginOut)
 	runtime.KeepAlive(instanceOut)
 	if status != statusOK {
@@ -397,7 +397,7 @@ func (i *Instance) draw() error {
 	defer s.borrows.release()
 	stats.pluginDraw.Add(1)
 	drawSeq := i.beginAnimationDraw()
-	status := callTwo(i.drawFn, ctx, uint64(i.inst))
+	status := callDraw(i.drawFn, ctx, i.inst)
 	// The plugin's outer draw callback has returned; every borrowed output
 	// snapshot is out of contract from here, so unpin it before validation and
 	// before any later host work can run.
@@ -480,6 +480,14 @@ func (i *Instance) Disable() error {
 }
 
 func (i *Instance) disableLocked() error {
+	// Serialize Disable and Close without holding mu across foreign calls.
+	// A timed-out attempt leaves StateDraining available for a retry.
+	for i.drainDone != nil {
+		done := i.drainDone
+		i.mu.Unlock()
+		<-done
+		i.mu.Lock()
+	}
 	switch i.state {
 	case StateActive, StateLoaded:
 		i.setState(StateDraining)
@@ -490,13 +498,17 @@ func (i *Instance) disableLocked() error {
 	i.leaseMu.Lock()
 	i.active.Store(false)
 	i.leaseMu.Unlock()
-	i.cancelAllDeferred()
-	i.cancelAllAnimations()
-	i.clearOverlays()
-	i.clearShortcutClaims()
-	i.clearDrag()
-	i.resetFocus()
-	i.resetForms()
+	i.drainDone = make(chan struct{})
+	i.mu.Unlock()
+	defer func() {
+		i.mu.Lock()
+		close(i.drainDone)
+		i.drainDone = nil
+	}()
+	return i.drainAndDestroy()
+}
+
+func (i *Instance) drainAndDestroy() error {
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		i.leaseMu.Lock()
@@ -512,27 +524,42 @@ func (i *Instance) disableLocked() error {
 		}
 		time.Sleep(time.Millisecond)
 	}
+	// A leased draw may publish state even after admission closes. Only
+	// now is cleanup final. Keep scroll and list offsets for Enable.
+	i.cancelAllDeferred()
+	i.cancelAllAnimations()
+	i.clearOverlays()
+	i.clearShortcutClaims()
+	i.clearDrag()
+	i.resetFocus()
+	i.resetForms()
 	releaseImageResources(i)
 	releaseTreeResources(i)
 	releaseTableStates(i)
 	var firstErr error
 	stats.pluginStop.Add(1)
-	if st := callTwo(i.stopFn, uint64(i.inst), 0); st != statusOK {
+	if st := invokeLifecycle(i.stopFn, i.inst); st != statusOK {
 		err := fmt.Errorf("capi: plugin stop returned %s", Status(st))
 		noteError(err)
 		firstErr = err
 	}
+	i.mu.Lock()
 	i.setState(StateStopped)
+	inst := i.inst
+	i.inst = 0 // InstancePointer must not hand out a pointer being destroyed.
+	i.mu.Unlock()
 	stats.pluginDestroy.Add(1)
-	if st := callTwo(i.destroyFn, uint64(i.inst), 0); st != statusOK {
+	if st := invokeLifecycle(i.destroyFn, inst); st != statusOK {
 		err := fmt.Errorf("capi: plugin destroy returned %s", Status(st))
 		noteError(err)
 		if firstErr == nil {
 			firstErr = err
 		}
 	}
+	i.mu.Lock()
+	defer i.mu.Unlock()
 	i.setState(StateDestroyed)
-	i.inst, i.plugin, i.drawFn, i.stopFn, i.destroyFn = 0, 0, 0, 0, 0
+	i.plugin, i.drawFn, i.stopFn, i.destroyFn = 0, 0, 0, 0
 	stats.activeInstances.Add(-1)
 	i.setState(StateRetained)
 	return firstErr
@@ -549,9 +576,7 @@ func (i *Instance) Enable() error {
 	if i.closed {
 		return errors.New("capi: cannot enable a closed slot")
 	}
-	switch i.state {
-	case StateRetained, StateStopped, StateDestroyed:
-	default:
+	if i.drainDone != nil || i.state != StateRetained {
 		return fmt.Errorf("capi: cannot enable a slot in state %s", i.state)
 	}
 	return i.open(i.lifecycleGen.Load() + 1)

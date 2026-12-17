@@ -1,7 +1,9 @@
-# C ABI frame benchmarks (issue #107)
+# C ABI frame benchmarks
 
-Reproducible per-frame benchmarks for the experimental C ABI in `capi/`. One
-scene is declared three ways and measured with and without `ui.MemoOn`:
+Comparative per-frame measurements for the experimental 64-bit C ABI in
+`capi/`. Results were collected on the machine and with the commands listed
+below; treat them as relative measurements rather than performance guarantees.
+One scene is declared three ways and measured with and without `ui.MemoOn`:
 
 - **go** — the list declared as plain Go controls.
 - **purego** — the same list declared by a C plugin (`testdata/viva_bench.c`)
@@ -36,7 +38,7 @@ static redeclaration.
 
 - Machine: Apple M4 (10 cores), 24 GiB RAM, macOS 27.4, Darwin 27.4.0 arm64,
   `go1.27.4 darwin/arm64`.
-- Other work was running on the machine during the runs, so wall times are
+- The machine was shared with other work during the runs, so wall times are
   noisy; every group was run with `-count=5` and the median is reported.
   Allocation counts are stable across runs.
 
@@ -104,8 +106,8 @@ Observations:
 CPU profiling also shows `app.ThreadID()` (one `syscall.RawSyscall(372)` per
 `dispatch`, ~102 ns each on this machine, ~1333 calls/frame) taking a large
 share of CPU in both backends. It is kept: the wrong-thread rejection depends
-on it and the current ABI passes no thread token from C. Moving it into a C
-shim (as the earlier prototype did) would need a C shim or an ABI change.
+on it and the current ABI passes no thread token from C; avoiding it would
+require an ABI change.
 
 ### What changed
 
@@ -228,7 +230,7 @@ purego backend from 5338 to 1022 allocs/frame (-80.9%) and from 189 KB to
 partial cost is the host draw entry, the 333 memo hits and the one row's
 declarations; the untouched rows never cross the ABI again.
 
-## Virtualized List benchmark (roadmap 06)
+## Virtualized List benchmark
 
 `BenchmarkListFrame` measures a fixed 520×420 page holding a `Go tick` text and
 one virtualized List whose row is 32 px high with a single 320 px button

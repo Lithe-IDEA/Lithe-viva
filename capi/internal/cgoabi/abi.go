@@ -1,7 +1,7 @@
 //go:build capi_cgo && (darwin || linux || windows)
 
 // Package cgoabi is the cgo trampoline for the experimental C ABI: one
-// exported entry that C plugins call for every declaration, and two helpers
+// exported entry that C plugins call for every declaration, and typed helpers
 // that call a plugin's C function pointers.
 //
 // It is a package of its own so that a build without the capi_cgo tag compiles
@@ -21,7 +21,7 @@ import "C"
 // a variable so this package does not import the package that imports it.
 var Dispatch func(ctx uint64, op uint32, args, out unsafe.Pointer) int32
 
-// vivaDispatch is the C entry: VivaCall(ctx, op, args, out).
+// vivaDispatch receives calls from the const-correct C entry.
 //
 //export vivaDispatch
 func vivaDispatch(ctx uint64, op uint32, args unsafe.Pointer, out unsafe.Pointer) int32 {
@@ -31,25 +31,58 @@ func vivaDispatch(ctx uint64, op uint32, args unsafe.Pointer, out unsafe.Pointer
 	return Dispatch(ctx, op, args, out)
 }
 
-// CallPointer returns the C-callable entry a plugin receives.
-func CallPointer() uintptr { return uintptr(C.callPointer()) }
-
-// CallTwo invokes a C function pointer with two pointer-sized arguments.
-func CallTwo(fn uintptr, a, b uint64) int32 {
-	return int32(C.callTwo(C.uintptr_t(fn), C.uint64_t(a), C.uint64_t(b)))
+func CallOpen(fn uintptr, abi, owner, generation uint64, plugin, instanceOut *unsafe.Pointer) int32 {
+	return int32(C.callOpen(C.uintptr_t(fn), C.uint64_t(abi), C.uint64_t(owner), C.uint64_t(generation), (**C.VivaPlugin)(unsafe.Pointer(plugin)), instanceOut))
 }
 
-// CallFour invokes a C function pointer with four pointer-sized arguments.
-func CallFour(fn uintptr, a, b, c, d uint64) int32 {
-	return int32(C.callFour(C.uintptr_t(fn), C.uint64_t(a), C.uint64_t(b), C.uint64_t(c), C.uint64_t(d)))
+func CallDraw(fn uintptr, ctx uint64, instance uintptr) int32 {
+	return int32(C.callDraw(C.uintptr_t(fn), C.VivaCtx(ctx), C.uintptr_t(instance)))
 }
 
-// CallFive invokes a C function pointer with five pointer-sized arguments.
-func CallFive(fn uintptr, a, b, c, d, e uint64) int32 {
-	return int32(C.callFive(C.uintptr_t(fn), C.uint64_t(a), C.uint64_t(b), C.uint64_t(c), C.uint64_t(d), C.uint64_t(e)))
+func CallChildren(fn uintptr, ctx uint64, user uintptr) int32 {
+	return int32(C.callChildren(C.uintptr_t(fn), C.VivaCtx(ctx), C.uintptr_t(user)))
 }
 
-// CallSix invokes a C function pointer with six pointer-sized arguments.
-func CallSix(fn uintptr, a, b, c, d, e, f uint64) int32 {
-	return int32(C.callSix(C.uintptr_t(fn), C.uint64_t(a), C.uint64_t(b), C.uint64_t(c), C.uint64_t(d), C.uint64_t(e), C.uint64_t(f)))
+func CallLifecycle(fn, instance uintptr) int32 {
+	return int32(C.callLifecycle(C.uintptr_t(fn), C.uintptr_t(instance)))
+}
+
+func CallListRow(fn uintptr, ctx uint64, user uintptr, row, key uint32) int32 {
+	return int32(C.callListRow(C.uintptr_t(fn), C.VivaCtx(ctx), C.uintptr_t(user), C.uint32_t(row), C.uint32_t(key)))
+}
+
+func CallPaint(fn uintptr, ctx, owner, generation uint64, info unsafe.Pointer, user uintptr) int32 {
+	return int32(C.callPaint(C.uintptr_t(fn), C.VivaCtx(ctx), C.uint64_t(owner), C.uint64_t(generation), (*C.VivaPaintInfo)(info), C.uintptr_t(user)))
+}
+
+func CallLayout(fn uintptr, ctx, owner, generation uint64, info unsafe.Pointer, user uintptr) int32 {
+	return int32(C.callLayout(C.uintptr_t(fn), C.VivaCtx(ctx), C.uint64_t(owner), C.uint64_t(generation), (*C.VivaLayoutInfo)(info), C.uintptr_t(user)))
+}
+
+func CallKey(fn uintptr, owner, generation uint64, event unsafe.Pointer, user uintptr) int32 {
+	return int32(C.callKey(C.uintptr_t(fn), C.uint64_t(owner), C.uint64_t(generation), (*C.VivaKeyEvent)(event), C.uintptr_t(user)))
+}
+
+func CallFocus(fn uintptr, owner, generation uint64, event unsafe.Pointer, user uintptr) {
+	C.callFocus(C.uintptr_t(fn), C.uint64_t(owner), C.uint64_t(generation), (*C.VivaFocusEvent)(event), C.uintptr_t(user))
+}
+
+func CallEdit(fn uintptr, owner, generation uint64, event unsafe.Pointer, user uintptr) {
+	C.callEdit(C.uintptr_t(fn), C.uint64_t(owner), C.uint64_t(generation), (*C.VivaEditEvent)(event), C.uintptr_t(user))
+}
+
+func CallDragAccept(fn uintptr, owner, generation uint64, event unsafe.Pointer, user uintptr) int32 {
+	return int32(C.callDragAccept(C.uintptr_t(fn), C.uint64_t(owner), C.uint64_t(generation), (*C.VivaDragEvent)(event), C.uintptr_t(user)))
+}
+
+func CallDragDrop(fn uintptr, owner, generation uint64, event unsafe.Pointer, user uintptr) {
+	C.callDragDrop(C.uintptr_t(fn), C.uint64_t(owner), C.uint64_t(generation), (*C.VivaDragEvent)(event), C.uintptr_t(user))
+}
+
+func CallDeferred(fn uintptr, owner, generation, token uint64, user uintptr) {
+	C.callDeferred(C.uintptr_t(fn), C.uint64_t(owner), C.uint64_t(generation), C.uint64_t(token), C.uintptr_t(user))
+}
+
+func CallAnimate(fn uintptr, owner, generation, elapsed, duration uint64, user uintptr) {
+	C.callAnimate(C.uintptr_t(fn), C.uint64_t(owner), C.uint64_t(generation), C.uint64_t(elapsed), C.uint64_t(duration), C.uintptr_t(user))
 }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Acceptance script for the experimental C ABI (issue #107).
+# Acceptance script for the experimental C ABI.
 #
 # Builds the C client once and runs the same shared library against both host
 # backends: purego (default) and cgo (-tags capi_cgo). The client's sha256 is

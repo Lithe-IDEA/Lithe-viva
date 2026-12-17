@@ -1,10 +1,10 @@
 # C ABI platform validation
 
-Results of running the issue #107 acceptance script (`capi/test.sh`) and the
-package tests on native-architecture machines, on top of `d7a0784` plus the
-Windows fixes on this branch. Every run built the C client (`viva_client.c`) for
-the host platform, loaded it from the test process and ran the same suite
-against both backends: purego (default) and cgo (`-tags capi_cgo`).
+This document records the native-architecture platforms, toolchains and
+commands used to validate the experimental 64-bit C ABI in `capi/`. The results
+below were recorded against the primary C client (`viva_client.c`), built for
+the host platform, loaded from the test process and run against both backends:
+purego (default) and cgo (`-tags capi_cgo`).
 
 ## Platforms and toolchains
 
@@ -27,9 +27,9 @@ go test -count=1 ./capi/...
 ```
 
 On Windows these were run from Git Bash (`MINGW64_NT`); `CC` was unset and
-`capi/test.sh` and `buildClient` default to `gcc` there. `test.sh` converts
-`/tmp/...` paths with `cygpath -m` so Windows-native `go` and `gcc` receive
-`C:/...` paths.
+`capi/test.sh` and `buildClient` default to `gcc` there. The test harness and
+`capi/test.sh` convert MSYS temporary paths with `cygpath -m` so Windows-native
+`go` and `gcc` receive `C:/...` paths.
 
 | Platform | `sh capi/test.sh` | `go test ./capi/...` | Backend metadata |
 | --- | --- | --- | --- |
@@ -59,29 +59,19 @@ apt-get install -y --no-install-recommends \
 This is a test-environment prerequisite, not a code defect; `style_test.go`
 already skips only when the renderer reports `ErrNoRenderer`.
 
-## Windows fixes found by this run
+## Windows notes
 
-1. `purego.NewCallback` on Windows delegates to `syscall.NewCallback`, which
-   requires a function with one pointer-sized (`uintptr`) result. The purego
-   backend registered `pureDispatch` returning `int32` and panicked in
-   `initPurego` (`compileCallback: expected function with one uintptr-sized
-   result`). `pureDispatch` is now split by OS: the Windows version returns
-   `uintptr` (the `VivaStatus` value in the low 32 bits, which is what a C
-   caller reading `int32` sees). The ABI and the status values are unchanged;
-   the Unix signature is untouched.
-2. The test harness was Unix-only: `client_test.go`, `layout_test.go`,
-   `style_test.go`, `generated_test.go` and the test loader carried
-   `darwin || linux` tags, `buildClient` rejected other GOOS, `test.sh`
-   assumed Unix library naming and `cc`, and the purego test loader used
-   `purego.Dlopen`, which is not available on Windows. The tests now build and
-   pass on Windows:
-   - `loader_windows_test.go` loads the DLL with
-     `LoadLibrary`/`GetProcAddress`/`FreeLibrary` (`golang.org/x/sys/windows`)
-     and calls plugin exports through `purego.SyscallN`.
-   - `capi/test.sh` and `buildClient` produce `libviva_client.dll` with
-     `-shared`, default to `gcc` on MINGW/MSYS/CYGWIN, and use `cygpath -m`
-     for the path passed to native Go.
-   - The test build tags include `windows`.
+- `purego.NewCallback` on Windows delegates to `syscall.NewCallback`, which
+  requires a function with one pointer-sized (`uintptr`) result. The Windows
+  backend returns `uintptr` from `pureDispatch` (the `VivaStatus` value in the
+  low 32 bits, which is what a C caller reading `int32` sees); the Unix backend
+  returns `int32`. The ABI and status values are unchanged.
+- The test harness supports Windows alongside Unix. `loader_windows_test.go`
+  loads the DLL with `LoadLibrary`/`GetProcAddress`/`FreeLibrary`
+  (`golang.org/x/sys/windows`) and calls plugin exports through
+  `purego.SyscallN`. `capi/test.sh` and `buildClient` produce Windows DLLs with
+  `-shared`, default to `gcc` on MINGW/MSYS/CYGWIN, convert temporary paths
+  with `cygpath -m` for native Go, and include `windows` in the test build tags.
 
 ## Notes and limits
 
@@ -95,6 +85,7 @@ already skips only when the renderer reports `ErrNoRenderer`.
   it; the MSVC target path was checked with `clang --target=x86_64-pc-windows-msvc
   -fsyntax-only`, not run on Windows. `VIVA_API` is still empty on Windows
   unless `VIVA_BUILDING_HOST` is defined.
-- Not validated: Windows arm64, 32-bit targets, MSVC, macOS x86_64, and Linux
-  distributions other than Debian 12 arm64. Windows was verified on a real
-  machine, not in CI.
+- Targets are 64-bit only; 32-bit targets are unsupported and untested.
+- Not validated: Windows arm64, MSVC, macOS x86_64, and Linux distributions
+  other than Debian 12 arm64. Windows was verified on a real machine, not in
+  CI.

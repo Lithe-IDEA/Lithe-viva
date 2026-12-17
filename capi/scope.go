@@ -347,7 +347,7 @@ func (s *scope) callListRow(fn, user uintptr, index, key uint32) (status int32) 
 	stats.listRows.Add(1)
 	func() {
 		defer guard(&status, "list row")
-		status = callFour(fn, s.ctx, uint64(user), uint64(index), uint64(key))
+		status = callListRow(fn, s.ctx, user, index, key)
 	}()
 	dangling := s.rejectPendingLayout()
 	if s.rejectPendingStyle() {
@@ -637,7 +637,7 @@ func (s *scope) callChildren(children, user uintptr) (childStatus int32) {
 	stats.childCallbacks.Add(1)
 	func() {
 		defer guard(&childStatus, "children")
-		childStatus = callTwo(children, s.ctx, uint64(user))
+		childStatus = callChildren(children, s.ctx, user)
 	}()
 	dangling := s.rejectPendingTable()
 	if s.rejectPendingLayout() {
@@ -691,7 +691,7 @@ func (s *scope) callMenuBody(items, user uintptr, menu *ui.MenuItems) (childStat
 	s.menu = menu
 	func() {
 		defer guard(&childStatus, "menu")
-		childStatus = callTwo(items, s.ctx, uint64(user))
+		childStatus = callChildren(items, s.ctx, user)
 	}()
 	s.menu = saved
 	dangling := s.rejectPendingLayout()

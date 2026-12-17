@@ -31,17 +31,20 @@ func TestAnimationCallbackPanicReleasesLease(t *testing.T) {
 	}
 	d := &ui.DrawContext{Canvas: &gfx.Canvas{}}
 
-	oldCallSix := callSixFn
-	callSixFn = func(_ uintptr, _, _, _, _, _, _ uint64) int32 {
+	oldAnimate := callAnimate
+	callAnimate = func(fn uintptr, owner, generation, elapsed, duration uint64, user uintptr) {
+		if fn != 0x1234 || owner != 7 || generation != 1 || elapsed != 0 || duration != 0 || user != 0x5678 {
+			t.Errorf("unexpected next-frame call: %#x %d %d %d %d %#x", fn, owner, generation, elapsed, duration, user)
+		}
 		panic("callback abnormal exit")
 	}
-	t.Cleanup(func() { callSixFn = oldCallSix })
+	t.Cleanup(func() { callAnimate = oldAnimate })
 
 	before := stats.leases.Load()
 	panicked := false
 	func() {
 		defer func() {
-			if recover() != nil {
+			if recover() == "callback abnormal exit" {
 				panicked = true
 			}
 		}()

@@ -357,7 +357,7 @@ func (i *Instance) invokeKey(node keyNode, event gfx.KeyEvent) gfx.EventResult {
 	pins.Pin(ev)
 	defer pins.Unpin()
 	stats.keyCallbacks.Add(1)
-	result := callFour(node.callback, node.owner, node.generation, uint64(uintptr(unsafe.Pointer(ev))), uint64(node.user))
+	result := callKey(node.callback, node.owner, node.generation, ev, node.user)
 	runtime.KeepAlive(event.Text)
 	handled := result != 0
 	return gfx.EventResult{Handled: handled, Repaint: handled}
@@ -404,6 +404,7 @@ func (i *Instance) resetFocus() {
 // start of every View/Draw, before MemoOn, so a focused slot that is memoised
 // still hears about focus moving.
 func (i *Instance) checkFocus() {
+	generation := i.lifecycleGen.Load()
 	if !i.isActive() {
 		return
 	}
@@ -414,6 +415,12 @@ func (i *Instance) checkFocus() {
 	var gained, lost focusNode
 	var callGained, callLost bool
 	i.focusMu.Lock()
+	// This paint runs before the draw lease. Do not repopulate focus
+	// after resetFocus or apply an old observation to a new generation.
+	if !i.isActive() || i.lifecycleGen.Load() != generation {
+		i.focusMu.Unlock()
+		return
+	}
 	if !i.focusSeen {
 		i.focusSeen = true
 		i.lastFocus = focused
@@ -478,7 +485,7 @@ func (i *Instance) invokeFocus(node focusNode, focused bool) {
 	pins.Pin(ev)
 	defer pins.Unpin()
 	stats.focusCallbacks.Add(1)
-	callFour(node.callback, node.owner, node.generation, uint64(uintptr(unsafe.Pointer(ev))), uint64(node.user))
+	callFocus(node.callback, node.owner, node.generation, ev, node.user)
 }
 
 // apiAfter schedules a cancellable deferred callback. Like request_redraw it is
@@ -685,7 +692,7 @@ func (i *Instance) runDeferred(entry *deferredEntry, lifecycle uint64) {
 	stats.afterRan.Add(1)
 	func() {
 		defer i.leave()
-		callFour(entry.callback, entry.owner, entry.generation, entry.token, uint64(entry.user))
+		callDeferred(entry.callback, entry.owner, entry.generation, entry.token, entry.user)
 	}()
 }
 

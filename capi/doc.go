@@ -1,9 +1,16 @@
 //go:build darwin || linux || windows
 
-//go:generate go run ./cmd/capigen -root ../..
+//go:generate go run ./cmd/capigen -root ..
 
-// Package capi is the experimental in-process C ABI of issue #107: a shared
+// Package capi implements an experimental in-process C ABI for Viva: a shared
 // library written in C can declare ordinary Viva controls in a Viva page.
+//
+// The ABI is experimental and requires 64-bit hosts and plugins. Host and
+// plugin must be built from the same source version and agree on
+// VIVA_ABI_MAJOR, VIVA_ABI_MINOR and VIVA_BUILD_ID; no cross-version
+// compatibility is promised. Plugins are trusted code on the UI thread: a
+// plugin that crashes takes the process with it. The host owns the shared
+// library mapping; this package never dlopens or unloads it.
 //
 // The contract is the single header viva.h next to this file. A plugin exports
 // viva_plugin_open and is handed one function pointer, through which every
@@ -24,16 +31,22 @@
 // Two builds of this package implement the same contract, and a plugin is
 // written against viva.h alone:
 //
-//	go test ./capi                     # purego: one process-level callback
-//	go test -tags capi_cgo ./capi      # cgo: one exported C trampoline
+//	sh capi/test.sh                    # purego and cgo acceptance runs
+//	go test ./capi/...                 # purego: one process-level callback
+//	go test -tags capi_cgo ./capi/...  # cgo: one exported C trampoline
 //
 // Both share every rule: the same declarations, the same borrowed-context
 // checks, the same limits, the same lifecycle. The build only decides how C
 // reaches the shared dispatch function. The purego build compiles no C and
 // needs no C compiler to build the package; the acceptance tests build the C
-// client in testdata with CC. The cgo build compiles the small trampoline in
+// clients in testdata with CC. The cgo build compiles the small trampoline in
 // internal/cgoabi into the package itself, so neither build ships a shim
 // library to load.
+//
+// Validation covers 64-bit macOS arm64, Linux arm64 and Windows amd64; see
+// PLATFORMS.md for toolchains, prerequisites and untested targets. Benchmark
+// scenes, results and commands are in BENCHMARKS.md. 32-bit targets are not
+// supported.
 //
 // What a host does:
 //
@@ -71,9 +84,21 @@
 // key past that returns VIVA_ERR_LIMIT while existing keys can still update,
 // and pruning, version changes or disable release the retained entries.
 //
-// Disable drains in-flight calls and redraw acceptance before stop and
-// destroy; a failed Enable leaves the generation unchanged and the slot
-// retained for retry, and Close is terminal.
+// Contexts, strings and arrays passed through viva.h are borrowed for the call
+// that receives them; retained callbacks and user pointers are borrowed until
+// the host releases them (for example on animation completion, version change
+// or disable, or deferred run, cancellation or disable). See viva.h for the
+// ownership rule of each operation.
+//
+// Mount opens a plugin with a fresh lifecycle generation. Disable takes the
+// slot out of service, cancels pending callbacks, drains in-flight calls and
+// redraw acceptance, then calls stop and destroy; the slot stays retained and
+// can be enabled again. Enable opens a fresh instance on the same mount key
+// with a new lifecycle generation; a failed Enable leaves the generation
+// unchanged and the slot retained for retry. Close disables the slot, retires
+// its owner token permanently and is terminal. The plugin's shared-library
+// mapping stays loaded for the process lifetime, so a later Enable never races
+// an old call into unmapped code.
 //
 // What the host rejects, with the same status codes in both builds:
 //
@@ -107,8 +132,4 @@
 // and sh capi/test.sh fails if the generated files are stale. Only whitelisted
 // operations and stable fields are part of the ABI; exported Go methods are
 // not frozen by scanning them.
-//
-// This is a same-build experimental contract: host and plugin must agree on
-// VIVA_ABI_MAJOR, VIVA_ABI_MINOR and VIVA_BUILD_ID. Plugins are trusted code
-// on the UI thread; a plugin that crashes takes the process with it.
 package capi

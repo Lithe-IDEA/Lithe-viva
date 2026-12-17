@@ -287,7 +287,7 @@ func (i *Instance) invokeDragAccept(meta dragCallback, source gfx.ID) bool {
 	defer pins.Unpin()
 	ev := newDragEvent(sourceID, meta.targetID, data, &pins)
 	stats.dragAccept.Add(1)
-	result := callFour(meta.onAccept, meta.owner, meta.generation, uint64(uintptr(unsafe.Pointer(ev))), uint64(meta.user))
+	result := callDragAccept(meta.onAccept, meta.owner, meta.generation, ev, meta.user)
 	runtime.KeepAlive(data)
 	return result != 0
 }
@@ -309,7 +309,7 @@ func (i *Instance) invokeDragDrop(meta dragCallback, source gfx.ID) {
 	defer pins.Unpin()
 	ev := newDragEvent(sourceID, meta.targetID, data, &pins)
 	stats.dragDrop.Add(1)
-	_ = callFour(meta.onDrop, meta.owner, meta.generation, uint64(uintptr(unsafe.Pointer(ev))), uint64(meta.user))
+	callDragDrop(meta.onDrop, meta.owner, meta.generation, ev, meta.user)
 	runtime.KeepAlive(data)
 }
 

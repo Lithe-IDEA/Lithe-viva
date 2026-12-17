@@ -1,4 +1,4 @@
-/* Content-version benchmark plugin for capi/bench_memo_test.go, issue #107.
+/* Content-version benchmark plugin for capi/bench_memo_test.go.
  *
  * Declares a 333-row scene where every row is its own VIVA_OP_MEMO subtree
  * (ui.MemoOn) with a plugin content version. Bumping one row's version makes

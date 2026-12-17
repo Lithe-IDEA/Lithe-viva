@@ -1,4 +1,4 @@
-/* Benchmark plugin for capi/bench_test.go, issue #107.
+/* Benchmark plugin for capi/bench_test.go.
  *
  * Declares the same 333-row scene the pure Go benchmark declares: one column,
  * each row holding two texts and one button. Every declaration goes through

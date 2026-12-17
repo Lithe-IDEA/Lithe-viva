@@ -305,7 +305,7 @@ func (i *Instance) paintAnimations(d *ui.DrawContext) {
 		ranGeneration = c.generation
 		func() {
 			defer i.leave()
-			callSix(c.callback, c.owner, c.generation, uint64(c.elapsed), uint64(c.duration), uint64(c.user), 0)
+			callAnimate(c.callback, c.owner, c.generation, uint64(c.elapsed), uint64(c.duration), c.user)
 		}()
 	}
 	if ran {

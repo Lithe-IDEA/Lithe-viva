@@ -105,7 +105,7 @@ func (i *Instance) invokeEdit(node editNode, action uint32, value string) {
 	pinned := newPinnedEditEvent(node.key, action, value)
 	defer pinned.release()
 	stats.editCallbacks.Add(1)
-	callFour(node.callback, node.owner, node.generation, uint64(uintptr(unsafe.Pointer(pinned.ev))), uint64(node.user))
+	callEdit(node.callback, node.owner, node.generation, pinned.ev, node.user)
 }
 
 type textInputValues struct {

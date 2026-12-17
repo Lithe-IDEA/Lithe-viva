@@ -275,8 +275,7 @@ func (i *Instance) invokeDraw(node drawValues, dc *ui.DrawContext) {
 	pins.Pin(info)
 	defer pins.Unpin()
 	stats.drawCallbacks.Add(1)
-	status := callFive(node.callback, ctx, node.owner, node.generation,
-		uint64(uintptr(unsafe.Pointer(info))), uint64(node.user))
+	status := callPaint(node.callback, ctx, node.owner, node.generation, info, node.user)
 	runtime.KeepAlive(info)
 	if status != statusOK {
 		stats.drawCallbackErrors.Add(1)

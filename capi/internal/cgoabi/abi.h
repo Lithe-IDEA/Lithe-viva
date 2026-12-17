@@ -1,16 +1,29 @@
-/* The C half of the cgo trampoline: the host's call entry pointer and the two
-   helpers that call a plugin's C function pointers. Compiled into the package,
-   not into a shared library. */
 #ifndef VIVA_CAPI_CGOABI_H
 #define VIVA_CAPI_CGOABI_H
 
-#include <stdint.h>
-#include <stddef.h>
+#include "../../viva.h"
 
-void *callPointer(void);
-int32_t callTwo(uintptr_t fn, uint64_t a, uint64_t b);
-int32_t callFour(uintptr_t fn, uint64_t a, uint64_t b, uint64_t c, uint64_t d);
-int32_t callFive(uintptr_t fn, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e);
-int32_t callSix(uintptr_t fn, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f);
+VivaStatus callOpen(uintptr_t fn, uint64_t abi, uint64_t owner, uint64_t generation,
+    const VivaPlugin **plugin, void **instanceOut);
+VivaStatus callDraw(uintptr_t fn, VivaCtx ctx, uintptr_t instance);
+VivaStatus callChildren(uintptr_t fn, VivaCtx ctx, uintptr_t user);
+VivaStatus callLifecycle(uintptr_t fn, uintptr_t instance);
+VivaStatus callListRow(uintptr_t fn, VivaCtx ctx, uintptr_t user, uint32_t row, uint32_t key);
+VivaStatus callPaint(uintptr_t fn, VivaCtx ctx, uint64_t owner, uint64_t generation,
+    const VivaPaintInfo *info, uintptr_t user);
+VivaStatus callLayout(uintptr_t fn, VivaCtx ctx, uint64_t owner, uint64_t generation,
+    VivaLayoutInfo *info, uintptr_t user);
+int32_t callKey(uintptr_t fn, uint64_t owner, uint64_t generation,
+    const VivaKeyEvent *event, uintptr_t user);
+void callFocus(uintptr_t fn, uint64_t owner, uint64_t generation,
+    const VivaFocusEvent *event, uintptr_t user);
+void callEdit(uintptr_t fn, uint64_t owner, uint64_t generation, const VivaEditEvent *event, uintptr_t user);
+int32_t callDragAccept(uintptr_t fn, uint64_t owner, uint64_t generation,
+    const VivaDragEvent *event, uintptr_t user);
+void callDragDrop(uintptr_t fn, uint64_t owner, uint64_t generation,
+    const VivaDragEvent *event, uintptr_t user);
+void callDeferred(uintptr_t fn, uint64_t owner, uint64_t generation, uint64_t token, uintptr_t user);
+void callAnimate(uintptr_t fn, uint64_t owner, uint64_t generation, uint64_t elapsed,
+    uint64_t duration, uintptr_t user);
 
 #endif /* VIVA_CAPI_CGOABI_H */
