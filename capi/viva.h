@@ -397,8 +397,6 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_OP_AFTER 67u
 /* Cancels a deferred callback by token; idempotent. */
 #define VIVA_OP_CANCEL_AFTER 68u
-/* Declares a Column subtree with a content version (ui.MemoOn); the host reuses its last declaration while version is unchanged. */
-#define VIVA_OP_MEMO 224u
 
 /* The one host entry: every declaration goes through it.
    out is the operation's result, or NULL. */
@@ -576,17 +574,6 @@ typedef struct VivaKeyArgs {
     uint32_t reserved; /* reserved */
     const VivaStr *key; /* borrowed UTF-8 key span */
 } VivaKeyArgs;
-
-/* Arguments of VIVA_OP_MEMO. */
-typedef struct VivaMemoArgs {
-    uint32_t size; /* sizeof(VivaMemoArgs) */
-    uint32_t key; /* stable key among the parent scope's children */
-    float grow; /* growth weight */
-    float gap; /* gap between children */
-    uint64_t version; /* content version; unchanged reuses the last declaration */
-    VivaChildren children; /* synchronous children callback, or NULL */
-    void *user; /* opaque pointer passed to children */
-} VivaMemoArgs;
 
 /* Arguments of VIVA_OP_FOCUS. mask selects which focus actions are requested for the next element. */
 typedef struct VivaFocusArgs {
@@ -789,12 +776,6 @@ static inline VivaStatus viva_cancel_after(VivaCall call, uint64_t owner, uint64
     return call((VivaCtx)0, VIVA_OP_CANCEL_AFTER, &args, NULL);
 }
 
-static inline VivaStatus viva_memo(VivaCall call, VivaCtx ctx, uint32_t key, float grow, float gap,
-                                   uint64_t version, VivaChildren children, void *user) {
-    VivaMemoArgs args = {(uint32_t)sizeof(VivaMemoArgs), key, grow, gap, version, children, user};
-    return call(ctx, VIVA_OP_MEMO, &args, NULL);
-}
-
 /* The ABI is checked at compile time: a plugin built against a different
    layout of these structs does not compile. */
 #if defined(__cplusplus)
@@ -915,14 +896,6 @@ VIVA_STATIC_ASSERT(sizeof(VivaKeyArgs) == 16, "VivaKeyArgs size");
 VIVA_STATIC_ASSERT(offsetof(VivaKeyArgs, size) == 0, "VivaKeyArgs.size");
 VIVA_STATIC_ASSERT(offsetof(VivaKeyArgs, reserved) == 4, "VivaKeyArgs.reserved");
 VIVA_STATIC_ASSERT(offsetof(VivaKeyArgs, key) == 8, "VivaKeyArgs.key");
-VIVA_STATIC_ASSERT(sizeof(VivaMemoArgs) == 40, "VivaMemoArgs size");
-VIVA_STATIC_ASSERT(offsetof(VivaMemoArgs, size) == 0, "VivaMemoArgs.size");
-VIVA_STATIC_ASSERT(offsetof(VivaMemoArgs, key) == 4, "VivaMemoArgs.key");
-VIVA_STATIC_ASSERT(offsetof(VivaMemoArgs, grow) == 8, "VivaMemoArgs.grow");
-VIVA_STATIC_ASSERT(offsetof(VivaMemoArgs, gap) == 12, "VivaMemoArgs.gap");
-VIVA_STATIC_ASSERT(offsetof(VivaMemoArgs, version) == 16, "VivaMemoArgs.version");
-VIVA_STATIC_ASSERT(offsetof(VivaMemoArgs, children) == 24, "VivaMemoArgs.children");
-VIVA_STATIC_ASSERT(offsetof(VivaMemoArgs, user) == 32, "VivaMemoArgs.user");
 VIVA_STATIC_ASSERT(sizeof(VivaFocusArgs) == 48, "VivaFocusArgs size");
 VIVA_STATIC_ASSERT(offsetof(VivaFocusArgs, size) == 0, "VivaFocusArgs.size");
 VIVA_STATIC_ASSERT(offsetof(VivaFocusArgs, mask) == 4, "VivaFocusArgs.mask");

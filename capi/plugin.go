@@ -135,7 +135,7 @@ func (i *Instance) Active() bool { return i.active.Load() }
 func (i *Instance) Version() MountVersion {
 	return MountVersion{
 		Lifecycle: i.lifecycleGen.Load(),
-		Content:   i.revision.Load(),
+		Revision:  i.revision.Load(),
 		Active:    i.active.Load(),
 	}
 }

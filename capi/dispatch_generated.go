@@ -31,7 +31,6 @@ const (
 	opControl       = uint32(66)
 	opAfter         = uint32(67)
 	opCancelAfter   = uint32(68)
-	opMemo          = uint32(224)
 )
 
 // dispatch is the one entry a plugin calls for everything it declares. Both
@@ -87,8 +86,6 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiAfter(args, out)
 	case opCancelAfter:
 		return apiCancelAfter(args)
-	case opMemo:
-		return apiMemo(ctx, args, callerThread)
 	default:
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg

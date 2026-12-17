@@ -208,16 +208,6 @@ type keyArgsC struct {
 	Key      uintptr
 }
 
-type memoArgsC struct {
-	Size     uint32
-	Key      uint32
-	Grow     float32
-	Gap      float32
-	Version  uint64
-	Children uintptr
-	User     uintptr
-}
-
 type focusArgsC struct {
 	Size       uint32
 	Mask       uint32
@@ -395,14 +385,6 @@ const (
 	abiOffsetVivaKeyArgsSize               = 0
 	abiOffsetVivaKeyArgsReserved           = 4
 	abiOffsetVivaKeyArgsKey                = 8
-	abiSizeVivaMemoArgs                    = 40
-	abiOffsetVivaMemoArgsSize              = 0
-	abiOffsetVivaMemoArgsKey               = 4
-	abiOffsetVivaMemoArgsGrow              = 8
-	abiOffsetVivaMemoArgsGap               = 12
-	abiOffsetVivaMemoArgsVersion           = 16
-	abiOffsetVivaMemoArgsChildren          = 24
-	abiOffsetVivaMemoArgsUser              = 32
 	abiSizeVivaFocusArgs                   = 48
 	abiOffsetVivaFocusArgsSize             = 0
 	abiOffsetVivaFocusArgsMask             = 4
@@ -680,22 +662,6 @@ var (
 	_ [int(unsafe.Offsetof(keyArgsC{}.Reserved)) - abiOffsetVivaKeyArgsReserved]struct{}
 	_ [abiOffsetVivaKeyArgsKey - int(unsafe.Offsetof(keyArgsC{}.Key))]struct{}
 	_ [int(unsafe.Offsetof(keyArgsC{}.Key)) - abiOffsetVivaKeyArgsKey]struct{}
-	_ [abiSizeVivaMemoArgs - int(unsafe.Sizeof(memoArgsC{}))]struct{}
-	_ [int(unsafe.Sizeof(memoArgsC{})) - abiSizeVivaMemoArgs]struct{}
-	_ [abiOffsetVivaMemoArgsSize - int(unsafe.Offsetof(memoArgsC{}.Size))]struct{}
-	_ [int(unsafe.Offsetof(memoArgsC{}.Size)) - abiOffsetVivaMemoArgsSize]struct{}
-	_ [abiOffsetVivaMemoArgsKey - int(unsafe.Offsetof(memoArgsC{}.Key))]struct{}
-	_ [int(unsafe.Offsetof(memoArgsC{}.Key)) - abiOffsetVivaMemoArgsKey]struct{}
-	_ [abiOffsetVivaMemoArgsGrow - int(unsafe.Offsetof(memoArgsC{}.Grow))]struct{}
-	_ [int(unsafe.Offsetof(memoArgsC{}.Grow)) - abiOffsetVivaMemoArgsGrow]struct{}
-	_ [abiOffsetVivaMemoArgsGap - int(unsafe.Offsetof(memoArgsC{}.Gap))]struct{}
-	_ [int(unsafe.Offsetof(memoArgsC{}.Gap)) - abiOffsetVivaMemoArgsGap]struct{}
-	_ [abiOffsetVivaMemoArgsVersion - int(unsafe.Offsetof(memoArgsC{}.Version))]struct{}
-	_ [int(unsafe.Offsetof(memoArgsC{}.Version)) - abiOffsetVivaMemoArgsVersion]struct{}
-	_ [abiOffsetVivaMemoArgsChildren - int(unsafe.Offsetof(memoArgsC{}.Children))]struct{}
-	_ [int(unsafe.Offsetof(memoArgsC{}.Children)) - abiOffsetVivaMemoArgsChildren]struct{}
-	_ [abiOffsetVivaMemoArgsUser - int(unsafe.Offsetof(memoArgsC{}.User))]struct{}
-	_ [int(unsafe.Offsetof(memoArgsC{}.User)) - abiOffsetVivaMemoArgsUser]struct{}
 	_ [abiSizeVivaFocusArgs - int(unsafe.Sizeof(focusArgsC{}))]struct{}
 	_ [int(unsafe.Sizeof(focusArgsC{})) - abiSizeVivaFocusArgs]struct{}
 	_ [abiOffsetVivaFocusArgsSize - int(unsafe.Offsetof(focusArgsC{}.Size))]struct{}
