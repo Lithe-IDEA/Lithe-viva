@@ -88,12 +88,13 @@ already skips only when the renderer reports `ErrNoRenderer`.
 - Calling convention: `viva.h` declares `VIVA_CALL` as `__cdecl` on Windows.
   On x64 Windows there is a single ABI, and both backends and the MinGW-built
   DLL interoperated with it in these runs.
-- Plugin exports on Windows: MinGW's linker auto-exports the DLL's global
-  symbols, so `viva_client.c` exports `viva_plugin_open` and its test controls
-  without extra flags. `VIVA_API` in `viva.h` currently expands to empty on
-  Windows unless `VIVA_BUILDING_HOST` is defined, so a toolchain that does not
-  auto-export (for example MSVC) would need an explicit export directive; that
-  path was not exercised here and is recorded as a follow-up.
+- Plugin exports on Windows: `VIVA_PLUGIN_EXPORT` in `viva.h` expands to
+  `__declspec(dllexport)` on Windows and `visibility("default")` on GCC/clang
+  elsewhere, so plugins export `viva_plugin_open` and their own functions on
+  toolchains that do not auto-export (for example MSVC). The C test clients use
+  it; the MSVC target path was checked with `clang --target=x86_64-pc-windows-msvc
+  -fsyntax-only`, not run on Windows. `VIVA_API` is still empty on Windows
+  unless `VIVA_BUILDING_HOST` is defined.
 - Not validated: Windows arm64, 32-bit targets, MSVC, macOS x86_64, and Linux
   distributions other than Debian 12 arm64. Windows was verified on a real
   machine, not in CI.

@@ -367,12 +367,15 @@ func renderHeader(spec abi.Spec, structs []layoutStruct) []byte {
 #  else
 #    define VIVA_API
 #  endif
+#  define VIVA_PLUGIN_EXPORT __declspec(dllexport)
 #else
 #  define VIVA_CALL
 #  if defined(__GNUC__) || defined(__clang__)
 #    define VIVA_API __attribute__((visibility("default")))
+#    define VIVA_PLUGIN_EXPORT __attribute__((visibility("default")))
 #  else
 #    define VIVA_API
+#    define VIVA_PLUGIN_EXPORT
 #  endif
 #endif
 

@@ -226,7 +226,7 @@ static VivaStatus VIVA_CALL client_destroy(void *instance) {
 
 static VivaPlugin client_plugin;
 
-VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
                                                void **out_instance) {
     uint32_t major = (uint32_t)(host_abi & 0xffffu);
@@ -268,7 +268,7 @@ VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi,
 
 /* ---- host test controls ------------------------------------------------- */
 
-VIVA_API VivaStatus VIVA_CALL viva_interact_set_scene(void *instance, uint32_t scene) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_interact_set_scene(void *instance, uint32_t scene) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -277,7 +277,7 @@ VIVA_API VivaStatus VIVA_CALL viva_interact_set_scene(void *instance, uint32_t s
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_interact_set_key_mode(void *instance, uint32_t mode) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_interact_set_key_mode(void *instance, uint32_t mode) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -286,7 +286,7 @@ VIVA_API VivaStatus VIVA_CALL viva_interact_set_key_mode(void *instance, uint32_
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_interact_set_probe(void *instance, uint32_t probe) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_interact_set_probe(void *instance, uint32_t probe) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -295,7 +295,7 @@ VIVA_API VivaStatus VIVA_CALL viva_interact_set_probe(void *instance, uint32_t p
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_interact_set_draw_after(void *instance, uint32_t slot) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_interact_set_draw_after(void *instance, uint32_t slot) {
     Client *c = (Client *)instance;
     if (c == NULL || slot >= INTERACT_TOKEN_SLOTS) {
         return VIVA_ERR_INVALID_ARG;
@@ -304,13 +304,13 @@ VIVA_API VivaStatus VIVA_CALL viva_interact_set_draw_after(void *instance, uint3
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_interact_reset_stats(void *instance) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_interact_reset_stats(void *instance) {
     (void)instance;
     reset_stats();
     return VIVA_OK;
 }
 
-VIVA_API int32_t VIVA_CALL viva_interact_stat(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_interact_stat(void *instance, uint32_t which) {
     Client *c = (Client *)instance;
     switch (which) {
     case 0: return focus_gained;
@@ -337,7 +337,7 @@ VIVA_API int32_t VIVA_CALL viva_interact_stat(void *instance, uint32_t which) {
     }
 }
 
-VIVA_API int32_t VIVA_CALL viva_interact_state(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_interact_state(void *instance, uint32_t which) {
     Client *c = (Client *)instance;
     if (c == NULL || which >= 2u) {
         return -1;
@@ -345,7 +345,7 @@ VIVA_API int32_t VIVA_CALL viva_interact_state(void *instance, uint32_t which) {
     return (int32_t)c->state[which];
 }
 
-VIVA_API int32_t VIVA_CALL viva_interact_has_token(void *instance, uint32_t slot) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_interact_has_token(void *instance, uint32_t slot) {
     Client *c = (Client *)instance;
     if (c == NULL || slot >= INTERACT_TOKEN_SLOTS) {
         return 0;
@@ -353,7 +353,7 @@ VIVA_API int32_t VIVA_CALL viva_interact_has_token(void *instance, uint32_t slot
     return c->tokens[slot] != 0u ? 1 : 0;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_interact_after(void *instance, uint64_t slot, uint64_t generation) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_interact_after(void *instance, uint64_t slot, uint64_t generation) {
     Client *c = (Client *)instance;
     uint64_t gen;
     uint64_t token = 0u;
@@ -370,7 +370,7 @@ VIVA_API VivaStatus VIVA_CALL viva_interact_after(void *instance, uint64_t slot,
     return st;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_interact_cancel(void *instance, uint64_t slot, uint64_t generation) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_interact_cancel(void *instance, uint64_t slot, uint64_t generation) {
     Client *c = (Client *)instance;
     uint64_t gen;
 
@@ -383,7 +383,7 @@ VIVA_API VivaStatus VIVA_CALL viva_interact_cancel(void *instance, uint64_t slot
 
 /* Calls viva_after with the last opened slot's call/owner even after it was
    closed: the host must refuse a stale owner without calling anything. */
-VIVA_API VivaStatus VIVA_CALL viva_interact_after_after_close(void *instance, uint64_t generation, uint64_t unused) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_interact_after_after_close(void *instance, uint64_t generation, uint64_t unused) {
     uint64_t gen;
     uint64_t token = 0u;
     (void)instance;
