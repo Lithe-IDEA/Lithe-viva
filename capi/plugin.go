@@ -38,6 +38,7 @@ type Instance struct {
 
 	lifecycleGen atomic.Uint64
 	revision     atomic.Uint64
+	drawEpoch    atomic.Uint64
 	pending      atomic.Bool // a redraw was accepted and not yet declared
 
 	active atomic.Bool
@@ -80,6 +81,13 @@ type Instance struct {
 	// lives here instead of in the plugin.
 	overlayMu sync.Mutex
 	overlays  map[overlayKey]*overlayState
+
+	// dragMu guards the host copies of this slot's drag payloads, keyed by the
+	// source element's identity in the last draw. dragState is the gesture the
+	// slot's sources and targets share across paints.
+	dragMu      sync.Mutex
+	dragSources map[gfx.ID]dragSourceRecord
+	dragState   *ui.DragState
 }
 
 type overlayKind uint8
@@ -323,17 +331,21 @@ func (i *Instance) draw() error {
 	}
 	defer i.leave()
 	lifecycle := i.lifecycleGen.Load()
+	epoch := i.drawEpoch.Add(1)
 	i.beginFocusDraw()
 	s := &scope{
 		inst:      i,
 		page:      page,
 		thread:    appThreadID(),
 		lifecycle: lifecycle,
+		draw:      epoch,
 	}
 	ctx := registerScope(s)
 	defer unregisterScope(s)
 	stats.pluginDraw.Add(1)
 	status := callTwo(i.drawFn, ctx, uint64(i.inst))
+	i.pruneShortcutClaims(epoch)
+	i.pruneDragSources(epoch)
 	if s.rejectPendingLayout() {
 		return errors.New("capi: layout was left pending when draw returned")
 	}
@@ -414,6 +426,8 @@ func (i *Instance) disableLocked() error {
 	i.leaseMu.Unlock()
 	i.cancelAllDeferred()
 	i.clearOverlays()
+	i.clearShortcutClaims()
+	i.clearDrag()
 	i.resetFocus()
 	deadline := time.Now().Add(2 * time.Second)
 	for {

@@ -24,6 +24,7 @@ type scope struct {
 	page      *ui.Page
 	thread    int64  // app.ThreadID of the thread that owns the draw
 	lifecycle uint64 // the slot's lifecycle generation when the draw started
+	draw      uint64 // this slot's draw epoch, used to prune stale records
 
 	active atomic.Bool
 

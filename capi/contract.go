@@ -245,6 +245,11 @@ type counters struct {
 	menuRow             atomic.Int64
 	popover             atomic.Int64
 	dialog              atomic.Int64
+	shortcut            atomic.Int64
+	dragSource          atomic.Int64
+	dragTarget          atomic.Int64
+	dragAccept          atomic.Int64
+	dragDrop            atomic.Int64
 	childCallbacks      atomic.Int64
 	rejectedStale       atomic.Int64
 	rejectedWrongThread atomic.Int64

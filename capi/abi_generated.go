@@ -59,6 +59,9 @@ const (
 	modifierControl                = uint32(2)
 	modifierAlt                    = uint32(4)
 	modifierMeta                   = uint32(8)
+	shortcutPrimary                = uint32(1)
+	shortcutMaskAll                = uint32(1)
+	shortcutTriggered              = uint32(1)
 	roleMax                        = uint32(23)
 	tooltipSideMax                 = uint32(4)
 	menuFlagAbove                  = uint32(1)
@@ -91,6 +94,12 @@ const (
 // Go mirrors of the ABI structs. The header asserts the C layout and the
 // assertions below assert that each Go mirror has the same size and offsets.
 type strC struct {
+	Data     uintptr
+	Len      uint32
+	Reserved uint32
+}
+
+type bytesC struct {
 	Data     uintptr
 	Len      uint32
 	Reserved uint32
@@ -374,11 +383,55 @@ type dialogArgsC struct {
 	FooterUser  uintptr
 }
 
+type shortcutArgsC struct {
+	Size       uint32
+	Key        uint32
+	Modifiers  uint32
+	Flags      uint32
+	Owner      uint64
+	Generation uint64
+	Chord      uintptr
+}
+
+type dragSourceArgsC struct {
+	Size       uint32
+	ID         uint32
+	AnchorKey  uint32
+	Flags      uint32
+	Owner      uint64
+	Generation uint64
+	Data       uintptr
+}
+
+type dragTargetArgsC struct {
+	Size       uint32
+	ID         uint32
+	AnchorKey  uint32
+	Flags      uint32
+	Owner      uint64
+	Generation uint64
+	OnAccept   uintptr
+	OnDrop     uintptr
+	User       uintptr
+}
+
+type dragEventC struct {
+	Size     uint32
+	SourceID uint32
+	TargetID uint32
+	Reserved uint32
+	Data     bytesC
+}
+
 const (
 	abiSizeVivaStr                         = 16
 	abiOffsetVivaStrData                   = 0
 	abiOffsetVivaStrLen                    = 8
 	abiOffsetVivaStrReserved               = 12
+	abiSizeVivaBytes                       = 16
+	abiOffsetVivaBytesData                 = 0
+	abiOffsetVivaBytesLen                  = 8
+	abiOffsetVivaBytesReserved             = 12
 	abiSizeVivaBoxArgs                     = 32
 	abiOffsetVivaBoxArgsSize               = 0
 	abiOffsetVivaBoxArgsKey                = 4
@@ -599,6 +652,38 @@ const (
 	abiOffsetVivaDialogArgsBodyUser        = 56
 	abiOffsetVivaDialogArgsFooter          = 64
 	abiOffsetVivaDialogArgsFooterUser      = 72
+	abiSizeVivaShortcutArgs                = 40
+	abiOffsetVivaShortcutArgsSize          = 0
+	abiOffsetVivaShortcutArgsKey           = 4
+	abiOffsetVivaShortcutArgsModifiers     = 8
+	abiOffsetVivaShortcutArgsFlags         = 12
+	abiOffsetVivaShortcutArgsOwner         = 16
+	abiOffsetVivaShortcutArgsGeneration    = 24
+	abiOffsetVivaShortcutArgsChord         = 32
+	abiSizeVivaDragSourceArgs              = 40
+	abiOffsetVivaDragSourceArgsSize        = 0
+	abiOffsetVivaDragSourceArgsID          = 4
+	abiOffsetVivaDragSourceArgsAnchorKey   = 8
+	abiOffsetVivaDragSourceArgsFlags       = 12
+	abiOffsetVivaDragSourceArgsOwner       = 16
+	abiOffsetVivaDragSourceArgsGeneration  = 24
+	abiOffsetVivaDragSourceArgsData        = 32
+	abiSizeVivaDragTargetArgs              = 56
+	abiOffsetVivaDragTargetArgsSize        = 0
+	abiOffsetVivaDragTargetArgsID          = 4
+	abiOffsetVivaDragTargetArgsAnchorKey   = 8
+	abiOffsetVivaDragTargetArgsFlags       = 12
+	abiOffsetVivaDragTargetArgsOwner       = 16
+	abiOffsetVivaDragTargetArgsGeneration  = 24
+	abiOffsetVivaDragTargetArgsOnAccept    = 32
+	abiOffsetVivaDragTargetArgsOnDrop      = 40
+	abiOffsetVivaDragTargetArgsUser        = 48
+	abiSizeVivaDragEvent                   = 32
+	abiOffsetVivaDragEventSize             = 0
+	abiOffsetVivaDragEventSourceID         = 4
+	abiOffsetVivaDragEventTargetID         = 8
+	abiOffsetVivaDragEventReserved         = 12
+	abiOffsetVivaDragEventData             = 16
 )
 
 // Compile-time size and offset assertions. A negative array length fails to
@@ -612,6 +697,14 @@ var (
 	_ [int(unsafe.Offsetof(strC{}.Len)) - abiOffsetVivaStrLen]struct{}
 	_ [abiOffsetVivaStrReserved - int(unsafe.Offsetof(strC{}.Reserved))]struct{}
 	_ [int(unsafe.Offsetof(strC{}.Reserved)) - abiOffsetVivaStrReserved]struct{}
+	_ [abiSizeVivaBytes - int(unsafe.Sizeof(bytesC{}))]struct{}
+	_ [int(unsafe.Sizeof(bytesC{})) - abiSizeVivaBytes]struct{}
+	_ [abiOffsetVivaBytesData - int(unsafe.Offsetof(bytesC{}.Data))]struct{}
+	_ [int(unsafe.Offsetof(bytesC{}.Data)) - abiOffsetVivaBytesData]struct{}
+	_ [abiOffsetVivaBytesLen - int(unsafe.Offsetof(bytesC{}.Len))]struct{}
+	_ [int(unsafe.Offsetof(bytesC{}.Len)) - abiOffsetVivaBytesLen]struct{}
+	_ [abiOffsetVivaBytesReserved - int(unsafe.Offsetof(bytesC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(bytesC{}.Reserved)) - abiOffsetVivaBytesReserved]struct{}
 	_ [abiSizeVivaBoxArgs - int(unsafe.Sizeof(boxArgsC{}))]struct{}
 	_ [int(unsafe.Sizeof(boxArgsC{})) - abiSizeVivaBoxArgs]struct{}
 	_ [abiOffsetVivaBoxArgsSize - int(unsafe.Offsetof(boxArgsC{}.Size))]struct{}
@@ -1052,4 +1145,68 @@ var (
 	_ [int(unsafe.Offsetof(dialogArgsC{}.Footer)) - abiOffsetVivaDialogArgsFooter]struct{}
 	_ [abiOffsetVivaDialogArgsFooterUser - int(unsafe.Offsetof(dialogArgsC{}.FooterUser))]struct{}
 	_ [int(unsafe.Offsetof(dialogArgsC{}.FooterUser)) - abiOffsetVivaDialogArgsFooterUser]struct{}
+	_ [abiSizeVivaShortcutArgs - int(unsafe.Sizeof(shortcutArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(shortcutArgsC{})) - abiSizeVivaShortcutArgs]struct{}
+	_ [abiOffsetVivaShortcutArgsSize - int(unsafe.Offsetof(shortcutArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(shortcutArgsC{}.Size)) - abiOffsetVivaShortcutArgsSize]struct{}
+	_ [abiOffsetVivaShortcutArgsKey - int(unsafe.Offsetof(shortcutArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(shortcutArgsC{}.Key)) - abiOffsetVivaShortcutArgsKey]struct{}
+	_ [abiOffsetVivaShortcutArgsModifiers - int(unsafe.Offsetof(shortcutArgsC{}.Modifiers))]struct{}
+	_ [int(unsafe.Offsetof(shortcutArgsC{}.Modifiers)) - abiOffsetVivaShortcutArgsModifiers]struct{}
+	_ [abiOffsetVivaShortcutArgsFlags - int(unsafe.Offsetof(shortcutArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(shortcutArgsC{}.Flags)) - abiOffsetVivaShortcutArgsFlags]struct{}
+	_ [abiOffsetVivaShortcutArgsOwner - int(unsafe.Offsetof(shortcutArgsC{}.Owner))]struct{}
+	_ [int(unsafe.Offsetof(shortcutArgsC{}.Owner)) - abiOffsetVivaShortcutArgsOwner]struct{}
+	_ [abiOffsetVivaShortcutArgsGeneration - int(unsafe.Offsetof(shortcutArgsC{}.Generation))]struct{}
+	_ [int(unsafe.Offsetof(shortcutArgsC{}.Generation)) - abiOffsetVivaShortcutArgsGeneration]struct{}
+	_ [abiOffsetVivaShortcutArgsChord - int(unsafe.Offsetof(shortcutArgsC{}.Chord))]struct{}
+	_ [int(unsafe.Offsetof(shortcutArgsC{}.Chord)) - abiOffsetVivaShortcutArgsChord]struct{}
+	_ [abiSizeVivaDragSourceArgs - int(unsafe.Sizeof(dragSourceArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(dragSourceArgsC{})) - abiSizeVivaDragSourceArgs]struct{}
+	_ [abiOffsetVivaDragSourceArgsSize - int(unsafe.Offsetof(dragSourceArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(dragSourceArgsC{}.Size)) - abiOffsetVivaDragSourceArgsSize]struct{}
+	_ [abiOffsetVivaDragSourceArgsID - int(unsafe.Offsetof(dragSourceArgsC{}.ID))]struct{}
+	_ [int(unsafe.Offsetof(dragSourceArgsC{}.ID)) - abiOffsetVivaDragSourceArgsID]struct{}
+	_ [abiOffsetVivaDragSourceArgsAnchorKey - int(unsafe.Offsetof(dragSourceArgsC{}.AnchorKey))]struct{}
+	_ [int(unsafe.Offsetof(dragSourceArgsC{}.AnchorKey)) - abiOffsetVivaDragSourceArgsAnchorKey]struct{}
+	_ [abiOffsetVivaDragSourceArgsFlags - int(unsafe.Offsetof(dragSourceArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(dragSourceArgsC{}.Flags)) - abiOffsetVivaDragSourceArgsFlags]struct{}
+	_ [abiOffsetVivaDragSourceArgsOwner - int(unsafe.Offsetof(dragSourceArgsC{}.Owner))]struct{}
+	_ [int(unsafe.Offsetof(dragSourceArgsC{}.Owner)) - abiOffsetVivaDragSourceArgsOwner]struct{}
+	_ [abiOffsetVivaDragSourceArgsGeneration - int(unsafe.Offsetof(dragSourceArgsC{}.Generation))]struct{}
+	_ [int(unsafe.Offsetof(dragSourceArgsC{}.Generation)) - abiOffsetVivaDragSourceArgsGeneration]struct{}
+	_ [abiOffsetVivaDragSourceArgsData - int(unsafe.Offsetof(dragSourceArgsC{}.Data))]struct{}
+	_ [int(unsafe.Offsetof(dragSourceArgsC{}.Data)) - abiOffsetVivaDragSourceArgsData]struct{}
+	_ [abiSizeVivaDragTargetArgs - int(unsafe.Sizeof(dragTargetArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(dragTargetArgsC{})) - abiSizeVivaDragTargetArgs]struct{}
+	_ [abiOffsetVivaDragTargetArgsSize - int(unsafe.Offsetof(dragTargetArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(dragTargetArgsC{}.Size)) - abiOffsetVivaDragTargetArgsSize]struct{}
+	_ [abiOffsetVivaDragTargetArgsID - int(unsafe.Offsetof(dragTargetArgsC{}.ID))]struct{}
+	_ [int(unsafe.Offsetof(dragTargetArgsC{}.ID)) - abiOffsetVivaDragTargetArgsID]struct{}
+	_ [abiOffsetVivaDragTargetArgsAnchorKey - int(unsafe.Offsetof(dragTargetArgsC{}.AnchorKey))]struct{}
+	_ [int(unsafe.Offsetof(dragTargetArgsC{}.AnchorKey)) - abiOffsetVivaDragTargetArgsAnchorKey]struct{}
+	_ [abiOffsetVivaDragTargetArgsFlags - int(unsafe.Offsetof(dragTargetArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(dragTargetArgsC{}.Flags)) - abiOffsetVivaDragTargetArgsFlags]struct{}
+	_ [abiOffsetVivaDragTargetArgsOwner - int(unsafe.Offsetof(dragTargetArgsC{}.Owner))]struct{}
+	_ [int(unsafe.Offsetof(dragTargetArgsC{}.Owner)) - abiOffsetVivaDragTargetArgsOwner]struct{}
+	_ [abiOffsetVivaDragTargetArgsGeneration - int(unsafe.Offsetof(dragTargetArgsC{}.Generation))]struct{}
+	_ [int(unsafe.Offsetof(dragTargetArgsC{}.Generation)) - abiOffsetVivaDragTargetArgsGeneration]struct{}
+	_ [abiOffsetVivaDragTargetArgsOnAccept - int(unsafe.Offsetof(dragTargetArgsC{}.OnAccept))]struct{}
+	_ [int(unsafe.Offsetof(dragTargetArgsC{}.OnAccept)) - abiOffsetVivaDragTargetArgsOnAccept]struct{}
+	_ [abiOffsetVivaDragTargetArgsOnDrop - int(unsafe.Offsetof(dragTargetArgsC{}.OnDrop))]struct{}
+	_ [int(unsafe.Offsetof(dragTargetArgsC{}.OnDrop)) - abiOffsetVivaDragTargetArgsOnDrop]struct{}
+	_ [abiOffsetVivaDragTargetArgsUser - int(unsafe.Offsetof(dragTargetArgsC{}.User))]struct{}
+	_ [int(unsafe.Offsetof(dragTargetArgsC{}.User)) - abiOffsetVivaDragTargetArgsUser]struct{}
+	_ [abiSizeVivaDragEvent - int(unsafe.Sizeof(dragEventC{}))]struct{}
+	_ [int(unsafe.Sizeof(dragEventC{})) - abiSizeVivaDragEvent]struct{}
+	_ [abiOffsetVivaDragEventSize - int(unsafe.Offsetof(dragEventC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(dragEventC{}.Size)) - abiOffsetVivaDragEventSize]struct{}
+	_ [abiOffsetVivaDragEventSourceID - int(unsafe.Offsetof(dragEventC{}.SourceID))]struct{}
+	_ [int(unsafe.Offsetof(dragEventC{}.SourceID)) - abiOffsetVivaDragEventSourceID]struct{}
+	_ [abiOffsetVivaDragEventTargetID - int(unsafe.Offsetof(dragEventC{}.TargetID))]struct{}
+	_ [int(unsafe.Offsetof(dragEventC{}.TargetID)) - abiOffsetVivaDragEventTargetID]struct{}
+	_ [abiOffsetVivaDragEventReserved - int(unsafe.Offsetof(dragEventC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(dragEventC{}.Reserved)) - abiOffsetVivaDragEventReserved]struct{}
+	_ [abiOffsetVivaDragEventData - int(unsafe.Offsetof(dragEventC{}.Data))]struct{}
+	_ [int(unsafe.Offsetof(dragEventC{}.Data)) - abiOffsetVivaDragEventData]struct{}
 )

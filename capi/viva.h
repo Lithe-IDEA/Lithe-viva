@@ -299,6 +299,12 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_MODIFIER_ALT 4u
 /* Meta/Command modifier */
 #define VIVA_MODIFIER_META 8u
+/* add the platform primary modifier (Command on macOS, Control elsewhere) */
+#define VIVA_SHORTCUT_PRIMARY 1u
+/* every shortcut flag bit */
+#define VIVA_SHORTCUT_MASK_ALL 1u
+/* out bit: this paint delivered the shortcut */
+#define VIVA_SHORTCUT_TRIGGERED 1u
 /* control default role (group) */
 #define VIVA_ROLE_DEFAULT 0u
 /* button role */
@@ -479,6 +485,12 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_OP_POPOVER 164u
 /* Declares a modal Dialog over the page while open (ui.Modal): Escape, a press on the scrim and the close button close it, and it moves focus to the first control and back to where it was when it closes. */
 #define VIVA_OP_DIALOG 165u
+/* Declares a page-wide shortcut (ui.Shortcut). Registered while declared and revoked when no longer declared, disabled, unloaded or closed. If two plugins declare the same chord, the first active declaration keeps it and the later one returns VIVA_ERR_LIMIT without registering; against a host page shortcut Viva's own rule applies (first declared in the page order acts). While an overlay is open the shortcut does not act. */
+#define VIVA_OP_SHORTCUT 166u
+/* Marks an element declared earlier in the same scope as a drag source (ui.Box.DragSource). The payload is copied by the host into its own storage for the drag gesture and handed to drop target callbacks as a borrowed VivaBytes copy; it may be text or arbitrary bytes. */
+#define VIVA_OP_DRAG_SOURCE 167u
+/* Marks an element declared earlier in the same scope as a drop target (ui.Box.DropTarget). Its on_accept and on_drop callbacks receive the source id, target id and a borrowed host-owned copy of the source payload; callbacks are never called after the slot stops, drains, disables or closes. */
+#define VIVA_OP_DROP_TARGET 168u
 
 /* The one host entry: every declaration goes through it.
    out is the operation's result, or NULL. */
@@ -492,9 +504,12 @@ typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
    unloaded plugin. */
 typedef struct VivaKeyEvent VivaKeyEvent;
 typedef struct VivaFocusEvent VivaFocusEvent;
+typedef struct VivaDragEvent VivaDragEvent;
 typedef int32_t (VIVA_CALL *VivaKeyCallback)(uint64_t owner, uint64_t generation, const VivaKeyEvent *event, void *user);
 typedef void (VIVA_CALL *VivaFocusCallback)(uint64_t owner, uint64_t generation, const VivaFocusEvent *event, void *user);
 typedef void (VIVA_CALL *VivaDeferredCallback)(uint64_t owner, uint64_t generation, uint64_t token, void *user);
+typedef int32_t (VIVA_CALL *VivaDragAcceptCallback)(uint64_t owner, uint64_t generation, const VivaDragEvent *event, void *user);
+typedef void (VIVA_CALL *VivaDragDropCallback)(uint64_t owner, uint64_t generation, const VivaDragEvent *event, void *user);
 
 /* A borrowed UTF-8 span; len excludes any terminator. */
 typedef struct VivaStr {
@@ -502,6 +517,13 @@ typedef struct VivaStr {
     uint32_t len; /* byte length, excluding any terminator */
     uint32_t reserved; /* reserved for future use */
 } VivaStr;
+
+/* A borrowed byte span: text or arbitrary bytes; len excludes any terminator. */
+typedef struct VivaBytes {
+    const char *data; /* bytes owned by the plugin */
+    uint32_t len; /* byte length, excluding any terminator */
+    uint32_t reserved; /* reserved for future use */
+} VivaBytes;
 
 /* Arguments of VIVA_OP_COLUMN and VIVA_OP_ROW. */
 typedef struct VivaBoxArgs {
@@ -810,6 +832,50 @@ typedef struct VivaDialogArgs {
     void *footer_user; /* opaque pointer passed to footer */
 } VivaDialogArgs;
 
+/* Arguments of VIVA_OP_SHORTCUT. */
+typedef struct VivaShortcutArgs {
+    uint32_t size; /* sizeof(VivaShortcutArgs) */
+    uint32_t key; /* stable shortcut key */
+    uint32_t modifiers; /* chord modifier bits */
+    uint32_t flags; /* shortcut flags */
+    uint64_t owner; /* stable owner token */
+    uint64_t generation; /* lifecycle generation */
+    const VivaStr *chord; /* borrowed UTF-8 chord key name */
+} VivaShortcutArgs;
+
+/* Arguments of VIVA_OP_DRAG_SOURCE. */
+typedef struct VivaDragSourceArgs {
+    uint32_t size; /* sizeof(VivaDragSourceArgs) */
+    uint32_t id; /* source id */
+    uint32_t anchor_key; /* source element key */
+    uint32_t flags; /* reserved flags */
+    uint64_t owner; /* stable owner token */
+    uint64_t generation; /* lifecycle generation */
+    const VivaBytes *data; /* borrowed payload bytes or UTF-8 text */
+} VivaDragSourceArgs;
+
+/* Arguments of VIVA_OP_DROP_TARGET. */
+typedef struct VivaDragTargetArgs {
+    uint32_t size; /* sizeof(VivaDragTargetArgs) */
+    uint32_t id; /* target id */
+    uint32_t anchor_key; /* target element key */
+    uint32_t flags; /* reserved flags */
+    uint64_t owner; /* stable owner token */
+    uint64_t generation; /* lifecycle generation */
+    VivaDragAcceptCallback on_accept; /* accept callback, or NULL */
+    VivaDragDropCallback on_drop; /* drop callback */
+    void *user; /* opaque pointer passed to callbacks */
+} VivaDragTargetArgs;
+
+/* A drag accept or drop event passed to a drag callback. */
+typedef struct VivaDragEvent {
+    uint32_t size; /* sizeof(VivaDragEvent) */
+    uint32_t source_id; /* dragged source id */
+    uint32_t target_id; /* drop target id */
+    uint32_t reserved; /* reserved */
+    VivaBytes data; /* source payload bytes */
+} VivaDragEvent;
+
 /* The plugin's single entry point. */
 typedef VivaStatus (VIVA_CALL *VivaPluginOpen)(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
@@ -964,6 +1030,18 @@ static inline VivaStatus viva_dialog(VivaCall call, VivaCtx ctx, const VivaDialo
     return call(ctx, VIVA_OP_DIALOG, args, state);
 }
 
+static inline VivaStatus viva_shortcut(VivaCall call, VivaCtx ctx, const VivaShortcutArgs *args, uint32_t *triggered) {
+    return call(ctx, VIVA_OP_SHORTCUT, args, triggered);
+}
+
+static inline VivaStatus viva_drag_source(VivaCall call, VivaCtx ctx, const VivaDragSourceArgs *args) {
+    return call(ctx, VIVA_OP_DRAG_SOURCE, args, NULL);
+}
+
+static inline VivaStatus viva_drag_target(VivaCall call, VivaCtx ctx, const VivaDragTargetArgs *args) {
+    return call(ctx, VIVA_OP_DROP_TARGET, args, NULL);
+}
+
 /* The ABI is checked at compile time: a plugin built against a different
    layout of these structs does not compile. */
 #if defined(__cplusplus)
@@ -978,6 +1056,10 @@ VIVA_STATIC_ASSERT(sizeof(VivaStr) == 16, "VivaStr size");
 VIVA_STATIC_ASSERT(offsetof(VivaStr, data) == 0, "VivaStr.data");
 VIVA_STATIC_ASSERT(offsetof(VivaStr, len) == 8, "VivaStr.len");
 VIVA_STATIC_ASSERT(offsetof(VivaStr, reserved) == 12, "VivaStr.reserved");
+VIVA_STATIC_ASSERT(sizeof(VivaBytes) == 16, "VivaBytes size");
+VIVA_STATIC_ASSERT(offsetof(VivaBytes, data) == 0, "VivaBytes.data");
+VIVA_STATIC_ASSERT(offsetof(VivaBytes, len) == 8, "VivaBytes.len");
+VIVA_STATIC_ASSERT(offsetof(VivaBytes, reserved) == 12, "VivaBytes.reserved");
 VIVA_STATIC_ASSERT(sizeof(VivaBoxArgs) == 32, "VivaBoxArgs size");
 VIVA_STATIC_ASSERT(offsetof(VivaBoxArgs, size) == 0, "VivaBoxArgs.size");
 VIVA_STATIC_ASSERT(offsetof(VivaBoxArgs, key) == 4, "VivaBoxArgs.key");
@@ -1198,5 +1280,37 @@ VIVA_STATIC_ASSERT(offsetof(VivaDialogArgs, body) == 48, "VivaDialogArgs.body");
 VIVA_STATIC_ASSERT(offsetof(VivaDialogArgs, body_user) == 56, "VivaDialogArgs.body_user");
 VIVA_STATIC_ASSERT(offsetof(VivaDialogArgs, footer) == 64, "VivaDialogArgs.footer");
 VIVA_STATIC_ASSERT(offsetof(VivaDialogArgs, footer_user) == 72, "VivaDialogArgs.footer_user");
+VIVA_STATIC_ASSERT(sizeof(VivaShortcutArgs) == 40, "VivaShortcutArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaShortcutArgs, size) == 0, "VivaShortcutArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaShortcutArgs, key) == 4, "VivaShortcutArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaShortcutArgs, modifiers) == 8, "VivaShortcutArgs.modifiers");
+VIVA_STATIC_ASSERT(offsetof(VivaShortcutArgs, flags) == 12, "VivaShortcutArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaShortcutArgs, owner) == 16, "VivaShortcutArgs.owner");
+VIVA_STATIC_ASSERT(offsetof(VivaShortcutArgs, generation) == 24, "VivaShortcutArgs.generation");
+VIVA_STATIC_ASSERT(offsetof(VivaShortcutArgs, chord) == 32, "VivaShortcutArgs.chord");
+VIVA_STATIC_ASSERT(sizeof(VivaDragSourceArgs) == 40, "VivaDragSourceArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaDragSourceArgs, size) == 0, "VivaDragSourceArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaDragSourceArgs, id) == 4, "VivaDragSourceArgs.id");
+VIVA_STATIC_ASSERT(offsetof(VivaDragSourceArgs, anchor_key) == 8, "VivaDragSourceArgs.anchor_key");
+VIVA_STATIC_ASSERT(offsetof(VivaDragSourceArgs, flags) == 12, "VivaDragSourceArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaDragSourceArgs, owner) == 16, "VivaDragSourceArgs.owner");
+VIVA_STATIC_ASSERT(offsetof(VivaDragSourceArgs, generation) == 24, "VivaDragSourceArgs.generation");
+VIVA_STATIC_ASSERT(offsetof(VivaDragSourceArgs, data) == 32, "VivaDragSourceArgs.data");
+VIVA_STATIC_ASSERT(sizeof(VivaDragTargetArgs) == 56, "VivaDragTargetArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaDragTargetArgs, size) == 0, "VivaDragTargetArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaDragTargetArgs, id) == 4, "VivaDragTargetArgs.id");
+VIVA_STATIC_ASSERT(offsetof(VivaDragTargetArgs, anchor_key) == 8, "VivaDragTargetArgs.anchor_key");
+VIVA_STATIC_ASSERT(offsetof(VivaDragTargetArgs, flags) == 12, "VivaDragTargetArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaDragTargetArgs, owner) == 16, "VivaDragTargetArgs.owner");
+VIVA_STATIC_ASSERT(offsetof(VivaDragTargetArgs, generation) == 24, "VivaDragTargetArgs.generation");
+VIVA_STATIC_ASSERT(offsetof(VivaDragTargetArgs, on_accept) == 32, "VivaDragTargetArgs.on_accept");
+VIVA_STATIC_ASSERT(offsetof(VivaDragTargetArgs, on_drop) == 40, "VivaDragTargetArgs.on_drop");
+VIVA_STATIC_ASSERT(offsetof(VivaDragTargetArgs, user) == 48, "VivaDragTargetArgs.user");
+VIVA_STATIC_ASSERT(sizeof(VivaDragEvent) == 32, "VivaDragEvent size");
+VIVA_STATIC_ASSERT(offsetof(VivaDragEvent, size) == 0, "VivaDragEvent.size");
+VIVA_STATIC_ASSERT(offsetof(VivaDragEvent, source_id) == 4, "VivaDragEvent.source_id");
+VIVA_STATIC_ASSERT(offsetof(VivaDragEvent, target_id) == 8, "VivaDragEvent.target_id");
+VIVA_STATIC_ASSERT(offsetof(VivaDragEvent, reserved) == 12, "VivaDragEvent.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaDragEvent, data) == 16, "VivaDragEvent.data");
 
 #endif /* VIVA_H */

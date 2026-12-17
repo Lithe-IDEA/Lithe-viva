@@ -422,9 +422,12 @@ typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
    unloaded plugin. */
 typedef struct VivaKeyEvent VivaKeyEvent;
 typedef struct VivaFocusEvent VivaFocusEvent;
+typedef struct VivaDragEvent VivaDragEvent;
 typedef int32_t (VIVA_CALL *VivaKeyCallback)(uint64_t owner, uint64_t generation, const VivaKeyEvent *event, void *user);
 typedef void (VIVA_CALL *VivaFocusCallback)(uint64_t owner, uint64_t generation, const VivaFocusEvent *event, void *user);
 typedef void (VIVA_CALL *VivaDeferredCallback)(uint64_t owner, uint64_t generation, uint64_t token, void *user);
+typedef int32_t (VIVA_CALL *VivaDragAcceptCallback)(uint64_t owner, uint64_t generation, const VivaDragEvent *event, void *user);
+typedef void (VIVA_CALL *VivaDragDropCallback)(uint64_t owner, uint64_t generation, const VivaDragEvent *event, void *user);
 
 `)
 	for _, s := range structs {
@@ -587,6 +590,18 @@ static inline VivaStatus viva_popover(VivaCall call, VivaCtx ctx, const VivaPopo
 
 static inline VivaStatus viva_dialog(VivaCall call, VivaCtx ctx, const VivaDialogArgs *args, uint32_t *state) {
     return call(ctx, VIVA_OP_DIALOG, args, state);
+}
+
+static inline VivaStatus viva_shortcut(VivaCall call, VivaCtx ctx, const VivaShortcutArgs *args, uint32_t *triggered) {
+    return call(ctx, VIVA_OP_SHORTCUT, args, triggered);
+}
+
+static inline VivaStatus viva_drag_source(VivaCall call, VivaCtx ctx, const VivaDragSourceArgs *args) {
+    return call(ctx, VIVA_OP_DRAG_SOURCE, args, NULL);
+}
+
+static inline VivaStatus viva_drag_target(VivaCall call, VivaCtx ctx, const VivaDragTargetArgs *args) {
+    return call(ctx, VIVA_OP_DROP_TARGET, args, NULL);
 }
 
 /* The ABI is checked at compile time: a plugin built against a different
