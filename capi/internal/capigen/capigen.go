@@ -417,6 +417,15 @@ typedef VivaStatus (VIVA_CALL *VivaCall)(VivaCtx ctx, uint32_t op, const void *a
 /* A plugin callback the host calls while a container is declared. */
 typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
 
+/* Interaction callbacks. Every callback carries the owner and generation it
+   was registered with; the host drops stale generations and never calls an
+   unloaded plugin. */
+typedef struct VivaKeyEvent VivaKeyEvent;
+typedef struct VivaFocusEvent VivaFocusEvent;
+typedef int32_t (VIVA_CALL *VivaKeyCallback)(uint64_t owner, uint64_t generation, const VivaKeyEvent *event, void *user);
+typedef void (VIVA_CALL *VivaFocusCallback)(uint64_t owner, uint64_t generation, const VivaFocusEvent *event, void *user);
+typedef void (VIVA_CALL *VivaDeferredCallback)(uint64_t owner, uint64_t generation, uint64_t token, void *user);
+
 `)
 	for _, s := range structs {
 		fmt.Fprintf(&b, "/* %s */\n", s.Doc)
@@ -527,6 +536,31 @@ static inline VivaStatus viva_stack(VivaCall call, VivaCtx ctx, uint32_t key, fl
 static inline VivaStatus viva_slot(VivaCall call, VivaCtx ctx) {
     VivaLeafArgs args = {(uint32_t)sizeof(VivaLeafArgs), 0u};
     return call(ctx, VIVA_OP_SLOT, &args, NULL);
+}
+
+static inline VivaStatus viva_key(VivaCall call, VivaCtx ctx, const char *key, uint32_t len) {
+    VivaStr str = {key, len, 0u};
+    VivaKeyArgs args = {(uint32_t)sizeof(VivaKeyArgs), 0u, &str};
+    return call(ctx, VIVA_OP_KEY, &args, NULL);
+}
+
+static inline VivaStatus viva_focus(VivaCall call, VivaCtx ctx, const VivaFocusArgs *focus) {
+    return call(ctx, VIVA_OP_FOCUS, focus, NULL);
+}
+
+static inline VivaStatus viva_control(VivaCall call, VivaCtx ctx, const VivaControlArgs *control, uint32_t *state) {
+    return call(ctx, VIVA_OP_CONTROL, control, state);
+}
+
+static inline VivaStatus viva_after(VivaCall call, uint64_t owner, uint64_t generation,
+                                    VivaDeferredCallback callback, void *user, uint64_t *token) {
+    VivaAfterArgs args = {(uint32_t)sizeof(VivaAfterArgs), 0u, owner, generation, callback, user};
+    return call((VivaCtx)0, VIVA_OP_AFTER, &args, token);
+}
+
+static inline VivaStatus viva_cancel_after(VivaCall call, uint64_t owner, uint64_t generation, uint64_t token) {
+    VivaCancelAfterArgs args = {(uint32_t)sizeof(VivaCancelAfterArgs), 0u, owner, generation, token};
+    return call((VivaCtx)0, VIVA_OP_CANCEL_AFTER, &args, NULL);
 }
 
 /* The ABI is checked at compile time: a plugin built against a different

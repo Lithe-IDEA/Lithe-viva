@@ -321,6 +321,9 @@ func apiImage(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 		}
 		return code
 	}
+	if code = s.declareKeyless(); code != statusOK {
+		return code
+	}
 	box := ui.Image(entry.img.Bitmap())
 	if hasLayout {
 		box = applyLayout(box, layout)

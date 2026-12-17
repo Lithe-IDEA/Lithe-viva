@@ -20,6 +20,9 @@ type backend interface {
 	// CallTwo invokes a C function pointer with two pointer-sized arguments.
 	CallTwo(fn uintptr, a, b uint64) int32
 
+	// CallFour invokes a C function pointer with four pointer-sized arguments.
+	CallFour(fn uintptr, a, b, c, d uint64) int32
+
 	// CallSix invokes a C function pointer with six pointer-sized arguments.
 	CallSix(fn uintptr, a, b, c, d, e, f uint64) int32
 
@@ -40,6 +43,10 @@ var (
 func callPointer() uintptr { return callPointerFn() }
 
 func callTwo(fn uintptr, a, b uint64) int32 { return callTwoFn(fn, a, b) }
+
+func callFour(fn uintptr, a, b, c, d uint64) int32 {
+	return active.CallFour(fn, a, b, c, d)
+}
 
 func callSix(fn uintptr, a, b, c, d, e, f uint64) int32 {
 	return callSixFn(fn, a, b, c, d, e, f)

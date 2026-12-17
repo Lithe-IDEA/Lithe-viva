@@ -26,6 +26,11 @@ const (
 	opFlow          = uint32(40)
 	opStack         = uint32(41)
 	opSlot          = uint32(42)
+	opKey           = uint32(64)
+	opFocus         = uint32(65)
+	opControl       = uint32(66)
+	opAfter         = uint32(67)
+	opCancelAfter   = uint32(68)
 )
 
 // dispatch is the one entry a plugin calls for everything it declares. Both
@@ -71,6 +76,16 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiStack(ctx, args, callerThread)
 	case opSlot:
 		return apiSlot(ctx, args, callerThread)
+	case opKey:
+		return apiKey(ctx, args, callerThread)
+	case opFocus:
+		return apiFocus(ctx, args, callerThread)
+	case opControl:
+		return apiControl(ctx, args, out, callerThread)
+	case opAfter:
+		return apiAfter(args, out)
+	case opCancelAfter:
+		return apiCancelAfter(args)
 	default:
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg

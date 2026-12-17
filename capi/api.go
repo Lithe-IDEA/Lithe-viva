@@ -46,6 +46,9 @@ func apiText(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	if code != statusOK {
 		return code
 	}
+	if code = s.declareKeyless(); code != statusOK {
+		return code
+	}
 	stats.text.Add(1)
 	box := ui.Text(text)
 	if hasLayout {
@@ -95,6 +98,9 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	}
 	if hasStyle {
 		button = applyStyle(button, style)
+	}
+	if code = s.applyFocus(button, key); code != statusOK {
+		return code
 	}
 	if button.Clicked() {
 		clicked = 1

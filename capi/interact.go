@@ -1,0 +1,649 @@
+//go:build darwin || linux || windows
+
+package capi
+
+import (
+	"runtime"
+	"sort"
+	"sync/atomic"
+	"unsafe"
+
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+)
+
+// focusValues is the pending VIVA_OP_FOCUS configuration for the next element
+// declared in a scope.
+type focusValues struct {
+	mask       uint32
+	callback   uintptr
+	user       uintptr
+	owner      uint64
+	generation uint64
+}
+
+// focusNode is one control's focus-change callback, retained for the lifetime
+// of the declaration that registered it.
+type focusNode struct {
+	id         gfx.ID
+	key        uint32
+	callback   uintptr
+	user       uintptr
+	owner      uint64
+	generation uint64
+}
+
+// keyNode is one control's keyboard callback.
+type keyNode struct {
+	key        uint32
+	callback   uintptr
+	user       uintptr
+	owner      uint64
+	generation uint64
+}
+
+// deferredEntry is one callback scheduled with VIVA_OP_AFTER.
+type deferredEntry struct {
+	token      uint64
+	owner      uint64
+	generation uint64
+	callback   uintptr
+	user       uintptr
+}
+
+var nextDeferred atomic.Uint64
+
+// apiKey stores an explicit stable string key for the next element declared in
+// the current scope. It follows ui.Key: the next Box, Button or Control takes
+// the name, and a key left pending when the scope ends is rejected.
+func apiKey(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
+	s, code := lookupScope(ctx)
+	if code != statusOK {
+		stats.rejectedStale.Add(1)
+		return code
+	}
+	if code = s.check(callerThread); code != statusOK {
+		return code
+	}
+	if argsPtr == nil {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	size := *(*uint32)(argsPtr)
+	if size < abiSizeVivaKeyArgs || size > maxArgsSize {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	if *(*uint32)(unsafe.Add(argsPtr, abiOffsetVivaKeyArgsReserved)) != 0 {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	if s.hasPendingKey {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	strPtr := *(*unsafe.Pointer)(unsafe.Add(argsPtr, abiOffsetVivaKeyArgsKey))
+	key, code := readStr(strPtr, s)
+	if code != statusOK {
+		return code
+	}
+	if key == "" {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	s.pendingKey = key
+	s.hasPendingKey = true
+	stats.key.Add(1)
+	return statusOK
+}
+
+// apiFocus stores a focus request, autofocus or focus-change callback for the
+// next element declared in the current scope.
+func apiFocus(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
+	s, code := lookupScope(ctx)
+	if code != statusOK {
+		stats.rejectedStale.Add(1)
+		return code
+	}
+	if code = s.check(callerThread); code != statusOK {
+		return code
+	}
+	if argsPtr == nil {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	size := *(*uint32)(argsPtr)
+	if size < abiSizeVivaFocusArgs || size > maxArgsSize {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	mask := *(*uint32)(unsafe.Add(argsPtr, abiOffsetVivaFocusArgsMask))
+	if mask&^focusMaskAll != 0 {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	if *(*uint32)(unsafe.Add(argsPtr, abiOffsetVivaFocusArgsReserved)) != 0 ||
+		*(*uint32)(unsafe.Add(argsPtr, abiOffsetVivaFocusArgsReserved2)) != 0 {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	callback := *(*uintptr)(unsafe.Add(argsPtr, abiOffsetVivaFocusArgsOnFocus))
+	user := *(*uintptr)(unsafe.Add(argsPtr, abiOffsetVivaFocusArgsUser))
+	owner := *(*uint64)(unsafe.Add(argsPtr, abiOffsetVivaFocusArgsOwner))
+	generation := *(*uint64)(unsafe.Add(argsPtr, abiOffsetVivaFocusArgsGeneration))
+	if owner != s.inst.owner || generation != s.lifecycle {
+		stats.rejectedStale.Add(1)
+		return statusStaleCtx
+	}
+	if mask == 0 && callback == 0 {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	if s.hasFocus {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	s.pendingFocus = focusValues{
+		mask:       mask,
+		callback:   callback,
+		user:       user,
+		owner:      owner,
+		generation: generation,
+	}
+	s.hasFocus = true
+	stats.focus.Add(1)
+	return statusOK
+}
+
+// applyFocus consumes a pending focus configuration for the element just
+// declared. An element without an identity (a plain container) cannot take a
+// focus request or callback.
+func (s *scope) applyFocus(box ui.Box, key uint32) int32 {
+	f, ok := s.takeFocus()
+	if !ok {
+		return statusOK
+	}
+	if f.owner != s.inst.owner || f.generation != s.lifecycle {
+		stats.rejectedStale.Add(1)
+		return statusStaleCtx
+	}
+	id := box.N().ID
+	if id.IsZero() {
+		if f.callback != 0 || f.mask&(focusRequest|focusAuto) != 0 {
+			stats.rejectedInvalid.Add(1)
+			return statusInvalidArg
+		}
+		return statusOK
+	}
+	if f.mask&focusRequest != 0 {
+		box.RequestFocus()
+	}
+	if f.mask&focusAuto != 0 {
+		box.AutoFocus()
+	}
+	if f.callback != 0 {
+		s.inst.registerFocusNode(id, focusNode{
+			id:         id,
+			key:        key,
+			callback:   f.callback,
+			user:       f.user,
+			owner:      f.owner,
+			generation: f.generation,
+		})
+	}
+	return statusOK
+}
+
+func roleFromC(value uint32) (gfx.Role, bool) {
+	if value == 0 {
+		return gfx.RoleGroup, true
+	}
+	if value > roleMax {
+		return 0, false
+	}
+	return gfx.Role(value), true
+}
+
+// apiControl declares a focusable interactive control backed by ui.Control. Its
+// role and label are exposed to accessibility, its keyboard callback receives
+// key codes, modifiers and text, and its hover/press/focus state is written to
+// out when the host gave one.
+func apiControl(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int32 {
+	s, code := lookupScope(ctx)
+	if code != statusOK {
+		stats.rejectedStale.Add(1)
+		return code
+	}
+	if code = s.check(callerThread); code != statusOK {
+		return code
+	}
+	layout, hasLayout := s.takeLayout()
+	style, hasStyle := s.takeStyle()
+	if code = s.beginElement(); code != statusOK {
+		return code
+	}
+	if argsPtr == nil {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	size := *(*uint32)(argsPtr)
+	if size < abiSizeVivaControlArgs || size > maxArgsSize || out == nil {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	key := *(*uint32)(unsafe.Add(argsPtr, abiOffsetVivaControlArgsKey))
+	roleValue := *(*uint32)(unsafe.Add(argsPtr, abiOffsetVivaControlArgsRole))
+	flags := *(*uint32)(unsafe.Add(argsPtr, abiOffsetVivaControlArgsFlags))
+	if flags&^controlMaskAll != 0 {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	role, ok := roleFromC(roleValue)
+	if !ok {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	owner := *(*uint64)(unsafe.Add(argsPtr, abiOffsetVivaControlArgsOwner))
+	generation := *(*uint64)(unsafe.Add(argsPtr, abiOffsetVivaControlArgsGeneration))
+	if owner != s.inst.owner || generation != s.lifecycle {
+		stats.rejectedStale.Add(1)
+		return statusStaleCtx
+	}
+	labelPtr := *(*unsafe.Pointer)(unsafe.Add(argsPtr, abiOffsetVivaControlArgsLabel))
+	label := ""
+	if labelPtr != nil {
+		label, code = readStr(labelPtr, s)
+		if code != statusOK {
+			return code
+		}
+	}
+	onKey := *(*uintptr)(unsafe.Add(argsPtr, abiOffsetVivaControlArgsOnKey))
+	keyUser := *(*uintptr)(unsafe.Add(argsPtr, abiOffsetVivaControlArgsKeyUser))
+	handlers := &ui.Handlers{Role: role}
+	if onKey != 0 {
+		node := keyNode{
+			key:        key,
+			callback:   onKey,
+			user:       keyUser,
+			owner:      owner,
+			generation: generation,
+		}
+		inst := s.inst
+		handlers.Key = func(event gfx.KeyEvent) gfx.EventResult {
+			return inst.invokeKey(node, event)
+		}
+	}
+	s.setKey(key)
+	stats.control.Add(1)
+	box := ui.Control(label, handlers)
+	if flags&controlDisabled != 0 {
+		box = box.Disabled(true)
+	}
+	if hasLayout {
+		box = applyLayout(box, layout)
+	}
+	if hasStyle {
+		box = applyStyle(box, style)
+	}
+	if flags&controlRequestFocus != 0 {
+		box.RequestFocus()
+	}
+	if flags&controlAutoFocus != 0 {
+		box.AutoFocus()
+	}
+	if code = s.applyFocus(box, key); code != statusOK {
+		return code
+	}
+	state := box.State()
+	var bits uint32
+	if state.Hovered {
+		bits |= stateHovered
+	}
+	if state.Pressed {
+		bits |= statePressed
+	}
+	if state.Focused {
+		bits |= stateFocused
+	}
+	if state.FocusVisible {
+		bits |= stateFocusVisible
+	}
+	if state.Disabled {
+		bits |= stateDisabled
+	}
+	*(*uint32)(out) = bits
+	return statusOK
+}
+
+// invokeKey calls a control's keyboard callback with the event the page
+// delivered. A nonzero return from the plugin marks the key handled.
+func (i *Instance) invokeKey(node keyNode, event gfx.KeyEvent) gfx.EventResult {
+	if node.callback == 0 {
+		return gfx.EventResult{}
+	}
+	if !i.isActive() || i.lifecycleGen.Load() != node.generation || i.owner != node.owner {
+		return gfx.EventResult{}
+	}
+	if !i.enter() {
+		return gfx.EventResult{}
+	}
+	defer i.leave()
+	if !i.isActive() || i.lifecycleGen.Load() != node.generation || i.owner != node.owner {
+		return gfx.EventResult{}
+	}
+	ev := new(keyEventC)
+	ev.Size = abiSizeVivaKeyEvent
+	ev.Key = uint32(event.Key)
+	ev.Modifiers = uint32(event.Modifiers)
+	if len(event.Text) > 0 {
+		ev.Text.Data = uintptr(unsafe.Pointer(unsafe.StringData(event.Text)))
+		ev.Text.Len = uint32(len(event.Text))
+	}
+	var pins runtime.Pinner
+	pins.Pin(ev)
+	stats.keyCallbacks.Add(1)
+	result := callFour(node.callback, node.owner, node.generation, uint64(uintptr(unsafe.Pointer(ev))), uint64(node.user))
+	pins.Unpin()
+	runtime.KeepAlive(event.Text)
+	handled := result != 0
+	return gfx.EventResult{Handled: handled, Repaint: handled}
+}
+
+// registerFocusNode records one element's focus-change callback for the draw
+// currently running.
+func (i *Instance) registerFocusNode(id gfx.ID, node focusNode) {
+	i.focusMu.Lock()
+	if i.nextFocus == nil {
+		i.nextFocus = make(map[gfx.ID]focusNode)
+	}
+	i.nextFocus[id] = node
+	i.focusMu.Unlock()
+}
+
+func (i *Instance) beginFocusDraw() {
+	i.focusMu.Lock()
+	i.nextFocus = make(map[gfx.ID]focusNode)
+	i.focusMu.Unlock()
+}
+
+func (i *Instance) commitFocusDraw(lifecycle uint64) {
+	i.focusMu.Lock()
+	if i.isActive() && i.lifecycleGen.Load() == lifecycle {
+		i.focusNodes = i.nextFocus
+	}
+	i.nextFocus = nil
+	i.focusMu.Unlock()
+}
+
+func (i *Instance) resetFocus() {
+	i.focusMu.Lock()
+	i.focusNodes = nil
+	i.nextFocus = nil
+	i.lastFocus = gfx.ID{}
+	i.lastFocusNode = focusNode{}
+	i.focusSeen = false
+	i.focusMu.Unlock()
+}
+
+// checkFocus compares the page's current focus with what this slot saw last
+// paint and reports the change to the registered callbacks. It runs at the
+// start of every View/Draw, before MemoOn, so a focused slot that is memoised
+// still hears about focus moving.
+func (i *Instance) checkFocus() {
+	if !i.isActive() {
+		return
+	}
+	if _, ok := currentPage(); !ok {
+		return
+	}
+	focused := ui.Canvas().Focused()
+	var gained, lost focusNode
+	var callGained, callLost bool
+	i.focusMu.Lock()
+	if !i.focusSeen {
+		i.focusSeen = true
+		i.lastFocus = focused
+		if node, ok := i.focusNodes[focused]; ok {
+			i.lastFocusNode = node
+		}
+		i.focusMu.Unlock()
+		return
+	}
+	previous := i.lastFocus
+	if focused != previous {
+		if !previous.IsZero() && i.lastFocusNode.callback != 0 {
+			lost = i.lastFocusNode
+			callLost = true
+		}
+		if !focused.IsZero() {
+			if node, ok := i.focusNodes[focused]; ok {
+				gained = node
+				callGained = true
+				i.lastFocusNode = node
+			} else {
+				i.lastFocusNode = focusNode{}
+			}
+		} else {
+			i.lastFocusNode = focusNode{}
+		}
+		i.lastFocus = focused
+	}
+	i.focusMu.Unlock()
+	if callLost {
+		i.invokeFocus(lost, false)
+	}
+	if callGained {
+		i.invokeFocus(gained, true)
+	}
+}
+
+// invokeFocus calls a registered focus-change callback with the owner and
+// generation it was registered with. Stale generations and unloaded plugins
+// are dropped.
+func (i *Instance) invokeFocus(node focusNode, focused bool) {
+	if node.callback == 0 {
+		return
+	}
+	if !i.isActive() || i.lifecycleGen.Load() != node.generation || i.owner != node.owner {
+		return
+	}
+	if !i.enter() {
+		return
+	}
+	defer i.leave()
+	if !i.isActive() || i.lifecycleGen.Load() != node.generation || i.owner != node.owner {
+		return
+	}
+	ev := new(focusEventC)
+	ev.Size = abiSizeVivaFocusEvent
+	ev.Key = node.key
+	if focused {
+		ev.Focused = 1
+	}
+	var pins runtime.Pinner
+	pins.Pin(ev)
+	stats.focusCallbacks.Add(1)
+	callFour(node.callback, node.owner, node.generation, uint64(uintptr(unsafe.Pointer(ev))), uint64(node.user))
+	pins.Unpin()
+}
+
+// apiAfter schedules a cancellable deferred callback. Like request_redraw it is
+// safe from any thread: it validates the owner and generation under a lease,
+// stores the callback and moves the slot's revision once per pending batch.
+func apiAfter(argsPtr, out unsafe.Pointer) int32 {
+	if argsPtr == nil || out == nil {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	size := *(*uint32)(argsPtr)
+	if size < abiSizeVivaAfterArgs || size > maxArgsSize {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	if *(*uint32)(unsafe.Add(argsPtr, abiOffsetVivaAfterArgsReserved)) != 0 {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	owner := *(*uint64)(unsafe.Add(argsPtr, abiOffsetVivaAfterArgsOwner))
+	generation := *(*uint64)(unsafe.Add(argsPtr, abiOffsetVivaAfterArgsGeneration))
+	callback := *(*uintptr)(unsafe.Add(argsPtr, abiOffsetVivaAfterArgsCallback))
+	user := *(*uintptr)(unsafe.Add(argsPtr, abiOffsetVivaAfterArgsUser))
+	if callback == 0 {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	raw, ok := ownerRegistry.Load(owner)
+	if !ok {
+		stats.rejectedStale.Add(1)
+		stats.afterDropped.Add(1)
+		return statusStaleCtx
+	}
+	token, code := raw.(*Instance).scheduleDeferred(owner, generation, callback, user)
+	if code != statusOK {
+		return code
+	}
+	*(*uint64)(out) = token
+	return statusOK
+}
+
+func (i *Instance) scheduleDeferred(owner, generation uint64, callback, user uintptr) (uint64, int32) {
+	if !i.enter() {
+		stats.rejectedStale.Add(1)
+		stats.afterDropped.Add(1)
+		return 0, statusStaleCtx
+	}
+	if i.owner != owner || i.lifecycleGen.Load() != generation {
+		i.leave()
+		stats.rejectedStale.Add(1)
+		stats.afterDropped.Add(1)
+		return 0, statusStaleCtx
+	}
+	token := nextDeferred.Add(1)
+	entry := &deferredEntry{
+		token:      token,
+		owner:      owner,
+		generation: generation,
+		callback:   callback,
+		user:       user,
+	}
+	i.deferredMu.Lock()
+	if i.deferred == nil {
+		i.deferred = make(map[uint64]*deferredEntry)
+	}
+	i.deferred[token] = entry
+	i.deferredMu.Unlock()
+	if !i.isActive() || i.lifecycleGen.Load() != generation {
+		// Disable set active false between our check and the insert; make sure
+		// the entry does not outlive the cancelAllDeferred that saw an empty map.
+		i.deferredMu.Lock()
+		delete(i.deferred, token)
+		i.deferredMu.Unlock()
+		stats.afterDropped.Add(1)
+		i.leave()
+		return 0, statusStaleCtx
+	}
+	stats.afterScheduled.Add(1)
+	i.leave()
+	// Coalesce the wake with request_redraw's pending batch: one revision
+	// move and one wake per batch of work scheduled before the next draw.
+	i.acceptRedraw(generation)
+	return token, statusOK
+}
+
+// apiCancelAfter cancels a deferred callback by token. Cancelling a token that
+// already ran, was already cancelled or never existed is a successful no-op;
+// an owner or generation that is no longer current is rejected.
+func apiCancelAfter(argsPtr unsafe.Pointer) int32 {
+	if argsPtr == nil {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	size := *(*uint32)(argsPtr)
+	if size < abiSizeVivaCancelAfterArgs || size > maxArgsSize {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	if *(*uint32)(unsafe.Add(argsPtr, abiOffsetVivaCancelAfterArgsReserved)) != 0 {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	owner := *(*uint64)(unsafe.Add(argsPtr, abiOffsetVivaCancelAfterArgsOwner))
+	generation := *(*uint64)(unsafe.Add(argsPtr, abiOffsetVivaCancelAfterArgsGeneration))
+	token := *(*uint64)(unsafe.Add(argsPtr, abiOffsetVivaCancelAfterArgsToken))
+	raw, ok := ownerRegistry.Load(owner)
+	if !ok {
+		stats.rejectedStale.Add(1)
+		return statusStaleCtx
+	}
+	return raw.(*Instance).cancelDeferred(owner, generation, token)
+}
+
+func (i *Instance) cancelDeferred(owner, generation, token uint64) int32 {
+	if !i.enter() {
+		stats.rejectedStale.Add(1)
+		return statusStaleCtx
+	}
+	defer i.leave()
+	if i.owner != owner || i.lifecycleGen.Load() != generation {
+		stats.rejectedStale.Add(1)
+		return statusStaleCtx
+	}
+	i.deferredMu.Lock()
+	if _, ok := i.deferred[token]; ok {
+		delete(i.deferred, token)
+		stats.afterCancelled.Add(1)
+	}
+	i.deferredMu.Unlock()
+	return statusOK
+}
+
+// cancelAllDeferred drops every callback still pending for this slot. It runs
+// when the slot starts draining, before stop and destroy, so a callback can
+// never reach a plugin that was unloaded.
+func (i *Instance) cancelAllDeferred() {
+	i.deferredMu.Lock()
+	n := len(i.deferred)
+	i.deferred = nil
+	i.deferredMu.Unlock()
+	if n > 0 {
+		stats.afterCancelled.Add(int64(n))
+	}
+}
+
+// drainDeferred runs the callbacks pending at the end of a draw, in token
+// order. Each callback holds a lease and is re-checked against the slot's
+// generation; callbacks scheduled during the drain wait for the next draw.
+func (i *Instance) drainDeferred(lifecycle uint64) {
+	i.deferredMu.Lock()
+	if len(i.deferred) == 0 {
+		i.deferredMu.Unlock()
+		return
+	}
+	entries := make([]*deferredEntry, 0, len(i.deferred))
+	for token, entry := range i.deferred {
+		entries = append(entries, entry)
+		delete(i.deferred, token)
+	}
+	i.deferredMu.Unlock()
+	sort.Slice(entries, func(a, b int) bool { return entries[a].token < entries[b].token })
+	for _, entry := range entries {
+		if !i.isActive() || i.owner != entry.owner || i.lifecycleGen.Load() != lifecycle || i.lifecycleGen.Load() != entry.generation {
+			stats.afterDropped.Add(1)
+			continue
+		}
+		if !i.enter() {
+			stats.afterDropped.Add(1)
+			continue
+		}
+		if !i.isActive() || i.owner != entry.owner || i.lifecycleGen.Load() != entry.generation {
+			i.leave()
+			stats.afterDropped.Add(1)
+			continue
+		}
+		stats.afterRan.Add(1)
+		func() {
+			defer i.leave()
+			callFour(entry.callback, entry.owner, entry.generation, entry.token, uint64(entry.user))
+		}()
+	}
+}

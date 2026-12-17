@@ -69,6 +69,9 @@ func apiContainer(ctx uint64, kind containerKind, argsPtr unsafe.Pointer, caller
 	if hasStyle {
 		box = applyStyle(box, style)
 	}
+	if code = s.applyFocus(box, args.key); code != statusOK {
+		return code
+	}
 	if args.children == 0 {
 		return statusOK
 	}
@@ -132,6 +135,9 @@ func apiLeaf(ctx uint64, kind leafKind, argsPtr unsafe.Pointer, callerThread int
 	}
 	if code = readLeafArgs(argsPtr); code != statusOK {
 		stats.rejectedInvalid.Add(1)
+		return code
+	}
+	if code = s.declareKeyless(); code != statusOK {
 		return code
 	}
 	var box ui.Box

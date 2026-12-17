@@ -39,6 +39,11 @@ func (puregoBackend) CallTwo(fn uintptr, a, b uint64) int32 {
 	return int32(r1)
 }
 
+func (puregoBackend) CallFour(fn uintptr, a, b, c, d uint64) int32 {
+	r1, _, _ := purego.SyscallN(fn, uintptr(a), uintptr(b), uintptr(c), uintptr(d))
+	return int32(r1)
+}
+
 func (puregoBackend) CallSix(fn uintptr, a, b, c, d, e, f uint64) int32 {
 	r1, _, _ := purego.SyscallN(fn, uintptr(a), uintptr(b), uintptr(c), uintptr(d), uintptr(e), uintptr(f))
 	return int32(r1)
