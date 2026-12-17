@@ -35,6 +35,9 @@ mentions every exported method and theme field.
   same, and what adding a control touches.
 - [conformance.md](conformance.md) — the scenarios that need a real window on a
   real platform, and the ones that still need eyes.
+- [capi-capabilities.md](capi-capabilities.md) — the public UI capability matrix
+  and lifecycle/acceptance gaps for the experimental C ABI of issue #107,
+  counted from the Go source on `main`.
 - [accessibility.md](accessibility.md) — the semantic tree and native
   accessibility.
 - [system-integrations.md](system-integrations.md) — tray, menus, notifications,
