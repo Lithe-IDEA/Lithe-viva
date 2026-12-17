@@ -676,7 +676,7 @@ static VivaStatus VIVA_CALL tree_destroy(void *instance) {
 
 static VivaPlugin tree_plugin;
 
-VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
                                                void **out_instance) {
     uint32_t major = (uint32_t)(host_abi & 0xffffu);
@@ -714,7 +714,7 @@ VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi,
 
 /* ---- host test controls ------------------------------------------------- */
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_set_scene(void *instance, uint32_t scene) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_set_scene(void *instance, uint32_t scene) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -724,7 +724,7 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_set_scene(void *instance, uint32_
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_set_probe(void *instance, uint32_t probe) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_set_probe(void *instance, uint32_t probe) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -734,7 +734,7 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_set_probe(void *instance, uint32_
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API int32_t VIVA_CALL viva_tree_client_probe_status(void *instance, uint32_t index) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_tree_client_probe_status(void *instance, uint32_t index) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL || index >= TREE_PROBE_MAX) {
         return (int32_t)VIVA_ERR_INVALID_ARG;
@@ -742,7 +742,7 @@ VIVA_API int32_t VIVA_CALL viva_tree_client_probe_status(void *instance, uint32_
     return (int32_t)c->probe_status[index];
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_probe_state(void *instance, uint32_t which,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_probe_state(void *instance, uint32_t which,
                                                            VivaTreeState *out) {
     TreeClient *c = (TreeClient *)instance;
     const VivaTreeState *src;
@@ -767,7 +767,7 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_probe_state(void *instance, uint3
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_set_previous_handle(void *instance, uint64_t handle) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_set_previous_handle(void *instance, uint64_t handle) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -776,7 +776,7 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_set_previous_handle(void *instanc
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_set_model(void *instance, uint32_t variant) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_set_model(void *instance, uint32_t variant) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL || variant > 2u) {
         return VIVA_ERR_INVALID_ARG;
@@ -786,7 +786,7 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_set_model(void *instance, uint32_
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_set_expanded(void *instance, uint32_t key,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_set_expanded(void *instance, uint32_t key,
                                                             uint32_t expanded) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
@@ -799,7 +799,7 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_set_expanded(void *instance, uint
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_select(void *instance, uint32_t key) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_select(void *instance, uint32_t key) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -811,7 +811,7 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_select(void *instance, uint32_t k
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_focus(void *instance, uint32_t key, uint32_t flags) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_focus(void *instance, uint32_t key, uint32_t flags) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -823,7 +823,7 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_focus(void *instance, uint32_t ke
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_scroll_to(void *instance, uint32_t key,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_scroll_to(void *instance, uint32_t key,
                                                          uint32_t align) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
@@ -836,7 +836,7 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_scroll_to(void *instance, uint32_
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_update_label(void *instance, uint32_t key,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_update_label(void *instance, uint32_t key,
                                                             const char *label) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL || label == NULL) {
@@ -850,7 +850,7 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_update_label(void *instance, uint
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_update_flags(void *instance, uint32_t key,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_update_flags(void *instance, uint32_t key,
                                                             uint32_t flags) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
@@ -863,7 +863,7 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_update_flags(void *instance, uint
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_update_height(void *instance, uint32_t key,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_update_height(void *instance, uint32_t key,
                                                              uint32_t height_bits) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
@@ -877,7 +877,7 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_update_height(void *instance, uin
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_release(void *instance) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_release(void *instance) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -889,7 +889,7 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_release(void *instance) {
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API uint64_t VIVA_CALL viva_tree_client_handle(void *instance) {
+VIVA_PLUGIN_EXPORT uint64_t VIVA_CALL viva_tree_client_handle(void *instance) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
         return 0u;
@@ -897,7 +897,7 @@ VIVA_API uint64_t VIVA_CALL viva_tree_client_handle(void *instance) {
     return c->handle;
 }
 
-VIVA_API int32_t VIVA_CALL viva_tree_client_last_action_status(void *instance) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_tree_client_last_action_status(void *instance) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
         return (int32_t)VIVA_ERR_INVALID_ARG;
@@ -905,7 +905,7 @@ VIVA_API int32_t VIVA_CALL viva_tree_client_last_action_status(void *instance) {
     return (int32_t)c->last_action_status;
 }
 
-VIVA_API int32_t VIVA_CALL viva_tree_client_last_declare_status(void *instance) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_tree_client_last_declare_status(void *instance) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
         return (int32_t)VIVA_ERR_INVALID_ARG;
@@ -913,7 +913,7 @@ VIVA_API int32_t VIVA_CALL viva_tree_client_last_declare_status(void *instance) 
     return (int32_t)c->last_declare_status;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_state(void *instance, VivaTreeState *out) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_state(void *instance, VivaTreeState *out) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL || out == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -922,7 +922,7 @@ VIVA_API VivaStatus VIVA_CALL viva_tree_client_state(void *instance, VivaTreeSta
     return VIVA_OK;
 }
 
-VIVA_API uint32_t VIVA_CALL viva_tree_client_last_toggled_event(void *instance) {
+VIVA_PLUGIN_EXPORT uint32_t VIVA_CALL viva_tree_client_last_toggled_event(void *instance) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
         return 0u;
@@ -930,7 +930,7 @@ VIVA_API uint32_t VIVA_CALL viva_tree_client_last_toggled_event(void *instance) 
     return c->last_toggled_event;
 }
 
-VIVA_API uint32_t VIVA_CALL viva_tree_client_last_chosen_event(void *instance) {
+VIVA_PLUGIN_EXPORT uint32_t VIVA_CALL viva_tree_client_last_chosen_event(void *instance) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
         return 0u;
@@ -938,7 +938,7 @@ VIVA_API uint32_t VIVA_CALL viva_tree_client_last_chosen_event(void *instance) {
     return c->last_chosen_event;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_tree_client_query_state(void *instance) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_tree_client_query_state(void *instance) {
     TreeClient *c = (TreeClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;

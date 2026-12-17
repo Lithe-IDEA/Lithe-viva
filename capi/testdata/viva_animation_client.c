@@ -266,7 +266,7 @@ static VivaStatus VIVA_CALL client_destroy(void *instance) {
 
 static VivaPlugin animation_plugin;
 
-VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
                                                void **out_instance) {
     uint32_t major = (uint32_t)(host_abi & 0xffffu);
@@ -308,7 +308,7 @@ VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi,
 
 /* ---- host test controls ------------------------------------------------- */
 
-VIVA_API VivaStatus VIVA_CALL viva_anim_set_enabled(void *instance, uint32_t enabled) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_anim_set_enabled(void *instance, uint32_t enabled) {
     Client *c = (Client *)instance;
     if (c == NULL || c->magic != ANIM_MAGIC) {
         return VIVA_ERR_INVALID_ARG;
@@ -317,7 +317,7 @@ VIVA_API VivaStatus VIVA_CALL viva_anim_set_enabled(void *instance, uint32_t ena
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_anim_set_mode(void *instance, uint32_t mode, uint64_t duration_ns) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_anim_set_mode(void *instance, uint32_t mode, uint64_t duration_ns) {
     Client *c = (Client *)instance;
     if (c == NULL || c->magic != ANIM_MAGIC) {
         return VIVA_ERR_INVALID_ARG;
@@ -327,7 +327,7 @@ VIVA_API VivaStatus VIVA_CALL viva_anim_set_mode(void *instance, uint32_t mode, 
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_anim_set_version(void *instance, uint64_t version) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_anim_set_version(void *instance, uint64_t version) {
     Client *c = (Client *)instance;
     if (c == NULL || c->magic != ANIM_MAGIC) {
         return VIVA_ERR_INVALID_ARG;
@@ -336,7 +336,7 @@ VIVA_API VivaStatus VIVA_CALL viva_anim_set_version(void *instance, uint64_t ver
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_anim_set_key(void *instance, uint32_t key) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_anim_set_key(void *instance, uint32_t key) {
     Client *c = (Client *)instance;
     if (c == NULL || c->magic != ANIM_MAGIC) {
         return VIVA_ERR_INVALID_ARG;
@@ -348,7 +348,7 @@ VIVA_API VivaStatus VIVA_CALL viva_anim_set_key(void *instance, uint32_t key) {
 /* Configures a bulk declaration loop: keys first_key .. first_key+count-1,
    all with the current mode, version and duration. A refused new key past the
    slot limit is counted and the loop continues. */
-VIVA_API VivaStatus VIVA_CALL viva_anim_set_bulk(void *instance, uint32_t first_key, uint32_t count) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_anim_set_bulk(void *instance, uint32_t first_key, uint32_t count) {
     Client *c = (Client *)instance;
     if (c == NULL || c->magic != ANIM_MAGIC) {
         return VIVA_ERR_INVALID_ARG;
@@ -358,7 +358,7 @@ VIVA_API VivaStatus VIVA_CALL viva_anim_set_bulk(void *instance, uint32_t first_
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_anim_set_bulk_skip(void *instance, uint32_t key) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_anim_set_bulk_skip(void *instance, uint32_t key) {
     Client *c = (Client *)instance;
     if (c == NULL || c->magic != ANIM_MAGIC) {
         return VIVA_ERR_INVALID_ARG;
@@ -367,7 +367,7 @@ VIVA_API VivaStatus VIVA_CALL viva_anim_set_bulk_skip(void *instance, uint32_t k
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_anim_set_probe(void *instance, uint32_t probe) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_anim_set_probe(void *instance, uint32_t probe) {
     Client *c = (Client *)instance;
     if (c == NULL || c->magic != ANIM_MAGIC) {
         return VIVA_ERR_INVALID_ARG;
@@ -378,7 +378,7 @@ VIVA_API VivaStatus VIVA_CALL viva_anim_set_probe(void *instance, uint32_t probe
 
 /* Calls VIVA_OP_ANIMATE with the context of the last draw after that draw
    returned; the host must refuse it as a stale context. */
-VIVA_API VivaStatus VIVA_CALL viva_anim_stale_animate(void *instance) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_anim_stale_animate(void *instance) {
     Client *c = (Client *)instance;
     if (c == NULL || c->magic != ANIM_MAGIC) {
         return VIVA_ERR_INVALID_ARG;
@@ -389,7 +389,7 @@ VIVA_API VivaStatus VIVA_CALL viva_anim_stale_animate(void *instance) {
     return c->stale_status;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_anim_reset_stats(void *instance) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_anim_reset_stats(void *instance) {
     Client *c = (Client *)instance;
     if (c == NULL || c->magic != ANIM_MAGIC) {
         return VIVA_ERR_INVALID_ARG;
@@ -411,7 +411,7 @@ VIVA_API VivaStatus VIVA_CALL viva_anim_reset_stats(void *instance) {
     return VIVA_OK;
 }
 
-VIVA_API int32_t VIVA_CALL viva_anim_stat(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_anim_stat(void *instance, uint32_t which) {
     Client *c = (Client *)instance;
     if (c == NULL || c->magic != ANIM_MAGIC) {
         return -1;
@@ -443,7 +443,7 @@ VIVA_API int32_t VIVA_CALL viva_anim_stat(void *instance, uint32_t which) {
     }
 }
 
-VIVA_API uint64_t VIVA_CALL viva_anim_last_elapsed(void *instance) {
+VIVA_PLUGIN_EXPORT uint64_t VIVA_CALL viva_anim_last_elapsed(void *instance) {
     Client *c = (Client *)instance;
     if (c == NULL || c->magic != ANIM_MAGIC) {
         return 0u;
@@ -451,7 +451,7 @@ VIVA_API uint64_t VIVA_CALL viva_anim_last_elapsed(void *instance) {
     return c->last_elapsed_ns;
 }
 
-VIVA_API uint64_t VIVA_CALL viva_anim_last_duration(void *instance) {
+VIVA_PLUGIN_EXPORT uint64_t VIVA_CALL viva_anim_last_duration(void *instance) {
     Client *c = (Client *)instance;
     if (c == NULL || c->magic != ANIM_MAGIC) {
         return 0u;
@@ -459,7 +459,7 @@ VIVA_API uint64_t VIVA_CALL viva_anim_last_duration(void *instance) {
     return c->last_duration_ns;
 }
 
-VIVA_API uint64_t VIVA_CALL viva_anim_elapsed_at(void *instance, uint32_t index) {
+VIVA_PLUGIN_EXPORT uint64_t VIVA_CALL viva_anim_elapsed_at(void *instance, uint32_t index) {
     Client *c = (Client *)instance;
     if (c == NULL || c->magic != ANIM_MAGIC || index >= (uint32_t)c->elapsed_log_count ||
         index >= ANIM_MAX_ELAPSED) {

@@ -740,7 +740,7 @@ static VivaStatus VIVA_CALL table_destroy(void *instance) {
 
 static VivaPlugin table_plugin;
 
-VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
                                                void **out_instance) {
     uint32_t major = (uint32_t)(host_abi & 0xffffu);
@@ -778,7 +778,7 @@ VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi,
 
 /* ---- host test controls ------------------------------------------------- */
 
-VIVA_API VivaStatus VIVA_CALL viva_table_set_scene(void *instance, uint32_t scene) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_table_set_scene(void *instance, uint32_t scene) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -787,7 +787,7 @@ VIVA_API VivaStatus VIVA_CALL viva_table_set_scene(void *instance, uint32_t scen
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_table_set_probe(void *instance, uint32_t probe) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_table_set_probe(void *instance, uint32_t probe) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -798,7 +798,7 @@ VIVA_API VivaStatus VIVA_CALL viva_table_set_probe(void *instance, uint32_t prob
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API int32_t VIVA_CALL viva_table_probe_count(void *instance) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_table_probe_count(void *instance) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return -1;
@@ -806,7 +806,7 @@ VIVA_API int32_t VIVA_CALL viva_table_probe_count(void *instance) {
     return (int32_t)c->probe_count;
 }
 
-VIVA_API int32_t VIVA_CALL viva_table_probe_status(void *instance, uint32_t index) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_table_probe_status(void *instance, uint32_t index) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL || index >= TABLE_PROBE_MAX) {
         return -1;
@@ -814,7 +814,7 @@ VIVA_API int32_t VIVA_CALL viva_table_probe_status(void *instance, uint32_t inde
     return (int32_t)c->probe_status[index];
 }
 
-VIVA_API uint32_t VIVA_CALL viva_table_probe_out_ok(void *instance) {
+VIVA_PLUGIN_EXPORT uint32_t VIVA_CALL viva_table_probe_out_ok(void *instance) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return 0u;
@@ -822,7 +822,7 @@ VIVA_API uint32_t VIVA_CALL viva_table_probe_out_ok(void *instance) {
     return c->probe_out_ok;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_table_set_reverse(void *instance, uint32_t reverse) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_table_set_reverse(void *instance, uint32_t reverse) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -831,7 +831,7 @@ VIVA_API VivaStatus VIVA_CALL viva_table_set_reverse(void *instance, uint32_t re
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_table_set_tick(void *instance, uint32_t tick) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_table_set_tick(void *instance, uint32_t tick) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -840,7 +840,7 @@ VIVA_API VivaStatus VIVA_CALL viva_table_set_tick(void *instance, uint32_t tick)
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_table_request_redraw(void *instance) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_table_request_redraw(void *instance) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -848,7 +848,7 @@ VIVA_API VivaStatus VIVA_CALL viva_table_request_redraw(void *instance) {
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API uint64_t VIVA_CALL viva_table_out(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT uint64_t VIVA_CALL viva_table_out(void *instance, uint32_t which) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return 0u;
@@ -889,7 +889,7 @@ VIVA_API uint64_t VIVA_CALL viva_table_out(void *instance, uint32_t which) {
     }
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_table_queue_select(void *instance, uint32_t mode, uint64_t row_key,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_table_queue_select(void *instance, uint32_t mode, uint64_t row_key,
                                                       int32_t row_index) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
@@ -908,7 +908,7 @@ VIVA_API VivaStatus VIVA_CALL viva_table_queue_select(void *instance, uint32_t m
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_table_queue_sort(void *instance, uint32_t direction, uint64_t column_key,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_table_queue_sort(void *instance, uint32_t direction, uint64_t column_key,
                                                     int32_t column_index) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
@@ -927,7 +927,7 @@ VIVA_API VivaStatus VIVA_CALL viva_table_queue_sort(void *instance, uint32_t dir
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_table_queue_focus(void *instance, uint32_t mode, uint64_t row_key,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_table_queue_focus(void *instance, uint32_t mode, uint64_t row_key,
                                                      int32_t row_index) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
@@ -946,7 +946,7 @@ VIVA_API VivaStatus VIVA_CALL viva_table_queue_focus(void *instance, uint32_t mo
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API uint64_t VIVA_CALL viva_table_seen(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT uint64_t VIVA_CALL viva_table_seen(void *instance, uint32_t which) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return 0u;
@@ -967,7 +967,7 @@ VIVA_API uint64_t VIVA_CALL viva_table_seen(void *instance, uint32_t which) {
     }
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_table_reset_seen(void *instance) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_table_reset_seen(void *instance) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -980,7 +980,7 @@ VIVA_API VivaStatus VIVA_CALL viva_table_reset_seen(void *instance) {
     return VIVA_OK;
 }
 
-VIVA_API int32_t VIVA_CALL viva_table_pending_status(void *instance) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_table_pending_status(void *instance) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return -1;
@@ -988,7 +988,7 @@ VIVA_API int32_t VIVA_CALL viva_table_pending_status(void *instance) {
     return c->pending_status;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_table_set_query(void *instance, uint64_t row_key, int32_t row_index) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_table_set_query(void *instance, uint64_t row_key, int32_t row_index) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -1001,7 +1001,7 @@ VIVA_API VivaStatus VIVA_CALL viva_table_set_query(void *instance, uint64_t row_
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_table_clear_query(void *instance) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_table_clear_query(void *instance) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -1010,7 +1010,7 @@ VIVA_API VivaStatus VIVA_CALL viva_table_clear_query(void *instance) {
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API int32_t VIVA_CALL viva_table_query_status(void *instance) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_table_query_status(void *instance) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return -1;
@@ -1018,7 +1018,7 @@ VIVA_API int32_t VIVA_CALL viva_table_query_status(void *instance) {
     return c->query_status;
 }
 
-VIVA_API uint32_t VIVA_CALL viva_table_query_chosen(void *instance) {
+VIVA_PLUGIN_EXPORT uint32_t VIVA_CALL viva_table_query_chosen(void *instance) {
     TableClient *c = (TableClient *)instance;
     if (c == NULL) {
         return 0u;
@@ -1026,7 +1026,7 @@ VIVA_API uint32_t VIVA_CALL viva_table_query_chosen(void *instance) {
     return c->query_chosen;
 }
 
-VIVA_API int32_t VIVA_CALL viva_table_stale_op(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_table_stale_op(void *instance, uint32_t which) {
     TableClient *c = (TableClient *)instance;
     VivaTableSelectArgs sel;
     VivaTableSortArgs sort;
