@@ -229,7 +229,7 @@ static VivaStatus VIVA_CALL client_destroy(void *instance) {
 
 static VivaPlugin client_plugin;
 
-VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
                                                void **out_instance) {
     uint32_t major = (uint32_t)(host_abi & 0xffffu);
@@ -269,7 +269,7 @@ VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi,
 
 /* ---- host test controls ------------------------------------------------- */
 
-VIVA_API VivaStatus VIVA_CALL viva_inv_set_scene(void *instance, uint32_t scene) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_inv_set_scene(void *instance, uint32_t scene) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -278,7 +278,7 @@ VIVA_API VivaStatus VIVA_CALL viva_inv_set_scene(void *instance, uint32_t scene)
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_inv_set_versions(void *instance, uint64_t version_a, uint64_t version_b) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_inv_set_versions(void *instance, uint64_t version_a, uint64_t version_b) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -290,7 +290,7 @@ VIVA_API VivaStatus VIVA_CALL viva_inv_set_versions(void *instance, uint64_t ver
 
 /* Bumps subtree A's content version and asks the host for a redraw through the
    plugin's own thread-safe request, so the host declares the slot again. */
-VIVA_API VivaStatus VIVA_CALL viva_inv_bump_a(void *instance, uint64_t version_a) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_inv_bump_a(void *instance, uint64_t version_a) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -299,7 +299,7 @@ VIVA_API VivaStatus VIVA_CALL viva_inv_bump_a(void *instance, uint64_t version_a
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_inv_bump_b(void *instance, uint64_t version_b) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_inv_bump_b(void *instance, uint64_t version_b) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -310,7 +310,7 @@ VIVA_API VivaStatus VIVA_CALL viva_inv_bump_b(void *instance, uint64_t version_b
 
 /* Calls VIVA_OP_MEMO with the context of the last draw after that draw has
    returned: the host must refuse it as a stale context. */
-VIVA_API VivaStatus VIVA_CALL viva_inv_stale_memo(void *instance) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_inv_stale_memo(void *instance) {
     Client *c = (Client *)instance;
     VivaMemoArgs m;
     if (c == NULL) {
@@ -324,7 +324,7 @@ VIVA_API VivaStatus VIVA_CALL viva_inv_stale_memo(void *instance) {
     return c->stale_memo_status;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_inv_reset_stats(void *instance) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_inv_reset_stats(void *instance) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -340,7 +340,7 @@ VIVA_API VivaStatus VIVA_CALL viva_inv_reset_stats(void *instance) {
     return VIVA_OK;
 }
 
-VIVA_API int32_t VIVA_CALL viva_inv_stat(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_inv_stat(void *instance, uint32_t which) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return -1;
@@ -364,7 +364,7 @@ VIVA_API int32_t VIVA_CALL viva_inv_stat(void *instance, uint32_t which) {
     }
 }
 
-VIVA_API int32_t VIVA_CALL viva_inv_status_count(void *instance) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_inv_status_count(void *instance) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return -1;
@@ -372,7 +372,7 @@ VIVA_API int32_t VIVA_CALL viva_inv_status_count(void *instance) {
     return (int32_t)(c->status_count < INV_MAX_STATUS ? c->status_count : INV_MAX_STATUS);
 }
 
-VIVA_API int32_t VIVA_CALL viva_inv_status(void *instance, uint32_t index) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_inv_status(void *instance, uint32_t index) {
     Client *c = (Client *)instance;
     if (c == NULL || index >= INV_MAX_STATUS || index >= (uint32_t)c->status_count) {
         return -1;

@@ -570,7 +570,7 @@ static VivaStatus VIVA_CALL client_destroy(void *instance) {
 
 static VivaPlugin client_plugin;
 
-VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
                                                void **out_instance) {
     uint32_t major = (uint32_t)(host_abi & 0xffffu);
@@ -608,7 +608,7 @@ VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi,
 
 /* ---- host test controls ------------------------------------------------- */
 
-VIVA_API VivaStatus VIVA_CALL viva_overlay_set_scene(void *instance, uint32_t scene, uint32_t probe) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_overlay_set_scene(void *instance, uint32_t scene, uint32_t probe) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -618,7 +618,7 @@ VIVA_API VivaStatus VIVA_CALL viva_overlay_set_scene(void *instance, uint32_t sc
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_overlay_set_open(void *instance, uint32_t which, uint32_t open) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_overlay_set_open(void *instance, uint32_t which, uint32_t open) {
     Client *c = (Client *)instance;
     if (c == NULL || which > 2u) {
         return VIVA_ERR_INVALID_ARG;
@@ -633,7 +633,7 @@ VIVA_API VivaStatus VIVA_CALL viva_overlay_set_open(void *instance, uint32_t whi
     return VIVA_OK;
 }
 
-VIVA_API int32_t VIVA_CALL viva_overlay_stat(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_overlay_stat(void *instance, uint32_t which) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return -1;
@@ -660,7 +660,7 @@ VIVA_API int32_t VIVA_CALL viva_overlay_stat(void *instance, uint32_t which) {
     }
 }
 
-VIVA_API int32_t VIVA_CALL viva_overlay_global(void *instance, uint32_t which, uint64_t unused) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_overlay_global(void *instance, uint32_t which, uint64_t unused) {
     (void)instance;
     (void)unused;
     switch (which) {
@@ -673,7 +673,7 @@ VIVA_API int32_t VIVA_CALL viva_overlay_global(void *instance, uint32_t which, u
     }
 }
 
-VIVA_API int32_t VIVA_CALL viva_overlay_probe_status(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_overlay_probe_status(void *instance, uint32_t which) {
     Client *c = (Client *)instance;
     if (c == NULL || which >= 24u) {
         return -1;
@@ -683,7 +683,7 @@ VIVA_API int32_t VIVA_CALL viva_overlay_probe_status(void *instance, uint32_t wh
 
 /* Replays an overlay call with the ctx of the last draw after the host has
    invalidated it; the host must refuse it with STALE_CTX. */
-VIVA_API int32_t VIVA_CALL viva_overlay_replay(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_overlay_replay(void *instance, uint32_t which) {
     Client *c = (Client *)instance;
     VivaCtx ctx;
     uint32_t state = 0u;

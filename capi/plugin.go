@@ -361,6 +361,9 @@ func (i *Instance) draw() error {
 	if s.rejectPendingTooltip() {
 		return errors.New("capi: tooltip was left pending when draw returned")
 	}
+	if s.rejectPendingDraw() {
+		return errors.New("capi: draw was left pending when draw returned")
+	}
 	if status != statusOK {
 		return fmt.Errorf("capi: plugin draw returned %s", Status(status))
 	}

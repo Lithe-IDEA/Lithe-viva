@@ -512,7 +512,7 @@ static VivaStatus VIVA_CALL client_destroy(void *instance) {
 
 static VivaPlugin client_plugin;
 
-VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
                                                void **out_instance) {
     uint32_t major = (uint32_t)(host_abi & 0xffffu);
@@ -554,7 +554,7 @@ VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi,
 
 /* ---- host test controls ------------------------------------------------- */
 
-VIVA_API VivaStatus VIVA_CALL viva_identity_set_scene(void *instance, uint32_t scene) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_identity_set_scene(void *instance, uint32_t scene) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -563,7 +563,7 @@ VIVA_API VivaStatus VIVA_CALL viva_identity_set_scene(void *instance, uint32_t s
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_identity_set_phase(void *instance, uint32_t phase) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_identity_set_phase(void *instance, uint32_t phase) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -572,13 +572,13 @@ VIVA_API VivaStatus VIVA_CALL viva_identity_set_phase(void *instance, uint32_t p
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_identity_reset_stats(void *instance) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_identity_reset_stats(void *instance) {
     (void)instance;
     reset_stats();
     return VIVA_OK;
 }
 
-VIVA_API int32_t VIVA_CALL viva_identity_status_count(void *instance) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_identity_status_count(void *instance) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return -1;
@@ -586,7 +586,7 @@ VIVA_API int32_t VIVA_CALL viva_identity_status_count(void *instance) {
     return (int32_t)(c->status_count < ID_MAX_STATUS ? c->status_count : ID_MAX_STATUS);
 }
 
-VIVA_API int32_t VIVA_CALL viva_identity_status(void *instance, uint32_t index) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_identity_status(void *instance, uint32_t index) {
     Client *c = (Client *)instance;
     if (c == NULL || index >= c->status_count || index >= ID_MAX_STATUS) {
         return -1;
@@ -594,7 +594,7 @@ VIVA_API int32_t VIVA_CALL viva_identity_status(void *instance, uint32_t index) 
     return (int32_t)c->status[index];
 }
 
-VIVA_API int32_t VIVA_CALL viva_identity_stat(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_identity_stat(void *instance, uint32_t which) {
     (void)instance;
     if (which == 0u) {
         return focus_total;

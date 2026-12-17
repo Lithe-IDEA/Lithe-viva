@@ -72,6 +72,10 @@ func apiLayout(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	return statusOK
 }
 
+// layoutContextLive reports whether ctx names a live layout callback context;
+// the custom layout line fills this in.
+func layoutContextLive(ctx uint64) bool { return false }
+
 // readLayoutArgs validates the struct size, the mask and every field the mask
 // names. Fields the mask leaves clear are never read, so a plugin may leave
 // them uninitialised.

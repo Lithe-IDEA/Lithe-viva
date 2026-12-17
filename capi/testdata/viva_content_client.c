@@ -925,7 +925,7 @@ static VivaStatus VIVA_CALL content_destroy(void *instance) {
 
 static VivaPlugin content_plugin;
 
-VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
                                                void **out_instance) {
     uint32_t major = (uint32_t)(host_abi & 0xffffu);
@@ -963,7 +963,7 @@ VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi,
 
 /* ---- host test controls ------------------------------------------------- */
 
-VIVA_API VivaStatus VIVA_CALL viva_content_set_scene(void *instance, uint32_t scene) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_content_set_scene(void *instance, uint32_t scene) {
     Content *c = (Content *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -972,7 +972,7 @@ VIVA_API VivaStatus VIVA_CALL viva_content_set_scene(void *instance, uint32_t sc
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_content_set_probe(void *instance, uint32_t probe) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_content_set_probe(void *instance, uint32_t probe) {
     Content *c = (Content *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -982,7 +982,7 @@ VIVA_API VivaStatus VIVA_CALL viva_content_set_probe(void *instance, uint32_t pr
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API int32_t VIVA_CALL viva_content_probe_status(void *instance, uint32_t index) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_content_probe_status(void *instance, uint32_t index) {
     Content *c = (Content *)instance;
     if (c == NULL || index >= CONTENT_PROBE_MAX) {
         return (int32_t)VIVA_ERR_INVALID_ARG;
@@ -990,7 +990,7 @@ VIVA_API int32_t VIVA_CALL viva_content_probe_status(void *instance, uint32_t in
     return (int32_t)c->probe_status[index];
 }
 
-VIVA_API int32_t VIVA_CALL viva_content_clicks(void *instance) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_content_clicks(void *instance) {
     Content *c = (Content *)instance;
     if (c == NULL) {
         return 0;
@@ -998,7 +998,7 @@ VIVA_API int32_t VIVA_CALL viva_content_clicks(void *instance) {
     return (int32_t)c->clicks;
 }
 
-VIVA_API uint32_t VIVA_CALL viva_content_clicked_last(void *instance) {
+VIVA_PLUGIN_EXPORT uint32_t VIVA_CALL viva_content_clicked_last(void *instance) {
     Content *c = (Content *)instance;
     if (c == NULL) {
         return 0u;
@@ -1006,7 +1006,7 @@ VIVA_API uint32_t VIVA_CALL viva_content_clicked_last(void *instance) {
     return c->clicked_last_frame;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_content_set_image_path(void *instance, const char *path) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_content_set_image_path(void *instance, const char *path) {
     Content *c = (Content *)instance;
     if (c == NULL || path == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -1017,7 +1017,7 @@ VIVA_API VivaStatus VIVA_CALL viva_content_set_image_path(void *instance, const 
     return viva_request_redraw(c->call, c->owner, c->generation);
 }
 
-VIVA_API uint64_t VIVA_CALL viva_content_image_handle(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT uint64_t VIVA_CALL viva_content_image_handle(void *instance, uint32_t which) {
     Content *c = (Content *)instance;
     if (c == NULL) {
         return 0u;
@@ -1025,7 +1025,7 @@ VIVA_API uint64_t VIVA_CALL viva_content_image_handle(void *instance, uint32_t w
     return which == 0u ? c->image_bytes_handle : c->image_path_handle;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_content_set_probe_previous_handle(void *instance, uint64_t handle) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_content_set_probe_previous_handle(void *instance, uint64_t handle) {
     Content *c = (Content *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;

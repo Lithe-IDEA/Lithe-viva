@@ -50,6 +50,7 @@ func apiParagraph(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 
 	}
 	layout, hasLayout := s.takeLayout()
 	style, hasStyle := s.takeStyle()
+	draw, hasDraw := s.takeDraw()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -86,6 +87,7 @@ func apiParagraph(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 
 	if hasStyle {
 		box = applyStyle(box, style)
 	}
+	box = s.applyDraw(box, draw, hasDraw)
 	stats.paragraph.Add(1)
 	return statusOK
 }
@@ -159,6 +161,7 @@ func apiIcon(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	}
 	layout, hasLayout := s.takeLayout()
 	style, hasStyle := s.takeStyle()
+	draw, hasDraw := s.takeDraw()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -191,6 +194,7 @@ func apiIcon(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	if hasStyle {
 		box = applyStyle(box, style)
 	}
+	box = s.applyDraw(box, draw, hasDraw)
 	stats.icon.Add(1)
 	return statusOK
 }
@@ -289,6 +293,7 @@ func apiButtonVariant(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int6
 	layout, hasLayout := s.takeLayout()
 	style, hasStyle := s.takeStyle()
 	tip, hasTip := s.takeTooltip()
+	draw, hasDraw := s.takeDraw()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -319,6 +324,7 @@ func apiButtonVariant(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int6
 	if button, code = s.applyFocus(button, key); code != statusOK {
 		return code
 	}
+	button = s.applyDraw(button, draw, hasDraw)
 	s.recordAnchor(key, button)
 	stats.buttonVariant.Add(1)
 	clicked := uint32(0)

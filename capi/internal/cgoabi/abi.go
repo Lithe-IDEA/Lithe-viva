@@ -44,6 +44,11 @@ func CallFour(fn uintptr, a, b, c, d uint64) int32 {
 	return int32(C.callFour(C.uintptr_t(fn), C.uint64_t(a), C.uint64_t(b), C.uint64_t(c), C.uint64_t(d)))
 }
 
+// CallFive invokes a C function pointer with five pointer-sized arguments.
+func CallFive(fn uintptr, a, b, c, d, e uint64) int32 {
+	return int32(C.callFive(C.uintptr_t(fn), C.uint64_t(a), C.uint64_t(b), C.uint64_t(c), C.uint64_t(d), C.uint64_t(e)))
+}
+
 // CallSix invokes a C function pointer with six pointer-sized arguments.
 func CallSix(fn uintptr, a, b, c, d, e, f uint64) int32 {
 	return int32(C.callSix(C.uintptr_t(fn), C.uint64_t(a), C.uint64_t(b), C.uint64_t(c), C.uint64_t(d), C.uint64_t(e), C.uint64_t(f)))

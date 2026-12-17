@@ -119,7 +119,7 @@ static VivaPlugin bench_memo_plugin = {
     bench_memo_destroy,
 };
 
-VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
                                                void **out_instance) {
     uint32_t major = (uint32_t)(host_abi & 0xffffu);
@@ -151,7 +151,7 @@ VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi,
 
 /* ---- benchmark controls ------------------------------------------------ */
 
-VIVA_API VivaStatus VIVA_CALL viva_bench_memo_configure(void *instance, uint32_t rows) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_bench_memo_configure(void *instance, uint32_t rows) {
     BenchMemo *b = (BenchMemo *)instance;
     if (b == NULL || rows == 0u || rows > BENCH_MEMO_MAX_ROWS) {
         return VIVA_ERR_INVALID_ARG;
@@ -160,7 +160,7 @@ VIVA_API VivaStatus VIVA_CALL viva_bench_memo_configure(void *instance, uint32_t
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_bench_memo_set_row(void *instance, uint64_t row, uint64_t version) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_bench_memo_set_row(void *instance, uint64_t row, uint64_t version) {
     BenchMemo *b = (BenchMemo *)instance;
     if (b == NULL || row >= b->rows) {
         return VIVA_ERR_INVALID_ARG;
@@ -169,7 +169,7 @@ VIVA_API VivaStatus VIVA_CALL viva_bench_memo_set_row(void *instance, uint64_t r
     return VIVA_OK;
 }
 
-VIVA_API VivaStatus VIVA_CALL viva_bench_memo_set_all(void *instance, uint64_t version) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_bench_memo_set_all(void *instance, uint64_t version) {
     BenchMemo *b = (BenchMemo *)instance;
     if (b == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -180,7 +180,7 @@ VIVA_API VivaStatus VIVA_CALL viva_bench_memo_set_all(void *instance, uint64_t v
     return VIVA_OK;
 }
 
-VIVA_API int32_t VIVA_CALL viva_bench_memo_row_runs(void *instance, uint32_t row) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_bench_memo_row_runs(void *instance, uint32_t row) {
     BenchMemo *b = (BenchMemo *)instance;
     if (b == NULL || row >= b->rows) {
         return -1;
@@ -188,7 +188,7 @@ VIVA_API int32_t VIVA_CALL viva_bench_memo_row_runs(void *instance, uint32_t row
     return b->row_runs[row];
 }
 
-VIVA_API int32_t VIVA_CALL viva_bench_memo_total_runs(void *instance) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_bench_memo_total_runs(void *instance) {
     BenchMemo *b = (BenchMemo *)instance;
     return b == NULL ? -1 : b->total_runs;
 }

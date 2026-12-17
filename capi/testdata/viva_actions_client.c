@@ -535,7 +535,7 @@ static VivaStatus VIVA_CALL client_destroy(void *instance) {
 
 static VivaPlugin client_plugin;
 
-VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
                                                void **out_instance) {
     uint32_t major = (uint32_t)(host_abi & 0xffffu);
@@ -573,7 +573,7 @@ VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi,
 
 /* ---- host test controls ------------------------------------------------- */
 
-VIVA_API VivaStatus VIVA_CALL viva_actions_set_scene(void *instance, uint32_t scene, uint32_t flags) {
+VIVA_PLUGIN_EXPORT VivaStatus VIVA_CALL viva_actions_set_scene(void *instance, uint32_t scene, uint32_t flags) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return VIVA_ERR_INVALID_ARG;
@@ -583,7 +583,7 @@ VIVA_API VivaStatus VIVA_CALL viva_actions_set_scene(void *instance, uint32_t sc
     return VIVA_OK;
 }
 
-VIVA_API int32_t VIVA_CALL viva_actions_stat(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_actions_stat(void *instance, uint32_t which) {
     Client *c = (Client *)instance;
     if (c == NULL) {
         return -1;
@@ -607,7 +607,7 @@ VIVA_API int32_t VIVA_CALL viva_actions_stat(void *instance, uint32_t which) {
     }
 }
 
-VIVA_API int32_t VIVA_CALL viva_actions_global(void *instance, uint32_t which, uint64_t unused) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_actions_global(void *instance, uint32_t which, uint64_t unused) {
     (void)instance;
     (void)unused;
     switch (which) {
@@ -619,7 +619,7 @@ VIVA_API int32_t VIVA_CALL viva_actions_global(void *instance, uint32_t which, u
     }
 }
 
-VIVA_API int32_t VIVA_CALL viva_actions_probe_status(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_actions_probe_status(void *instance, uint32_t which) {
     Client *c = (Client *)instance;
     if (c == NULL || which >= 32u) {
         return -1;
@@ -627,7 +627,7 @@ VIVA_API int32_t VIVA_CALL viva_actions_probe_status(void *instance, uint32_t wh
     return (int32_t)c->probe_status[which];
 }
 
-VIVA_API int32_t VIVA_CALL viva_actions_last_byte(void *instance, uint32_t index) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_actions_last_byte(void *instance, uint32_t index) {
     Client *c = (Client *)instance;
     if (c == NULL || index >= c->last_len || index >= (uint32_t)sizeof c->last_data) {
         return -1;
@@ -637,7 +637,7 @@ VIVA_API int32_t VIVA_CALL viva_actions_last_byte(void *instance, uint32_t index
 
 /* Replays a shortcut or drag call with the ctx of the last draw after the host
    has invalidated it; the host must refuse it with STALE_CTX. */
-VIVA_API int32_t VIVA_CALL viva_actions_replay(void *instance, uint32_t which) {
+VIVA_PLUGIN_EXPORT int32_t VIVA_CALL viva_actions_replay(void *instance, uint32_t which) {
     Client *c = (Client *)instance;
     VivaCtx ctx;
     VivaStr chord = SPAN("s");
