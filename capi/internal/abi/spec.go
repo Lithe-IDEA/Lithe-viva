@@ -559,6 +559,34 @@ var Whitelist = Spec{
 				{Package: "github.com/vivaui/viva/base", Symbol: "Box", Method: "Changed", Results: []string{"bool"}},
 			},
 		},
+		{
+			Name:      "ClipboardSet",
+			Const:     "VIVA_OP_CLIPBOARD_SET",
+			Code:      135,
+			Args:      "VivaClipboardArgs",
+			Ownership: "args and text are borrowed for the call only; the host copies the text",
+			Callback:  "none",
+			Dispatch:  "apiClipboardSet(ctx, args, callerThread)",
+			Doc:       "Writes UTF-8 text to the page host's clipboard; VIVA_ERR_NOT_ACTIVE when the host offers no clipboard.",
+			Targets: []Target{
+				{Package: "github.com/vivaui/viva/ui", Symbol: "SetClipboardText", Params: []string{"string"}, Results: []string{"error"}},
+				{Package: "github.com/vivaui/viva/base", Symbol: "Page", Method: "Clipboard", Results: []string{"github.com/vivaui/viva/window.Clipboard"}},
+			},
+		},
+		{
+			Name:      "ClipboardGet",
+			Const:     "VIVA_OP_CLIPBOARD_GET",
+			Code:      136,
+			Args:      "VivaClipboardArgs",
+			Out:       "VivaClipboardText *",
+			Ownership: "args are borrowed for the call; out.value is host-owned UTF-8 memory valid only until the call returns and must be read or copied before returning",
+			Callback:  "none",
+			Dispatch:  "apiClipboardGet(ctx, args, out, callerThread)",
+			Doc:       "Reads the page host's clipboard text into a borrowed span; VIVA_ERR_NOT_ACTIVE when the host offers no clipboard.",
+			Targets: []Target{
+				{Package: "github.com/vivaui/viva/base", Symbol: "Page", Method: "Clipboard", Results: []string{"github.com/vivaui/viva/window.Clipboard"}},
+			},
+		},
 	},
 	Structs: []Struct{
 		{
@@ -1380,6 +1408,30 @@ var Whitelist = Spec{
 				{Name: "reserved", CDecl: "uint32_t reserved", GoName: "Reserved", GoType: "uint32", Size: 4, Align: 4, Ownership: "must be zero", Doc: "reserved"},
 				{Name: "owner", CDecl: "uint64_t owner", GoName: "Owner", GoType: "uint64", Size: 8, Align: 8, Ownership: "value; the stable token given to viva_plugin_open", Doc: "stable owner token"},
 				{Name: "generation", CDecl: "uint64_t generation", GoName: "Generation", GoType: "uint64", Size: 8, Align: 8, Ownership: "value; the generation given to viva_plugin_open", Doc: "lifecycle generation"},
+			},
+		},
+		{
+			Name:      "VivaClipboardArgs",
+			GoName:    "clipboardArgsC",
+			Ownership: "args and text are borrowed for the call only; the host copies the text",
+			Doc:       "Arguments of VIVA_OP_CLIPBOARD_SET and VIVA_OP_CLIPBOARD_GET.",
+			Size:      16,
+			Fields: []Field{
+				{Name: "size", CDecl: "uint32_t size", GoName: "Size", GoType: "uint32", Size: 4, Align: 4, Ownership: "caller sets sizeof(VivaClipboardArgs)", Doc: "sizeof(VivaClipboardArgs)"},
+				{Name: "reserved", CDecl: "uint32_t reserved", GoName: "Reserved", GoType: "uint32", Size: 4, Align: 4, Ownership: "must be zero", Doc: "reserved"},
+				{Name: "text", CDecl: "const VivaStr *text", GoName: "Text", GoType: "uintptr", Size: 8, Align: 8, Ownership: "borrowed for the call only; host copies the bytes; NULL writes the empty string", Doc: "text to write, or NULL"},
+			},
+		},
+		{
+			Name:      "VivaClipboardText",
+			GoName:    "clipboardTextC",
+			Ownership: "out.value points to host-owned UTF-8 memory valid only until the declaring call returns; the plugin must read or copy it before returning and must not retain the pointer across calls",
+			Doc:       "Clipboard text written by VIVA_OP_CLIPBOARD_GET; the span is borrowed for the call only.",
+			Size:      24,
+			Fields: []Field{
+				{Name: "size", CDecl: "uint32_t size", GoName: "Size", GoType: "uint32", Size: 4, Align: 4, Ownership: "caller sets sizeof(VivaClipboardText)", Doc: "sizeof(VivaClipboardText)"},
+				{Name: "reserved", CDecl: "uint32_t reserved", GoName: "Reserved", GoType: "uint32", Size: 4, Align: 4, Ownership: "must be zero", Doc: "reserved"},
+				{Name: "value", CDecl: "VivaStr value", GoName: "Value", GoType: "strC", Size: 16, Align: 8, Ownership: "host-owned; valid only until the declaring call returns", Doc: "clipboard text (borrowed)"},
 			},
 		},
 		{

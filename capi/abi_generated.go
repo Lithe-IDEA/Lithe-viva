@@ -325,6 +325,18 @@ type choiceArgsC struct {
 	Generation  uint64
 }
 
+type clipboardArgsC struct {
+	Size     uint32
+	Reserved uint32
+	Text     uintptr
+}
+
+type clipboardTextC struct {
+	Size     uint32
+	Reserved uint32
+	Value    strC
+}
+
 type choiceStateC struct {
 	Size     uint32
 	Flags    uint32
@@ -543,6 +555,14 @@ const (
 	abiOffsetVivaChoiceArgsReserved          = 44
 	abiOffsetVivaChoiceArgsOwner             = 48
 	abiOffsetVivaChoiceArgsGeneration        = 56
+	abiSizeVivaClipboardArgs                 = 16
+	abiOffsetVivaClipboardArgsSize           = 0
+	abiOffsetVivaClipboardArgsReserved       = 4
+	abiOffsetVivaClipboardArgsText           = 8
+	abiSizeVivaClipboardText                 = 24
+	abiOffsetVivaClipboardTextSize           = 0
+	abiOffsetVivaClipboardTextReserved       = 4
+	abiOffsetVivaClipboardTextValue          = 8
 	abiSizeVivaChoiceState                   = 16
 	abiOffsetVivaChoiceStateSize             = 0
 	abiOffsetVivaChoiceStateFlags            = 4
@@ -949,6 +969,22 @@ var (
 	_ [int(unsafe.Offsetof(choiceArgsC{}.Owner)) - abiOffsetVivaChoiceArgsOwner]struct{}
 	_ [abiOffsetVivaChoiceArgsGeneration - int(unsafe.Offsetof(choiceArgsC{}.Generation))]struct{}
 	_ [int(unsafe.Offsetof(choiceArgsC{}.Generation)) - abiOffsetVivaChoiceArgsGeneration]struct{}
+	_ [abiSizeVivaClipboardArgs - int(unsafe.Sizeof(clipboardArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(clipboardArgsC{})) - abiSizeVivaClipboardArgs]struct{}
+	_ [abiOffsetVivaClipboardArgsSize - int(unsafe.Offsetof(clipboardArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(clipboardArgsC{}.Size)) - abiOffsetVivaClipboardArgsSize]struct{}
+	_ [abiOffsetVivaClipboardArgsReserved - int(unsafe.Offsetof(clipboardArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(clipboardArgsC{}.Reserved)) - abiOffsetVivaClipboardArgsReserved]struct{}
+	_ [abiOffsetVivaClipboardArgsText - int(unsafe.Offsetof(clipboardArgsC{}.Text))]struct{}
+	_ [int(unsafe.Offsetof(clipboardArgsC{}.Text)) - abiOffsetVivaClipboardArgsText]struct{}
+	_ [abiSizeVivaClipboardText - int(unsafe.Sizeof(clipboardTextC{}))]struct{}
+	_ [int(unsafe.Sizeof(clipboardTextC{})) - abiSizeVivaClipboardText]struct{}
+	_ [abiOffsetVivaClipboardTextSize - int(unsafe.Offsetof(clipboardTextC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(clipboardTextC{}.Size)) - abiOffsetVivaClipboardTextSize]struct{}
+	_ [abiOffsetVivaClipboardTextReserved - int(unsafe.Offsetof(clipboardTextC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(clipboardTextC{}.Reserved)) - abiOffsetVivaClipboardTextReserved]struct{}
+	_ [abiOffsetVivaClipboardTextValue - int(unsafe.Offsetof(clipboardTextC{}.Value))]struct{}
+	_ [int(unsafe.Offsetof(clipboardTextC{}.Value)) - abiOffsetVivaClipboardTextValue]struct{}
 	_ [abiSizeVivaChoiceState - int(unsafe.Sizeof(choiceStateC{}))]struct{}
 	_ [int(unsafe.Sizeof(choiceStateC{})) - abiSizeVivaChoiceState]struct{}
 	_ [abiOffsetVivaChoiceStateSize - int(unsafe.Offsetof(choiceStateC{}.Size))]struct{}

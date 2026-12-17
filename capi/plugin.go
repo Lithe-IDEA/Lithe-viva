@@ -79,7 +79,12 @@ type Instance struct {
 	// plugin declares. They are UI-thread state during a draw and cleared when
 	// the slot drains, so a disabled plugin never keeps an editor or its text.
 	formMu sync.Mutex
-	forms  map[string]*formCell
+	// clipboardScratch backs the borrowed span written by VIVA_OP_CLIPBOARD_GET.
+	// It is retained on the UI thread until the next read or the slot drains so
+	// the pointer stays valid after the declaring call returns.
+	clipboardScratch string
+
+	forms map[string]*formCell
 }
 
 var (

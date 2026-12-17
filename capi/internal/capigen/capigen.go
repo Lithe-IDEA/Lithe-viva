@@ -582,6 +582,13 @@ static inline VivaStatus viva_combobox(VivaCall call, VivaCtx ctx, const VivaCho
     return call(ctx, VIVA_OP_COMBOBOX, input, state);
 }
 
+static inline VivaStatus viva_clipboard_set(VivaCall call, VivaCtx ctx, const VivaClipboardArgs *clip) {
+    return call(ctx, VIVA_OP_CLIPBOARD_SET, clip, NULL);
+}
+
+static inline VivaStatus viva_clipboard_get(VivaCall call, VivaCtx ctx, const VivaClipboardArgs *clip, VivaClipboardText *out) {
+    return call(ctx, VIVA_OP_CLIPBOARD_GET, clip, out);
+}
 
 static inline VivaStatus viva_after(VivaCall call, uint64_t owner, uint64_t generation,
                                     VivaDeferredCallback callback, void *user, uint64_t *token) {

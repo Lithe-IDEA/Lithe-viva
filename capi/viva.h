@@ -449,6 +449,10 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_OP_SELECT 133u
 /* Declares a Combobox over option labels and writes the chosen option index, focus and changed state. */
 #define VIVA_OP_COMBOBOX 134u
+/* Writes UTF-8 text to the page host's clipboard; VIVA_ERR_NOT_ACTIVE when the host offers no clipboard. */
+#define VIVA_OP_CLIPBOARD_SET 135u
+/* Reads the page host's clipboard text into a borrowed span; VIVA_ERR_NOT_ACTIVE when the host offers no clipboard. */
+#define VIVA_OP_CLIPBOARD_GET 136u
 
 /* The one host entry: every declaration goes through it.
    out is the operation's result, or NULL. */
@@ -736,6 +740,20 @@ typedef struct VivaChoiceArgs {
     uint64_t generation; /* lifecycle generation */
 } VivaChoiceArgs;
 
+/* Arguments of VIVA_OP_CLIPBOARD_SET and VIVA_OP_CLIPBOARD_GET. */
+typedef struct VivaClipboardArgs {
+    uint32_t size; /* sizeof(VivaClipboardArgs) */
+    uint32_t reserved; /* reserved */
+    const VivaStr *text; /* text to write, or NULL */
+} VivaClipboardArgs;
+
+/* Clipboard text written by VIVA_OP_CLIPBOARD_GET; the span is borrowed for the call only. */
+typedef struct VivaClipboardText {
+    uint32_t size; /* sizeof(VivaClipboardText) */
+    uint32_t reserved; /* reserved */
+    VivaStr value; /* clipboard text (borrowed) */
+} VivaClipboardText;
+
 /* Choice state written by VIVA_OP_CHECKBOX, VIVA_OP_SWITCH, VIVA_OP_RADIO_GROUP, VIVA_OP_SELECT and VIVA_OP_COMBOBOX. */
 typedef struct VivaChoiceState {
     uint32_t size; /* sizeof(VivaChoiceState) */
@@ -911,6 +929,13 @@ static inline VivaStatus viva_combobox(VivaCall call, VivaCtx ctx, const VivaCho
     return call(ctx, VIVA_OP_COMBOBOX, input, state);
 }
 
+static inline VivaStatus viva_clipboard_set(VivaCall call, VivaCtx ctx, const VivaClipboardArgs *clip) {
+    return call(ctx, VIVA_OP_CLIPBOARD_SET, clip, NULL);
+}
+
+static inline VivaStatus viva_clipboard_get(VivaCall call, VivaCtx ctx, const VivaClipboardArgs *clip, VivaClipboardText *out) {
+    return call(ctx, VIVA_OP_CLIPBOARD_GET, clip, out);
+}
 
 static inline VivaStatus viva_after(VivaCall call, uint64_t owner, uint64_t generation,
                                     VivaDeferredCallback callback, void *user, uint64_t *token) {
@@ -1123,6 +1148,14 @@ VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, count) == 40, "VivaChoiceArgs.count"
 VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, reserved) == 44, "VivaChoiceArgs.reserved");
 VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, owner) == 48, "VivaChoiceArgs.owner");
 VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, generation) == 56, "VivaChoiceArgs.generation");
+VIVA_STATIC_ASSERT(sizeof(VivaClipboardArgs) == 16, "VivaClipboardArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaClipboardArgs, size) == 0, "VivaClipboardArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaClipboardArgs, reserved) == 4, "VivaClipboardArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaClipboardArgs, text) == 8, "VivaClipboardArgs.text");
+VIVA_STATIC_ASSERT(sizeof(VivaClipboardText) == 24, "VivaClipboardText size");
+VIVA_STATIC_ASSERT(offsetof(VivaClipboardText, size) == 0, "VivaClipboardText.size");
+VIVA_STATIC_ASSERT(offsetof(VivaClipboardText, reserved) == 4, "VivaClipboardText.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaClipboardText, value) == 8, "VivaClipboardText.value");
 VIVA_STATIC_ASSERT(sizeof(VivaChoiceState) == 16, "VivaChoiceState size");
 VIVA_STATIC_ASSERT(offsetof(VivaChoiceState, size) == 0, "VivaChoiceState.size");
 VIVA_STATIC_ASSERT(offsetof(VivaChoiceState, flags) == 4, "VivaChoiceState.flags");

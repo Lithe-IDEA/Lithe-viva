@@ -38,6 +38,8 @@ const (
 	opRadioGroup    = uint32(132)
 	opSelect        = uint32(133)
 	opCombobox      = uint32(134)
+	opClipboardSet  = uint32(135)
+	opClipboardGet  = uint32(136)
 )
 
 // dispatch is the one entry a plugin calls for everything it declares. Both
@@ -107,6 +109,10 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiSelect(ctx, args, out, callerThread)
 	case opCombobox:
 		return apiCombobox(ctx, args, out, callerThread)
+	case opClipboardSet:
+		return apiClipboardSet(ctx, args, callerThread)
+	case opClipboardGet:
+		return apiClipboardGet(ctx, args, out, callerThread)
 	default:
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg

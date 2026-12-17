@@ -39,6 +39,13 @@ typedef struct FormsTextDesc {
     uint32_t reserved;
 } FormsTextDesc;
 
+typedef struct FormsClipDesc {
+    uint32_t cap;
+    uint32_t len;
+    char *buf;
+    uint32_t reserved;
+} FormsClipDesc;
+
 typedef struct Client {
     VivaCall call;
     uint64_t owner;
@@ -60,6 +67,13 @@ typedef struct Client {
     uint32_t choice_out_flags[FORMS_CHOICE_SLOTS];
     uint32_t choice_declared;
     uint32_t choice_changed_seen;
+
+    uint32_t clip_action;
+    uint32_t clip_len;
+    char clip_text[512];
+    VivaStatus clip_status;
+    uint32_t clip_result_len;
+    char clip_result[512];
 } Client;
 
 static int submit_events;
@@ -286,6 +300,38 @@ static VivaStatus run_probe(Client *c, VivaCtx ctx) {
         st = viva_text_field(c->call, ctx, &a, NULL);
     } else if ((c->probe & 1024u) != 0u) {
         st = viva_text_field(c->call, ctx, NULL, &out);
+    } else if ((c->probe & 1048576u) != 0u) {
+        VivaClipboardArgs ca;
+        memset(&ca, 0, sizeof ca);
+        ca.size = (uint32_t)sizeof ca - 1u;
+        st = viva_clipboard_set(c->call, ctx, &ca);
+    } else if ((c->probe & 2097152u) != 0u) {
+        VivaClipboardArgs ca;
+        memset(&ca, 0, sizeof ca);
+        ca.size = (uint32_t)sizeof ca;
+        ca.reserved = 1u;
+        st = viva_clipboard_set(c->call, ctx, &ca);
+    } else if ((c->probe & 4194304u) != 0u) {
+        VivaClipboardArgs ca;
+        VivaClipboardText co;
+        memset(&ca, 0, sizeof ca);
+        memset(&co, 0, sizeof co);
+        ca.size = (uint32_t)sizeof ca;
+        co.size = (uint32_t)sizeof co - 1u;
+        st = viva_clipboard_get(c->call, ctx, &ca, &co);
+    } else if ((c->probe & 8388608u) != 0u) {
+        VivaClipboardArgs ca;
+        memset(&ca, 0, sizeof ca);
+        ca.size = (uint32_t)sizeof ca;
+        st = viva_clipboard_get(c->call, ctx, &ca, NULL);
+    } else if ((c->probe & 16777216u) != 0u) {
+        VivaClipboardArgs ca;
+        VivaStr huge = SPAN("x");
+        memset(&ca, 0, sizeof ca);
+        ca.size = (uint32_t)sizeof ca;
+        huge.len = 65536u + 1u;
+        ca.text = &huge;
+        st = viva_clipboard_set(c->call, ctx, &ca);
     } else {
         VivaChoiceArgs ca;
         VivaChoiceState cout;
@@ -334,6 +380,41 @@ static VivaStatus run_probe(Client *c, VivaCtx ctx) {
     return st;
 }
 
+static void run_clipboard(Client *c, VivaCtx ctx) {
+    VivaClipboardArgs a;
+    VivaStr text;
+    if (c->clip_action == 0u) {
+        return;
+    }
+    memset(&a, 0, sizeof a);
+    a.size = (uint32_t)sizeof a;
+    if (c->clip_action == 1u) {
+        text.data = c->clip_text;
+        text.len = c->clip_len;
+        text.reserved = 0u;
+        a.text = &text;
+        c->clip_status = viva_clipboard_set(c->call, ctx, &a);
+    } else if (c->clip_action == 2u) {
+        VivaClipboardText out;
+        memset(&out, 0, sizeof out);
+        out.size = (uint32_t)sizeof out;
+        c->clip_status = viva_clipboard_get(c->call, ctx, &a, &out);
+        if (c->clip_status == VIVA_OK) {
+            uint32_t n = out.value.len;
+            uint32_t copy = n;
+            if (copy > (uint32_t)sizeof c->clip_result - 1u) {
+                copy = (uint32_t)sizeof c->clip_result - 1u;
+            }
+            if (copy > 0u && out.value.data != NULL) {
+                memcpy(c->clip_result, out.value.data, copy);
+            }
+            c->clip_result[copy] = '\0';
+            c->clip_result_len = n;
+        }
+    }
+    c->clip_action = 0u;
+}
+
 static VivaStatus VIVA_CALL client_draw(VivaCtx ctx, void *instance) {
     Client *c = (Client *)instance;
     VivaStr display = SPAN("Display name");
@@ -349,6 +430,7 @@ static VivaStatus VIVA_CALL client_draw(VivaCtx ctx, void *instance) {
         c->probe_status = run_probe(c, ctx);
         return VIVA_OK;
     }
+    run_clipboard(c, ctx);
     if (c->scene == 0u) {
         st = declare_text(c, ctx, 0u, 1u, 0, &display, &display_ph, 1);
         if (st != VIVA_OK) {
@@ -377,6 +459,35 @@ static VivaStatus VIVA_CALL client_draw(VivaCtx ctx, void *instance) {
         st = declare_choice(c, ctx, 3u, 4u, 3, &interval, &pick, select_opts, 3u, 0u);
         if (st != VIVA_OK) return st;
         st = declare_choice(c, ctx, 4u, 5u, 4, &theme, &pick, combo_opts, 3u, 0u);
+        if (st != VIVA_OK) return st;
+    } else if (c->scene == 2u) {
+        VivaStr name = SPAN("Display name");
+        VivaStr name_ph = SPAN("Your name");
+        VivaStr bio = SPAN("Bio");
+        VivaStr bio_ph = SPAN("Say hi");
+        VivaStr enable = SPAN("Enable sync");
+        VivaStr auto_save = SPAN("Auto save");
+        VivaStr appearance = SPAN("Appearance");
+        VivaStr interval = SPAN("Interval");
+        VivaStr theme = SPAN("Theme");
+        VivaStr pick = SPAN("Pick one");
+        VivaStr pick_theme = SPAN("Pick theme");
+        VivaStr radio_opts[3] = {SPAN("Light"), SPAN("Dark"), SPAN("System")};
+        VivaStr select_opts[3] = {SPAN("Daily"), SPAN("Weekly"), SPAN("Monthly")};
+        VivaStr combo_opts[3] = {SPAN("Follow system"), SPAN("Always light"), SPAN("Always dark")};
+        st = declare_text(c, ctx, 0u, 1u, 0, &name, &name_ph, 1);
+        if (st != VIVA_OK) return st;
+        st = declare_text(c, ctx, 1u, 2u, 1, &bio, &bio_ph, 0);
+        if (st != VIVA_OK) return st;
+        st = declare_choice(c, ctx, 0u, 3u, 0, &enable, NULL, NULL, 0u, 0u);
+        if (st != VIVA_OK) return st;
+        st = declare_choice(c, ctx, 1u, 4u, 1, &auto_save, NULL, NULL, 0u, 0u);
+        if (st != VIVA_OK) return st;
+        st = declare_choice(c, ctx, 2u, 5u, 2, &appearance, NULL, radio_opts, 3u, 0u);
+        if (st != VIVA_OK) return st;
+        st = declare_choice(c, ctx, 3u, 6u, 3, &interval, &pick, select_opts, 3u, 0u);
+        if (st != VIVA_OK) return st;
+        st = declare_choice(c, ctx, 4u, 7u, 4, &theme, &pick_theme, combo_opts, 3u, 0u);
         if (st != VIVA_OK) return st;
     }
     return VIVA_OK;
@@ -495,6 +606,57 @@ VIVA_API int32_t VIVA_CALL viva_forms_choice(void *instance, uint32_t which, uin
     case 3: return (int32_t)((c->choice_changed_seen >> which) & 1u);
     default: return -1;
     }
+}
+
+VIVA_API VivaStatus VIVA_CALL viva_forms_clipboard_request(void *instance, uint32_t action, void *desc_ptr) {
+    Client *c = (Client *)instance;
+    FormsClipDesc *d = (FormsClipDesc *)desc_ptr;
+    if (c == NULL || action < 1u || action > 2u) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    if (action == 1u) {
+        if (d == NULL || d->len > (uint32_t)sizeof c->clip_text) {
+            return VIVA_ERR_INVALID_ARG;
+        }
+        if (d->len > 0u && d->buf == NULL) {
+            return VIVA_ERR_INVALID_ARG;
+        }
+        if (d->len > 0u) {
+            memcpy(c->clip_text, d->buf, d->len);
+        }
+        c->clip_len = d->len;
+    }
+    c->clip_status = VIVA_OK;
+    c->clip_result_len = 0u;
+    c->clip_result[0] = '\0';
+    c->clip_action = action;
+    return VIVA_OK;
+}
+
+VIVA_API int32_t VIVA_CALL viva_forms_clipboard_result(void *instance, void *desc_ptr) {
+    Client *c = (Client *)instance;
+    FormsClipDesc *d = (FormsClipDesc *)desc_ptr;
+    uint32_t copy;
+    if (c == NULL) {
+        return (int32_t)VIVA_ERR_INVALID_ARG;
+    }
+    if (d != NULL) {
+        copy = c->clip_result_len;
+        if (copy > (uint32_t)sizeof c->clip_result - 1u) {
+            copy = (uint32_t)sizeof c->clip_result - 1u;
+        }
+        if (d->buf != NULL && d->cap > 0u) {
+            if (copy >= d->cap) {
+                copy = d->cap - 1u;
+            }
+            if (copy > 0u) {
+                memcpy(d->buf, c->clip_result, copy);
+            }
+            d->buf[copy] = '\0';
+        }
+        d->len = c->clip_result_len;
+    }
+    return (int32_t)c->clip_status;
 }
 
 VIVA_API VivaStatus VIVA_CALL viva_forms_reset_stats(void *instance) {
