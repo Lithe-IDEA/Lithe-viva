@@ -295,6 +295,13 @@ func (s *scope) formKey(key uint32) string {
 	return out + s.elementKeyLabel(key)
 }
 
+// setIdentityKey names the next declared element under a string unique to the
+// slot: used for the options of a RadioGroup, which are not capi controls.
+func (s *scope) setIdentityKey(name string) {
+	s.dropKey()
+	ui.Key(s.inst.mountKey + ":" + name)
+}
+
 func (s *scope) pushPath(part string) { s.path = append(s.path, part) }
 
 func (s *scope) popPath() {

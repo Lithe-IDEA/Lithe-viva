@@ -33,6 +33,11 @@ const (
 	opCancelAfter   = uint32(68)
 	opTextField     = uint32(128)
 	opTextArea      = uint32(129)
+	opCheckbox      = uint32(130)
+	opSwitch        = uint32(131)
+	opRadioGroup    = uint32(132)
+	opSelect        = uint32(133)
+	opCombobox      = uint32(134)
 )
 
 // dispatch is the one entry a plugin calls for everything it declares. Both
@@ -92,6 +97,16 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiTextField(ctx, args, out, callerThread)
 	case opTextArea:
 		return apiTextArea(ctx, args, out, callerThread)
+	case opCheckbox:
+		return apiCheckbox(ctx, args, out, callerThread)
+	case opSwitch:
+		return apiSwitch(ctx, args, out, callerThread)
+	case opRadioGroup:
+		return apiRadioGroup(ctx, args, out, callerThread)
+	case opSelect:
+		return apiSelect(ctx, args, out, callerThread)
+	case opCombobox:
+		return apiCombobox(ctx, args, out, callerThread)
 	default:
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg

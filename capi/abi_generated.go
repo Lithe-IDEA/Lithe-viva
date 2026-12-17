@@ -60,6 +60,14 @@ const (
 	modifierAlt          = uint32(4)
 	modifierMeta         = uint32(8)
 	roleMax              = uint32(23)
+	choiceDisabled       = uint32(1)
+	choiceInvalid        = uint32(2)
+	choiceSetValue       = uint32(4)
+	choiceClearable      = uint32(8)
+	choiceArgsMaskAll    = uint32(15)
+	choiceFocused        = uint32(1)
+	choiceChanged        = uint32(2)
+	choiceChecked        = uint32(4)
 	inputDisabled        = uint32(1)
 	inputReadOnly        = uint32(2)
 	inputSecure          = uint32(4)
@@ -303,6 +311,27 @@ type textInputArgsC struct {
 	Generation     uint64
 }
 
+type choiceArgsC struct {
+	Size        uint32
+	Key         uint32
+	Flags       uint32
+	Value       int32
+	Label       uintptr
+	Placeholder uintptr
+	Options     uintptr
+	Count       uint32
+	Reserved    uint32
+	Owner       uint64
+	Generation  uint64
+}
+
+type choiceStateC struct {
+	Size     uint32
+	Flags    uint32
+	Value    int32
+	Reserved uint32
+}
+
 type inputStateC struct {
 	Size             uint32
 	Flags            uint32
@@ -502,6 +531,23 @@ const (
 	abiOffsetVivaTextInputArgsCancelUser     = 72
 	abiOffsetVivaTextInputArgsOwner          = 80
 	abiOffsetVivaTextInputArgsGeneration     = 88
+	abiSizeVivaChoiceArgs                    = 64
+	abiOffsetVivaChoiceArgsSize              = 0
+	abiOffsetVivaChoiceArgsKey               = 4
+	abiOffsetVivaChoiceArgsFlags             = 8
+	abiOffsetVivaChoiceArgsValue             = 12
+	abiOffsetVivaChoiceArgsLabel             = 16
+	abiOffsetVivaChoiceArgsPlaceholder       = 24
+	abiOffsetVivaChoiceArgsOptions           = 32
+	abiOffsetVivaChoiceArgsCount             = 40
+	abiOffsetVivaChoiceArgsReserved          = 44
+	abiOffsetVivaChoiceArgsOwner             = 48
+	abiOffsetVivaChoiceArgsGeneration        = 56
+	abiSizeVivaChoiceState                   = 16
+	abiOffsetVivaChoiceStateSize             = 0
+	abiOffsetVivaChoiceStateFlags            = 4
+	abiOffsetVivaChoiceStateValue            = 8
+	abiOffsetVivaChoiceStateReserved         = 12
 	abiSizeVivaInputState                    = 48
 	abiOffsetVivaInputStateSize              = 0
 	abiOffsetVivaInputStateFlags             = 4
@@ -879,6 +925,40 @@ var (
 	_ [int(unsafe.Offsetof(textInputArgsC{}.Owner)) - abiOffsetVivaTextInputArgsOwner]struct{}
 	_ [abiOffsetVivaTextInputArgsGeneration - int(unsafe.Offsetof(textInputArgsC{}.Generation))]struct{}
 	_ [int(unsafe.Offsetof(textInputArgsC{}.Generation)) - abiOffsetVivaTextInputArgsGeneration]struct{}
+	_ [abiSizeVivaChoiceArgs - int(unsafe.Sizeof(choiceArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(choiceArgsC{})) - abiSizeVivaChoiceArgs]struct{}
+	_ [abiOffsetVivaChoiceArgsSize - int(unsafe.Offsetof(choiceArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(choiceArgsC{}.Size)) - abiOffsetVivaChoiceArgsSize]struct{}
+	_ [abiOffsetVivaChoiceArgsKey - int(unsafe.Offsetof(choiceArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(choiceArgsC{}.Key)) - abiOffsetVivaChoiceArgsKey]struct{}
+	_ [abiOffsetVivaChoiceArgsFlags - int(unsafe.Offsetof(choiceArgsC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(choiceArgsC{}.Flags)) - abiOffsetVivaChoiceArgsFlags]struct{}
+	_ [abiOffsetVivaChoiceArgsValue - int(unsafe.Offsetof(choiceArgsC{}.Value))]struct{}
+	_ [int(unsafe.Offsetof(choiceArgsC{}.Value)) - abiOffsetVivaChoiceArgsValue]struct{}
+	_ [abiOffsetVivaChoiceArgsLabel - int(unsafe.Offsetof(choiceArgsC{}.Label))]struct{}
+	_ [int(unsafe.Offsetof(choiceArgsC{}.Label)) - abiOffsetVivaChoiceArgsLabel]struct{}
+	_ [abiOffsetVivaChoiceArgsPlaceholder - int(unsafe.Offsetof(choiceArgsC{}.Placeholder))]struct{}
+	_ [int(unsafe.Offsetof(choiceArgsC{}.Placeholder)) - abiOffsetVivaChoiceArgsPlaceholder]struct{}
+	_ [abiOffsetVivaChoiceArgsOptions - int(unsafe.Offsetof(choiceArgsC{}.Options))]struct{}
+	_ [int(unsafe.Offsetof(choiceArgsC{}.Options)) - abiOffsetVivaChoiceArgsOptions]struct{}
+	_ [abiOffsetVivaChoiceArgsCount - int(unsafe.Offsetof(choiceArgsC{}.Count))]struct{}
+	_ [int(unsafe.Offsetof(choiceArgsC{}.Count)) - abiOffsetVivaChoiceArgsCount]struct{}
+	_ [abiOffsetVivaChoiceArgsReserved - int(unsafe.Offsetof(choiceArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(choiceArgsC{}.Reserved)) - abiOffsetVivaChoiceArgsReserved]struct{}
+	_ [abiOffsetVivaChoiceArgsOwner - int(unsafe.Offsetof(choiceArgsC{}.Owner))]struct{}
+	_ [int(unsafe.Offsetof(choiceArgsC{}.Owner)) - abiOffsetVivaChoiceArgsOwner]struct{}
+	_ [abiOffsetVivaChoiceArgsGeneration - int(unsafe.Offsetof(choiceArgsC{}.Generation))]struct{}
+	_ [int(unsafe.Offsetof(choiceArgsC{}.Generation)) - abiOffsetVivaChoiceArgsGeneration]struct{}
+	_ [abiSizeVivaChoiceState - int(unsafe.Sizeof(choiceStateC{}))]struct{}
+	_ [int(unsafe.Sizeof(choiceStateC{})) - abiSizeVivaChoiceState]struct{}
+	_ [abiOffsetVivaChoiceStateSize - int(unsafe.Offsetof(choiceStateC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(choiceStateC{}.Size)) - abiOffsetVivaChoiceStateSize]struct{}
+	_ [abiOffsetVivaChoiceStateFlags - int(unsafe.Offsetof(choiceStateC{}.Flags))]struct{}
+	_ [int(unsafe.Offsetof(choiceStateC{}.Flags)) - abiOffsetVivaChoiceStateFlags]struct{}
+	_ [abiOffsetVivaChoiceStateValue - int(unsafe.Offsetof(choiceStateC{}.Value))]struct{}
+	_ [int(unsafe.Offsetof(choiceStateC{}.Value)) - abiOffsetVivaChoiceStateValue]struct{}
+	_ [abiOffsetVivaChoiceStateReserved - int(unsafe.Offsetof(choiceStateC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(choiceStateC{}.Reserved)) - abiOffsetVivaChoiceStateReserved]struct{}
 	_ [abiSizeVivaInputState - int(unsafe.Sizeof(inputStateC{}))]struct{}
 	_ [int(unsafe.Sizeof(inputStateC{})) - abiSizeVivaInputState]struct{}
 	_ [abiOffsetVivaInputStateSize - int(unsafe.Offsetof(inputStateC{}.Size))]struct{}

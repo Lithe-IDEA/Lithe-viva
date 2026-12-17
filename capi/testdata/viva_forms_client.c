@@ -18,6 +18,7 @@
 
 #define FORMS_FIELD_SLOTS 4
 #define FORMS_TEXT_CAP 512
+#define FORMS_CHOICE_SLOTS 5
 
 typedef struct FieldOut {
     uint32_t flags;
@@ -54,6 +55,11 @@ typedef struct Client {
     uint32_t sel_pending[FORMS_FIELD_SLOTS];
     uint32_t sel_start[FORMS_FIELD_SLOTS];
     uint32_t sel_end[FORMS_FIELD_SLOTS];
+    int32_t choice_program[FORMS_CHOICE_SLOTS];
+    int32_t choice_out_value[FORMS_CHOICE_SLOTS];
+    uint32_t choice_out_flags[FORMS_CHOICE_SLOTS];
+    uint32_t choice_declared;
+    uint32_t choice_changed_seen;
 } Client;
 
 static int submit_events;
@@ -185,6 +191,49 @@ static VivaStatus declare_text(Client *c, VivaCtx ctx, uint32_t slot, uint32_t k
     return st;
 }
 
+static VivaStatus declare_choice(Client *c, VivaCtx ctx, uint32_t slot, uint32_t key, int api,
+                                 const VivaStr *label, const VivaStr *placeholder,
+                                 const VivaStr *options, uint32_t count, uint32_t flags) {
+    VivaChoiceArgs a;
+    VivaChoiceState out;
+    VivaStatus st;
+
+    if (slot >= FORMS_CHOICE_SLOTS) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    memset(&a, 0, sizeof a);
+    memset(&out, 0, sizeof out);
+    out.size = (uint32_t)sizeof out;
+    a.size = (uint32_t)sizeof a;
+    a.key = key;
+    a.flags = flags | VIVA_CHOICE_SET_VALUE;
+    a.value = c->choice_program[slot];
+    a.label = label;
+    a.placeholder = placeholder;
+    a.options = options;
+    a.count = count;
+    a.owner = c->owner;
+    a.generation = c->generation;
+    switch (api) {
+    case 0: st = viva_checkbox(c->call, ctx, &a, &out); break;
+    case 1: st = viva_switch(c->call, ctx, &a, &out); break;
+    case 2: st = viva_radio_group(c->call, ctx, &a, &out); break;
+    case 3: st = viva_select(c->call, ctx, &a, &out); break;
+    case 4: st = viva_combobox(c->call, ctx, &a, &out); break;
+    default: return VIVA_ERR_INVALID_ARG;
+    }
+    if (st == VIVA_OK) {
+        c->choice_out_value[slot] = out.value;
+        c->choice_out_flags[slot] = out.flags;
+        c->choice_program[slot] = out.value;
+        c->choice_declared |= 1u << slot;
+        if ((out.flags & VIVA_CHOICE_CHANGED) != 0u) {
+            c->choice_changed_seen |= 1u << slot;
+        }
+    }
+    return st;
+}
+
 static VivaStatus run_probe(Client *c, VivaCtx ctx) {
     VivaStr label = SPAN("Probe");
     VivaStr value = SPAN("abc");
@@ -237,6 +286,50 @@ static VivaStatus run_probe(Client *c, VivaCtx ctx) {
         st = viva_text_field(c->call, ctx, &a, NULL);
     } else if ((c->probe & 1024u) != 0u) {
         st = viva_text_field(c->call, ctx, NULL, &out);
+    } else {
+        VivaChoiceArgs ca;
+        VivaChoiceState cout;
+        VivaStr labels[2] = {SPAN("One"), SPAN("Two")};
+        memset(&ca, 0, sizeof ca);
+        memset(&cout, 0, sizeof cout);
+        cout.size = (uint32_t)sizeof cout;
+        ca.size = (uint32_t)sizeof ca;
+        ca.key = 41u;
+        ca.label = &label;
+        ca.owner = c->owner;
+        ca.generation = c->generation;
+        ca.options = labels;
+        ca.count = 2u;
+        if ((c->probe & 2048u) != 0u) {
+            ca.size = (uint32_t)sizeof ca - 1u;
+            st = viva_checkbox(c->call, ctx, &ca, &cout);
+        } else if ((c->probe & 4096u) != 0u) {
+            cout.size = (uint32_t)sizeof cout - 1u;
+            st = viva_checkbox(c->call, ctx, &ca, &cout);
+        } else if ((c->probe & 8192u) != 0u) {
+            ca.generation = c->generation - 1u;
+            st = viva_checkbox(c->call, ctx, &ca, &cout);
+        } else if ((c->probe & 16384u) != 0u) {
+            ca.flags = 1u << 30;
+            st = viva_checkbox(c->call, ctx, &ca, &cout);
+        } else if ((c->probe & 32768u) != 0u) {
+            ca.flags = VIVA_CHOICE_SET_VALUE;
+            ca.value = 5;
+            st = viva_radio_group(c->call, ctx, &ca, &cout);
+        } else if ((c->probe & 65536u) != 0u) {
+            ca.flags = VIVA_CHOICE_SET_VALUE;
+            ca.value = 2;
+            st = viva_checkbox(c->call, ctx, &ca, &cout);
+        } else if ((c->probe & 131072u) != 0u) {
+            ca.label = NULL;
+            st = viva_combobox(c->call, ctx, &ca, &cout);
+        } else if ((c->probe & 262144u) != 0u) {
+            ca.options = NULL;
+            ca.count = 2u;
+            st = viva_select(c->call, ctx, &ca, &cout);
+        } else if ((c->probe & 524288u) != 0u) {
+            st = viva_radio_group(c->call, ctx, &ca, NULL);
+        }
     }
     return st;
 }
@@ -265,6 +358,26 @@ static VivaStatus VIVA_CALL client_draw(VivaCtx ctx, void *instance) {
         if (st != VIVA_OK) {
             return st;
         }
+    } else if (c->scene == 1u) {
+        VivaStr enable = SPAN("Enable sync");
+        VivaStr auto_save = SPAN("Auto save");
+        VivaStr appearance = SPAN("Appearance");
+        VivaStr theme = SPAN("Theme");
+        VivaStr interval = SPAN("Interval");
+        VivaStr pick = SPAN("Pick one");
+        VivaStr radio_opts[3] = {SPAN("Light"), SPAN("Dark"), SPAN("System")};
+        VivaStr select_opts[3] = {SPAN("Daily"), SPAN("Weekly"), SPAN("Monthly")};
+        VivaStr combo_opts[3] = {SPAN("Follow system"), SPAN("Always light"), SPAN("Always dark")};
+        st = declare_choice(c, ctx, 0u, 1u, 0, &enable, NULL, NULL, 0u, 0u);
+        if (st != VIVA_OK) return st;
+        st = declare_choice(c, ctx, 1u, 2u, 1, &auto_save, NULL, NULL, 0u, 0u);
+        if (st != VIVA_OK) return st;
+        st = declare_choice(c, ctx, 2u, 3u, 2, &appearance, NULL, radio_opts, 3u, 0u);
+        if (st != VIVA_OK) return st;
+        st = declare_choice(c, ctx, 3u, 4u, 3, &interval, &pick, select_opts, 3u, 0u);
+        if (st != VIVA_OK) return st;
+        st = declare_choice(c, ctx, 4u, 5u, 4, &theme, &pick, combo_opts, 3u, 0u);
+        if (st != VIVA_OK) return st;
     }
     return VIVA_OK;
 }
@@ -310,6 +423,11 @@ VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi,
     c->fields[0].len = 3u;
     memcpy(c->fields[1].text, "Hello", 6u);
     c->fields[1].len = 5u;
+    c->choice_program[0] = 1;
+    c->choice_program[1] = 0;
+    c->choice_program[2] = 1;
+    c->choice_program[3] = 1;
+    c->choice_program[4] = 0;
     client_plugin = (VivaPlugin){
         VIVA_ABI_MAJOR,
         VIVA_ABI_MINOR,
@@ -356,8 +474,34 @@ VIVA_API VivaStatus VIVA_CALL viva_forms_set_selection(void *instance, uint64_t 
     return VIVA_OK;
 }
 
+VIVA_API VivaStatus VIVA_CALL viva_forms_set_choice(void *instance, uint64_t packed, uint64_t slot) {
+    Client *c = (Client *)instance;
+    if (c == NULL || slot >= FORMS_CHOICE_SLOTS) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    c->choice_program[slot] = (int32_t)(packed & 0xffffffffu);
+    return VIVA_OK;
+}
+
+VIVA_API int32_t VIVA_CALL viva_forms_choice(void *instance, uint32_t which, uint32_t sub) {
+    Client *c = (Client *)instance;
+    if (c == NULL || which >= FORMS_CHOICE_SLOTS) {
+        return -1;
+    }
+    switch (sub) {
+    case 0: return (int32_t)c->choice_out_flags[which];
+    case 1: return c->choice_out_value[which];
+    case 2: return (int32_t)((c->choice_declared >> which) & 1u);
+    case 3: return (int32_t)((c->choice_changed_seen >> which) & 1u);
+    default: return -1;
+    }
+}
+
 VIVA_API VivaStatus VIVA_CALL viva_forms_reset_stats(void *instance) {
-    (void)instance;
+    Client *c = (Client *)instance;
+    if (c != NULL) {
+        c->choice_changed_seen = 0u;
+    }
     reset_events();
     return VIVA_OK;
 }

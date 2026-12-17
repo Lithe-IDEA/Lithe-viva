@@ -468,3 +468,12 @@ func TestFormsTextRejectsBadArgsAndStopsCallbacks(t *testing.T) {
 			formsStat(t, lib, instance, 0), formsStat(t, lib, instance, 3))
 	}
 }
+
+const choiceChecked = uint32(1 << 2)
+const choiceChanged = uint32(1 << 1)
+
+func newFormsColumn(slot *capi.Instance) func() {
+	return func() {
+		ui.Column().Fill().Pad(16).Gap(8).Children(func() { slot.View() })
+	}
+}

@@ -22,19 +22,35 @@ type formCell struct {
 	textField  ui.Field
 	textEditor *text.Editor
 	textSynced string
+
+	// Choice cells.
+	flag         bool
+	flagSynced   bool
+	choice       int
+	choiceSynced int
 }
 
 const (
 	formTextField uint8 = iota + 1
 	formTextArea
+	formCheckbox
+	formSwitch
+	formRadioGroup
+	formSelect
+	formCombobox
 )
 
 func newFormCell(kind uint8) *formCell {
 	cell := &formCell{kind: kind}
-	editor := text.NewEditor("")
-	cell.textEditor = editor
-	cell.textField.Bind(editor)
-	cell.textField.SetText("")
+	switch kind {
+	case formTextField, formTextArea:
+		editor := text.NewEditor("")
+		cell.textEditor = editor
+		cell.textField.Bind(editor)
+		cell.textField.SetText("")
+	case formRadioGroup:
+		cell.choice, cell.choiceSynced = -1, -1
+	}
 	return cell
 }
 

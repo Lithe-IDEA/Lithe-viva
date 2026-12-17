@@ -349,6 +349,22 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_ROLE_COLUMNHEADER 23u
 /* highest role constant */
 #define VIVA_ROLE_MAX 23u
+/* choice control is disabled */
+#define VIVA_CHOICE_DISABLED 1u
+/* choice control shows the invalid validation look */
+#define VIVA_CHOICE_INVALID 2u
+/* apply value to the host-owned choice state in the declaring call */
+#define VIVA_CHOICE_SET_VALUE 4u
+/* Combobox shows its clear button */
+#define VIVA_CHOICE_CLEARABLE 8u
+/* every choice argument flag */
+#define VIVA_CHOICE_ARGS_MASK_ALL 15u
+/* choice state: the control has keyboard focus */
+#define VIVA_CHOICE_FOCUSED 1u
+/* choice state: the user changed the value in this paint */
+#define VIVA_CHOICE_CHANGED 2u
+/* choice state: checkbox or switch is checked */
+#define VIVA_CHOICE_CHECKED 4u
 /* input is disabled */
 #define VIVA_INPUT_DISABLED 1u
 /* input is read-only */
@@ -423,6 +439,16 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_OP_TEXT_FIELD 128u
 /* Declares a multi-line TextArea with editable input state out. */
 #define VIVA_OP_TEXT_AREA 129u
+/* Declares a checkbox bound to host-owned state and writes its checked/focus/changed state. */
+#define VIVA_OP_CHECKBOX 130u
+/* Declares a switch bound to host-owned state and writes its checked/focus/changed state. */
+#define VIVA_OP_SWITCH 131u
+/* Declares a radio group from option labels and writes the chosen option index, focus and changed state. */
+#define VIVA_OP_RADIO_GROUP 132u
+/* Declares a Select over option labels and writes the chosen option index, focus and changed state. */
+#define VIVA_OP_SELECT 133u
+/* Declares a Combobox over option labels and writes the chosen option index, focus and changed state. */
+#define VIVA_OP_COMBOBOX 134u
 
 /* The one host entry: every declaration goes through it.
    out is the operation's result, or NULL. */
@@ -695,6 +721,29 @@ typedef struct VivaTextInputArgs {
     uint64_t generation; /* lifecycle generation */
 } VivaTextInputArgs;
 
+/* Arguments of VIVA_OP_CHECKBOX, VIVA_OP_SWITCH, VIVA_OP_RADIO_GROUP, VIVA_OP_SELECT and VIVA_OP_COMBOBOX. */
+typedef struct VivaChoiceArgs {
+    uint32_t size; /* sizeof(VivaChoiceArgs) */
+    uint32_t key; /* stable key among the parent scope's children */
+    uint32_t flags; /* choice flags */
+    int32_t value; /* program value */
+    const VivaStr *label; /* accessible label, or NULL */
+    const VivaStr *placeholder; /* placeholder text for Select/Combobox, or NULL */
+    const VivaStr *options; /* option labels, or NULL when count is 0 */
+    uint32_t count; /* option count */
+    uint32_t reserved; /* reserved */
+    uint64_t owner; /* stable owner token */
+    uint64_t generation; /* lifecycle generation */
+} VivaChoiceArgs;
+
+/* Choice state written by VIVA_OP_CHECKBOX, VIVA_OP_SWITCH, VIVA_OP_RADIO_GROUP, VIVA_OP_SELECT and VIVA_OP_COMBOBOX. */
+typedef struct VivaChoiceState {
+    uint32_t size; /* sizeof(VivaChoiceState) */
+    uint32_t flags; /* state bits */
+    int32_t value; /* current value */
+    uint32_t reserved; /* reserved */
+} VivaChoiceState;
+
 /* Editable input state written by VIVA_OP_TEXT_FIELD and VIVA_OP_TEXT_AREA. */
 typedef struct VivaInputState {
     uint32_t size; /* sizeof(VivaInputState) */
@@ -841,6 +890,27 @@ static inline VivaStatus viva_text_field(VivaCall call, VivaCtx ctx, const VivaT
 static inline VivaStatus viva_text_area(VivaCall call, VivaCtx ctx, const VivaTextInputArgs *input, VivaInputState *state) {
     return call(ctx, VIVA_OP_TEXT_AREA, input, state);
 }
+
+static inline VivaStatus viva_checkbox(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_CHECKBOX, input, state);
+}
+
+static inline VivaStatus viva_switch(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_SWITCH, input, state);
+}
+
+static inline VivaStatus viva_radio_group(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_RADIO_GROUP, input, state);
+}
+
+static inline VivaStatus viva_select(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_SELECT, input, state);
+}
+
+static inline VivaStatus viva_combobox(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_COMBOBOX, input, state);
+}
+
 
 static inline VivaStatus viva_after(VivaCall call, uint64_t owner, uint64_t generation,
                                     VivaDeferredCallback callback, void *user, uint64_t *token) {
@@ -1041,6 +1111,23 @@ VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, on_cancel) == 64, "VivaTextInputA
 VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, cancel_user) == 72, "VivaTextInputArgs.cancel_user");
 VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, owner) == 80, "VivaTextInputArgs.owner");
 VIVA_STATIC_ASSERT(offsetof(VivaTextInputArgs, generation) == 88, "VivaTextInputArgs.generation");
+VIVA_STATIC_ASSERT(sizeof(VivaChoiceArgs) == 64, "VivaChoiceArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, size) == 0, "VivaChoiceArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, key) == 4, "VivaChoiceArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, flags) == 8, "VivaChoiceArgs.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, value) == 12, "VivaChoiceArgs.value");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, label) == 16, "VivaChoiceArgs.label");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, placeholder) == 24, "VivaChoiceArgs.placeholder");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, options) == 32, "VivaChoiceArgs.options");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, count) == 40, "VivaChoiceArgs.count");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, reserved) == 44, "VivaChoiceArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, owner) == 48, "VivaChoiceArgs.owner");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceArgs, generation) == 56, "VivaChoiceArgs.generation");
+VIVA_STATIC_ASSERT(sizeof(VivaChoiceState) == 16, "VivaChoiceState size");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceState, size) == 0, "VivaChoiceState.size");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceState, flags) == 4, "VivaChoiceState.flags");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceState, value) == 8, "VivaChoiceState.value");
+VIVA_STATIC_ASSERT(offsetof(VivaChoiceState, reserved) == 12, "VivaChoiceState.reserved");
 VIVA_STATIC_ASSERT(sizeof(VivaInputState) == 48, "VivaInputState size");
 VIVA_STATIC_ASSERT(offsetof(VivaInputState, size) == 0, "VivaInputState.size");
 VIVA_STATIC_ASSERT(offsetof(VivaInputState, flags) == 4, "VivaInputState.flags");

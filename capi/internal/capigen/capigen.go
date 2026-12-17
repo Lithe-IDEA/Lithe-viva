@@ -562,6 +562,27 @@ static inline VivaStatus viva_text_area(VivaCall call, VivaCtx ctx, const VivaTe
     return call(ctx, VIVA_OP_TEXT_AREA, input, state);
 }
 
+static inline VivaStatus viva_checkbox(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_CHECKBOX, input, state);
+}
+
+static inline VivaStatus viva_switch(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_SWITCH, input, state);
+}
+
+static inline VivaStatus viva_radio_group(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_RADIO_GROUP, input, state);
+}
+
+static inline VivaStatus viva_select(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_SELECT, input, state);
+}
+
+static inline VivaStatus viva_combobox(VivaCall call, VivaCtx ctx, const VivaChoiceArgs *input, VivaChoiceState *state) {
+    return call(ctx, VIVA_OP_COMBOBOX, input, state);
+}
+
+
 static inline VivaStatus viva_after(VivaCall call, uint64_t owner, uint64_t generation,
                                     VivaDeferredCallback callback, void *user, uint64_t *token) {
     VivaAfterArgs args = {(uint32_t)sizeof(VivaAfterArgs), 0u, owner, generation, callback, user};
