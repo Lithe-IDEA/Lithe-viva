@@ -56,38 +56,9 @@ func CallbackCount() int64 {
 	return active.CallbackCount()
 }
 
-// Go mirrors of the contract structs. Their sizes are what the header asserts
-// in C, and TestABISizes checks the two agree.
-type boxArgsC struct {
-	Size     uint32
-	Key      uint32
-	Grow     float32
-	Gap      float32
-	Children uintptr
-	User     uintptr
-}
-
-type pluginTableC struct {
-	Major, Minor, Size, Reserved uint32
-	Features                     uint64
-	Draw, Stop, Destroy          uintptr
-}
-
-type strC struct {
-	Data     uintptr
-	Len      uint32
-	Reserved uint32
-}
-
-type redrawArgsC struct {
-	Size       uint32
-	Reserved   uint32
-	Owner      uint64
-	Generation uint64
-}
-
 // ABISizes reports sizeof(VivaBoxArgs), sizeof(VivaPlugin), sizeof(VivaStr) and
-// sizeof(VivaRedrawArgs) as this build lays them out.
+// sizeof(VivaRedrawArgs) as this build lays them out. The mirrors and their
+// compile-time layout assertions are generated in abi_generated.go.
 func ABISizes() ([4]uint32, error) {
 	if active == nil {
 		return [4]uint32{}, errors.New("capi: no backend linked")

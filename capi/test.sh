@@ -41,6 +41,9 @@ echo "sha256: $(sha256 "$lib")"
 digest=$(sha256 "$lib")
 status=0
 
+echo "--- generated files ---"
+go run ./capi/cmd/capigen -root . -check || status=1
+
 run() {
 	expect=$1
 	name=$2

@@ -15,20 +15,11 @@ const (
 	abiMajor  = 1
 	abiMinor  = 1
 	buildID   = 1
-	minPlugin = 48
+	minPlugin = abiSizeVivaPlugin
 )
 
 // Feature bits of the host ABI word.
 const featureRedraw = uint64(1 << 0)
-
-// Operations of the single host call entry.
-const (
-	opColumn = uint32(1)
-	opRow    = uint32(2)
-	opText   = uint32(3)
-	opButton = uint32(4)
-	opRedraw = uint32(5)
-)
 
 // Status codes. Must match viva.h.
 const (

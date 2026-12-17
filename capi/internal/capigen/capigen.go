@@ -1,0 +1,544 @@
+// Package capigen renders the generated C ABI files from the explicit
+// whitelist in capi/internal/abi. It type-checks every Go binding target with
+// go/types before emitting anything; no exported Go method is frozen just
+// because it exists.
+package capigen
+
+import (
+	"bytes"
+	"fmt"
+	"go/format"
+	"go/importer"
+	"go/token"
+	"go/types"
+	"sort"
+	"strings"
+
+	"github.com/vivaui/viva/capi/internal/abi"
+)
+
+const (
+	HeaderPath   = "capi/viva.h"
+	DispatchPath = "capi/dispatch_generated.go"
+	ABIPath      = "capi/abi_generated.go"
+)
+
+type layoutField struct {
+	abi.Field
+	Offset uint32
+}
+
+type layoutStruct struct {
+	abi.Struct
+	Fields []layoutField
+	Align  uint32
+}
+
+func alignUp(n, align uint32) uint32 {
+	if align <= 1 {
+		return n
+	}
+	return (n + align - 1) &^ (align - 1)
+}
+
+// layout computes every field offset and checks that the whitelist's declared
+// struct size is what its fields actually lay out to.
+func layout(spec abi.Spec) ([]layoutStruct, error) {
+	out := make([]layoutStruct, 0, len(spec.Structs))
+	seen := map[string]bool{}
+	for _, s := range spec.Structs {
+		if s.Name == "" || s.GoName == "" {
+			return nil, fmt.Errorf("struct has empty name or Go mirror: %+v", s)
+		}
+		if seen[s.Name] {
+			return nil, fmt.Errorf("duplicate struct %s", s.Name)
+		}
+		seen[s.Name] = true
+		if len(s.Fields) == 0 {
+			return nil, fmt.Errorf("struct %s has no fields", s.Name)
+		}
+		if s.Ownership == "" {
+			return nil, fmt.Errorf("struct %s has no ownership rule", s.Name)
+		}
+		fieldNames := map[string]bool{}
+		goNames := map[string]bool{}
+		var offset, maxAlign uint32
+		ls := layoutStruct{Struct: s}
+		for _, f := range s.Fields {
+			if f.Name == "" || f.GoName == "" || f.CDecl == "" || f.GoType == "" {
+				return nil, fmt.Errorf("struct %s has an incomplete field %+v", s.Name, f)
+			}
+			if fieldNames[f.Name] || goNames[f.GoName] {
+				return nil, fmt.Errorf("struct %s repeats field %s/%s", s.Name, f.Name, f.GoName)
+			}
+			fieldNames[f.Name], goNames[f.GoName] = true, true
+			if f.Size == 0 || f.Align == 0 || f.Align&(f.Align-1) != 0 {
+				return nil, fmt.Errorf("struct %s field %s has invalid size/align %d/%d", s.Name, f.Name, f.Size, f.Align)
+			}
+			if f.Ownership == "" {
+				return nil, fmt.Errorf("struct %s field %s has no ownership rule", s.Name, f.Name)
+			}
+			offset = alignUp(offset, f.Align)
+			ls.Fields = append(ls.Fields, layoutField{Field: f, Offset: offset})
+			offset += f.Size
+			if f.Align > maxAlign {
+				maxAlign = f.Align
+			}
+		}
+		ls.Align = maxAlign
+		size := alignUp(offset, maxAlign)
+		if s.Size != size {
+			return nil, fmt.Errorf("struct %s lays out to %d bytes, whitelist says %d", s.Name, size, s.Size)
+		}
+		out = append(out, ls)
+	}
+	return out, nil
+}
+
+// Validate checks the whitelist itself: unique names and opcodes, complete
+// ownership and callback rules, known argument structs and a consistent layout.
+func Validate(spec abi.Spec) error {
+	if len(spec.Ops) == 0 {
+		return fmt.Errorf("whitelist has no operations")
+	}
+	structs, err := layout(spec)
+	if err != nil {
+		return err
+	}
+	structNames := map[string]bool{}
+	for _, s := range structs {
+		structNames[s.Name] = true
+	}
+	opNames := map[string]bool{}
+	opConsts := map[string]bool{}
+	opCodes := map[uint32]bool{}
+	for _, op := range spec.Ops {
+		if op.Name == "" || op.Const == "" || op.Code == 0 {
+			return fmt.Errorf("operation has incomplete name/const/code: %+v", op)
+		}
+		if opNames[op.Name] || opConsts[op.Const] || opCodes[op.Code] {
+			return fmt.Errorf("operation %s repeats a name, const or opcode", op.Name)
+		}
+		opNames[op.Name], opConsts[op.Const], opCodes[op.Code] = true, true, true
+		if op.Args == "" || !structNames[op.Args] {
+			return fmt.Errorf("operation %s names unknown argument struct %q", op.Name, op.Args)
+		}
+		if op.Ownership == "" || op.Callback == "" || op.Dispatch == "" {
+			return fmt.Errorf("operation %s has an incomplete ownership/callback/dispatch rule", op.Name)
+		}
+		if op.Target.Package == "" || op.Target.Symbol == "" {
+			return fmt.Errorf("operation %s has no Go binding target", op.Name)
+		}
+		if op.Target.Method != "" && op.Target.Symbol == "" {
+			return fmt.Errorf("operation %s method target has no type symbol", op.Name)
+		}
+	}
+	return nil
+}
+
+// CheckTargets resolves every binding target with go/types and compares its
+// signature with the whitelist. The importer reads the module's Go sources, so
+// it checks the real ui and capi packages without building binaries.
+func CheckTargets(spec abi.Spec) error {
+	fset := token.NewFileSet()
+	imp := importer.ForCompiler(fset, "source", nil)
+	pkgs := map[string]*types.Package{}
+	importPkg := func(path string) (*types.Package, error) {
+		if pkg, ok := pkgs[path]; ok {
+			return pkg, nil
+		}
+		pkg, err := imp.Import(path)
+		if err != nil {
+			return nil, fmt.Errorf("import %s: %w", path, err)
+		}
+		pkgs[path] = pkg
+		return pkg, nil
+	}
+	for _, op := range spec.Ops {
+		target := op.Target
+		pkg, err := importPkg(target.Package)
+		if err != nil {
+			return fmt.Errorf("operation %s: %w", op.Name, err)
+		}
+		var sig *types.Signature
+		if target.Method == "" {
+			obj := pkg.Scope().Lookup(target.Symbol)
+			if obj == nil {
+				return fmt.Errorf("operation %s: %s has no symbol %s", op.Name, target.Package, target.Symbol)
+			}
+			fn, ok := obj.(*types.Func)
+			if !ok {
+				return fmt.Errorf("operation %s: %s.%s is %s, not a function", op.Name, target.Package, target.Symbol, obj.Type())
+			}
+			sig, ok = fn.Type().(*types.Signature)
+			if !ok {
+				return fmt.Errorf("operation %s: %s.%s is not callable", op.Name, target.Package, target.Symbol)
+			}
+		} else {
+			obj := pkg.Scope().Lookup(target.Symbol)
+			if obj == nil {
+				return fmt.Errorf("operation %s: %s has no type %s", op.Name, target.Package, target.Symbol)
+			}
+			named, ok := types.Unalias(obj.Type()).(*types.Named)
+			if !ok {
+				return fmt.Errorf("operation %s: %s.%s is %s, not a named type", op.Name, target.Package, target.Symbol, obj.Type())
+			}
+			sel := types.NewMethodSet(types.NewPointer(named)).Lookup(pkg, target.Method)
+			if sel == nil {
+				return fmt.Errorf("operation %s: %s.%s has no method %s", op.Name, target.Package, target.Symbol, target.Method)
+			}
+			fn, ok := sel.Obj().(*types.Func)
+			if !ok {
+				return fmt.Errorf("operation %s: %s.%s.%s is not a method", op.Name, target.Package, target.Symbol, target.Method)
+			}
+			sig, ok = fn.Type().(*types.Signature)
+			if !ok {
+				return fmt.Errorf("operation %s: %s.%s.%s is not callable", op.Name, target.Package, target.Symbol, target.Method)
+			}
+		}
+		if sig.Variadic() {
+			return fmt.Errorf("operation %s: target %s.%s is variadic", op.Name, target.Package, target.Symbol)
+		}
+		if err := checkSignature(op.Name, sig, target); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkSignature(op string, sig *types.Signature, target abi.Target) error {
+	gotParams := make([]string, sig.Params().Len())
+	for i := range gotParams {
+		gotParams[i] = types.TypeString(sig.Params().At(i).Type(), nil)
+	}
+	gotResults := make([]string, sig.Results().Len())
+	for i := range gotResults {
+		gotResults[i] = types.TypeString(sig.Results().At(i).Type(), nil)
+	}
+	if !equalStrings(gotParams, target.Params) {
+		return fmt.Errorf("operation %s: target %s.%s params %v, whitelist expects %v", op, target.Package, target.Symbol, gotParams, target.Params)
+	}
+	if !equalStrings(gotResults, target.Results) {
+		return fmt.Errorf("operation %s: target %s.%s results %v, whitelist expects %v", op, target.Package, target.Symbol, gotResults, target.Results)
+	}
+	return nil
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// Generate validates the whitelist, type-checks its binding targets and
+// renders every generated file. The returned keys are relative to the
+// repository root.
+func Generate(spec abi.Spec) (map[string][]byte, error) {
+	if err := Validate(spec); err != nil {
+		return nil, err
+	}
+	if err := CheckTargets(spec); err != nil {
+		return nil, err
+	}
+	return Render(spec)
+}
+
+// Render produces the generated files without touching disk or the type
+// checker. It is deterministic: two calls on the same whitelist are identical.
+func Render(spec abi.Spec) (map[string][]byte, error) {
+	if err := Validate(spec); err != nil {
+		return nil, err
+	}
+	structs, err := layout(spec)
+	if err != nil {
+		return nil, err
+	}
+	header := renderHeader(spec, structs)
+	dispatch, err := format.Source(renderDispatch(spec))
+	if err != nil {
+		return nil, fmt.Errorf("format dispatch: %w", err)
+	}
+	abiGo, err := format.Source(renderABI(spec, structs))
+	if err != nil {
+		return nil, fmt.Errorf("format abi: %w", err)
+	}
+	return map[string][]byte{
+		HeaderPath:   header,
+		DispatchPath: dispatch,
+		ABIPath:      abiGo,
+	}, nil
+}
+
+func renderHeader(spec abi.Spec, structs []layoutStruct) []byte {
+	var b strings.Builder
+	b.WriteString(`/*
+ * Viva experimental C ABI, issue #107.
+ *
+ * Code generated by capi/cmd/capigen from capi/internal/abi; DO NOT EDIT.
+ *
+ * This header is the whole contract. A plugin is an ordinary shared library
+ * that exports one entry point, viva_plugin_open, and declares Viva controls
+ * by calling back into the host through the single VivaCall function pointer
+ * it is handed. The plugin links nothing from Viva and never starts a second
+ * Viva, a Go runtime or a window: every control it declares is an ordinary
+ * Viva control in the page that mounts it.
+ *
+ * The host is built with one of two backends (purego by default, cgo with an
+ * explicit build tag). A plugin is written against this header alone and does
+ * not know or care which one the host uses.
+ *
+ * This is an experimental, same-build contract: host and plugin must agree on
+ * VIVA_ABI_MAJOR, VIVA_ABI_MINOR and VIVA_BUILD_ID. No cross-version
+ * compatibility is promised yet.
+ *
+ * Lifecycle:
+ *   - viva_plugin_open is called once per activation with the host's call
+ *     entry, the host ABI word, a stable owner token and a generation that
+ *     changes on every disable/enable. It returns the plugin's own table and
+ *     one instance pointer. A failed open leaves the slot retained and does
+ *     not advance the generation; closing a slot retires its owner token
+ *     permanently.
+ *   - draw(ctx, instance) declares UI synchronously on the UI thread. ctx is
+ *     borrowed for that call only: using it after draw returns is an error
+ *     (VIVA_ERR_STALE_CTX), as is using it from another thread
+ *     (VIVA_ERR_WRONG_THREAD) or after the plugin was disabled
+ *     (VIVA_ERR_NOT_ACTIVE).
+ *   - children(ctx, user) is called synchronously while the container is
+ *     declared. When it returns, the host is back in the parent scope, even
+ *     when it returned an error.
+ *   - viva_request_redraw may be called from any thread. It never declares
+ *     UI; it bumps the slot's revision so the host declares the slot again.
+ *     Requests carrying a stale generation are rejected. A request accepted
+ *     while the slot is active is drained before disable calls stop; a
+ *     request from a disabled slot, or from stop, is refused.
+ *   - On disable the host drains in-flight calls, then calls stop(instance)
+ *     and destroy(instance). A stop or destroy error is reported by the
+ *     host but does not skip the rest of teardown.
+ *
+ * Every struct argument is passed by pointer and starts with a size field so
+ * the host can reject a truncated argument instead of reading past it.
+ */
+
+#ifndef VIVA_H
+#define VIVA_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+#if defined(_WIN32)
+#  define VIVA_CALL __cdecl
+#  if defined(VIVA_BUILDING_HOST)
+#    define VIVA_API __declspec(dllexport)
+#  else
+#    define VIVA_API
+#  endif
+#else
+#  define VIVA_CALL
+#  if defined(__GNUC__) || defined(__clang__)
+#    define VIVA_API __attribute__((visibility("default")))
+#  else
+#    define VIVA_API
+#  endif
+#endif
+
+typedef int32_t VivaStatus;
+typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
+
+#define VIVA_OK ((VivaStatus)0)
+#define VIVA_ERR_INVALID_ARG ((VivaStatus)1)
+#define VIVA_ERR_STALE_CTX ((VivaStatus)2)
+#define VIVA_ERR_WRONG_THREAD ((VivaStatus)3)
+#define VIVA_ERR_LIMIT ((VivaStatus)4)
+#define VIVA_ERR_CALLBACK ((VivaStatus)5)
+#define VIVA_ERR_INCOMPATIBLE ((VivaStatus)6)
+#define VIVA_ERR_NOT_ACTIVE ((VivaStatus)7)
+#define VIVA_ERR_INTERNAL ((VivaStatus)8)
+
+#define VIVA_ABI_MAJOR 1u
+#define VIVA_ABI_MINOR 1u
+#define VIVA_BUILD_ID 1u
+
+/* The host ABI word passed to viva_plugin_open:
+   major | minor << 16 | build id << 32 | features << 48. */
+#define VIVA_HOST_ABI(major, minor, build, features) \
+    ((uint64_t)(major) | ((uint64_t)(minor) << 16) | ((uint64_t)(build) << 32) | ((uint64_t)(features) << 48))
+
+#define VIVA_FEATURE_REDRAW (1ull << 0)
+
+/* Operations of the single host call entry. */
+`)
+	for _, op := range spec.Ops {
+		fmt.Fprintf(&b, "/* %s */\n#define %s %du\n", op.Doc, op.Const, op.Code)
+	}
+	b.WriteString(`
+/* The one host entry: every declaration goes through it.
+   out is the operation's result, or NULL. */
+typedef VivaStatus (VIVA_CALL *VivaCall)(VivaCtx ctx, uint32_t op, const void *args, void *out);
+
+/* A plugin callback the host calls while a container is declared. */
+typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
+
+`)
+	for _, s := range structs {
+		fmt.Fprintf(&b, "/* %s */\n", s.Doc)
+		fmt.Fprintf(&b, "typedef struct %s {\n", s.Name)
+		for _, f := range s.Fields {
+			fmt.Fprintf(&b, "    %s; /* %s */\n", f.CDecl, f.Doc)
+		}
+		fmt.Fprintf(&b, "} %s;\n\n", s.Name)
+	}
+	b.WriteString(`/* The plugin's single entry point. */
+typedef VivaStatus (VIVA_CALL *VivaPluginOpen)(VivaCall call, uint64_t host_abi, uint64_t owner,
+                                               uint64_t generation, const VivaPlugin **out_plugin,
+                                               void **out_instance);
+
+/* Declaration helpers. They fill the argument structs above and call the host
+   entry, so a plugin never writes an opcode by hand. */
+
+static inline VivaStatus viva_column(VivaCall call, VivaCtx ctx, uint32_t key, float grow, float gap,
+                                     VivaChildren children, void *user) {
+    VivaBoxArgs args = {(uint32_t)sizeof(VivaBoxArgs), key, grow, gap, children, user};
+    return call(ctx, VIVA_OP_COLUMN, &args, NULL);
+}
+
+static inline VivaStatus viva_row(VivaCall call, VivaCtx ctx, uint32_t key, float grow, float gap,
+                                  VivaChildren children, void *user) {
+    VivaBoxArgs args = {(uint32_t)sizeof(VivaBoxArgs), key, grow, gap, children, user};
+    return call(ctx, VIVA_OP_ROW, &args, NULL);
+}
+
+static inline VivaStatus viva_text(VivaCall call, VivaCtx ctx, uint32_t key, const char *text, uint32_t len) {
+    VivaStr str = {text, len, 0u};
+    VivaTextArgs args = {(uint32_t)sizeof(VivaTextArgs), key, &str};
+    return call(ctx, VIVA_OP_TEXT, &args, NULL);
+}
+
+static inline VivaStatus viva_button(VivaCall call, VivaCtx ctx, uint32_t key, const char *label, uint32_t len,
+                                     uint32_t *clicked) {
+    VivaStr str = {label, len, 0u};
+    VivaButtonArgs args = {(uint32_t)sizeof(VivaButtonArgs), key, &str};
+    return call(ctx, VIVA_OP_BUTTON, &args, clicked);
+}
+
+static inline VivaStatus viva_request_redraw(VivaCall call, uint64_t owner, uint64_t generation) {
+    VivaRedrawArgs args = {(uint32_t)sizeof(VivaRedrawArgs), 0u, owner, generation};
+    return call((VivaCtx)0, VIVA_OP_REDRAW, &args, NULL);
+}
+
+/* The ABI is checked at compile time: a plugin built against a different
+   layout of these structs does not compile. */
+#if defined(__cplusplus)
+#  define VIVA_STATIC_ASSERT(condition, message) static_assert(condition, message)
+#elif defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#  define VIVA_STATIC_ASSERT(condition, message) _Static_assert(condition, message)
+#else
+#  define VIVA_STATIC_ASSERT(condition, message)
+#endif
+
+`)
+	for _, s := range structs {
+		fmt.Fprintf(&b, "VIVA_STATIC_ASSERT(sizeof(%s) == %d, \"%s size\");\n", s.Name, s.Size, s.Name)
+		for _, f := range s.Fields {
+			fmt.Fprintf(&b, "VIVA_STATIC_ASSERT(offsetof(%s, %s) == %d, \"%s.%s\");\n", s.Name, f.Name, f.Offset, s.Name, f.Name)
+		}
+	}
+	b.WriteString(`
+#endif /* VIVA_H */
+`)
+	return []byte(b.String())
+}
+
+func renderDispatch(spec abi.Spec) []byte {
+	var b strings.Builder
+	b.WriteString("// Code generated by capi/cmd/capigen; DO NOT EDIT.\n\n")
+	b.WriteString("//go:build darwin || linux || windows\n\n")
+	b.WriteString("package capi\n\n")
+	b.WriteString("import \"unsafe\"\n\n")
+	b.WriteString("// Operation numbers of the single host call entry.\nconst (\n")
+	for _, op := range spec.Ops {
+		fmt.Fprintf(&b, "\top%s = uint32(%d)\n", op.Name, op.Code)
+	}
+	b.WriteString(")\n\n")
+	b.WriteString("// dispatch is the one entry a plugin calls for everything it declares. Both\n")
+	b.WriteString("// backends end up here: purego through one process-level callback, cgo through\n")
+	b.WriteString("// one exported trampoline. Nothing unwinds a Go panic across the C boundary.\n")
+	b.WriteString("func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {\n")
+	b.WriteString("\tdefer guard(&status, \"dispatch\")\n")
+	b.WriteString("\tcallerThread := appThreadID()\n")
+	b.WriteString("\tswitch op {\n")
+	for _, op := range spec.Ops {
+		fmt.Fprintf(&b, "\tcase op%s:\n\t\treturn %s\n", op.Name, op.Dispatch)
+	}
+	b.WriteString("\tdefault:\n\t\tstats.rejectedInvalid.Add(1)\n\t\treturn statusInvalidArg\n")
+	b.WriteString("\t}\n}\n")
+	return []byte(b.String())
+}
+
+func renderABI(spec abi.Spec, structs []layoutStruct) []byte {
+	var b strings.Builder
+	b.WriteString("// Code generated by capi/cmd/capigen; DO NOT EDIT.\n\n")
+	b.WriteString("//go:build darwin || linux || windows\n\n")
+	b.WriteString("package capi\n\n")
+	b.WriteString("import \"unsafe\"\n\n")
+	b.WriteString("// Go mirrors of the ABI structs. The header asserts the C layout and the\n")
+	b.WriteString("// assertions below assert that each Go mirror has the same size and offsets.\n")
+	for _, s := range structs {
+		fmt.Fprintf(&b, "type %s struct {\n", s.GoName)
+		for _, f := range s.Fields {
+			fmt.Fprintf(&b, "\t%s %s\n", f.GoName, f.GoType)
+		}
+		b.WriteString("}\n\n")
+	}
+	b.WriteString("const (\n")
+	for _, s := range structs {
+		fmt.Fprintf(&b, "\tabiSize%s = %d\n", s.Name, s.Size)
+		for _, f := range s.Fields {
+			fmt.Fprintf(&b, "\tabiOffset%s%s = %d\n", s.Name, f.GoName, f.Offset)
+		}
+	}
+	b.WriteString(")\n\n")
+	b.WriteString("// Compile-time size and offset assertions. A negative array length fails to\n")
+	b.WriteString("// compile, so each pair holds only when the Go mirror matches the whitelist.\n")
+	b.WriteString("var (\n")
+	for _, s := range structs {
+		fmt.Fprintf(&b, "\t_ [abiSize%s - int(unsafe.Sizeof(%s{}))]struct{}\n", s.Name, s.GoName)
+		fmt.Fprintf(&b, "\t_ [int(unsafe.Sizeof(%s{})) - abiSize%s]struct{}\n", s.GoName, s.Name)
+		for _, f := range s.Fields {
+			fmt.Fprintf(&b, "\t_ [abiOffset%s%s - int(unsafe.Offsetof(%s{}.%s))]struct{}\n", s.Name, f.GoName, s.GoName, f.GoName)
+			fmt.Fprintf(&b, "\t_ [int(unsafe.Offsetof(%s{}.%s)) - abiOffset%s%s]struct{}\n", s.GoName, f.GoName, s.Name, f.GoName)
+		}
+	}
+	b.WriteString(")\n")
+	return []byte(b.String())
+}
+
+// SortedPaths returns the generated paths in a stable order, for callers that
+// compare or report stale files.
+func SortedPaths(files map[string][]byte) []string {
+	paths := make([]string, 0, len(files))
+	for path := range files {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	return paths
+}
+
+// Equal reports whether two generated file sets are byte-identical.
+func Equal(a, b map[string][]byte) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for path, want := range a {
+		have, ok := b[path]
+		if !ok || !bytes.Equal(want, have) {
+			return false
+		}
+	}
+	return true
+}

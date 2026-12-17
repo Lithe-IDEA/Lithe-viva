@@ -1,5 +1,7 @@
 //go:build darwin || linux || windows
 
+//go:generate go run ./cmd/capigen -root ../..
+
 // Package capi is the experimental in-process C ABI of issue #107: a shared
 // library written in C can declare ordinary Viva controls in a Viva page.
 //
@@ -69,6 +71,15 @@
 // container it was declared in still closes normally, so the parent scope is
 // restored for whatever the plugin declares next and for the Go controls after
 // it.
+//
+// The header, operation numbers, dispatch switch and layout assertions are
+// generated from the explicit whitelist in internal/abi by
+//
+//	go run ./capi/cmd/capigen -root .   # or: go generate ./capi
+//
+// and sh capi/test.sh fails if the generated files are stale. Only whitelisted
+// operations and stable fields are part of the ABI; exported Go methods are
+// not frozen by scanning them.
 //
 // This is a same-build experimental contract: host and plugin must agree on
 // VIVA_ABI_MAJOR, VIVA_ABI_MINOR and VIVA_BUILD_ID. Plugins are trusted code

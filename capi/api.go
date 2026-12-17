@@ -10,29 +10,6 @@ import (
 	"github.com/vivaui/viva/ui"
 )
 
-// dispatch is the one entry a plugin calls for everything it declares. Both
-// backends end up here: purego through one process-level callback, cgo through
-// one exported trampoline. Nothing unwinds a Go panic across the C boundary.
-func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
-	defer guard(&status, "dispatch")
-	callerThread := appThreadID()
-	switch op {
-	case opColumn:
-		return apiBox(ctx, true, args, callerThread)
-	case opRow:
-		return apiBox(ctx, false, args, callerThread)
-	case opText:
-		return apiText(ctx, args, callerThread)
-	case opButton:
-		return apiButton(ctx, args, out, callerThread)
-	case opRedraw:
-		return apiRedraw(args)
-	default:
-		stats.rejectedInvalid.Add(1)
-		return statusInvalidArg
-	}
-}
-
 // apiBox declares a Column or a Row and, when the plugin gave a children
 // callback, runs it synchronously inside the container. Whatever the children
 // callback returns, the host leaves this container declared normally, so the
@@ -88,7 +65,7 @@ func apiText(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
-	_, strPtr, code := readStrArgs(argsPtr)
+	_, strPtr, code := readStrArgs(argsPtr, abiSizeVivaTextArgs, abiOffsetVivaTextArgsKey, abiOffsetVivaTextArgsText)
 	if code != statusOK {
 		stats.rejectedInvalid.Add(1)
 		return code
@@ -120,7 +97,7 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg
 	}
-	key, strPtr, code := readStrArgs(argsPtr)
+	key, strPtr, code := readStrArgs(argsPtr, abiSizeVivaButtonArgs, abiOffsetVivaButtonArgsKey, abiOffsetVivaButtonArgsLabel)
 	if code != statusOK {
 		stats.rejectedInvalid.Add(1)
 		return code
@@ -149,12 +126,12 @@ func apiRedraw(argsPtr unsafe.Pointer) int32 {
 		return statusInvalidArg
 	}
 	size := *(*uint32)(argsPtr)
-	if size < 24 || size > maxArgsSize {
+	if size < abiSizeVivaRedrawArgs || size > maxArgsSize {
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg
 	}
-	owner := *(*uint64)(unsafe.Add(argsPtr, 8))
-	generation := *(*uint64)(unsafe.Add(argsPtr, 16))
+	owner := *(*uint64)(unsafe.Add(argsPtr, abiOffsetVivaRedrawArgsOwner))
+	generation := *(*uint64)(unsafe.Add(argsPtr, abiOffsetVivaRedrawArgsGeneration))
 	inst, ok := ownerRegistry.Load(owner)
 	if !ok {
 		stats.redrawStale.Add(1)
@@ -171,32 +148,22 @@ type boxArgs struct {
 	user     uintptr
 }
 
-// readBoxArgs reads the fields the caller's size covers, so a shorter struct
-// from an older build reads as zeroes instead of out of bounds.
+// readBoxArgs reads a full VivaBoxArgs. A shorter struct is rejected instead of
+// being read as zeroes: the same-build contract has no older layout to accept.
 func readBoxArgs(ptr unsafe.Pointer) (boxArgs, int32) {
 	var a boxArgs
 	if ptr == nil {
 		return a, statusInvalidArg
 	}
 	size := *(*uint32)(ptr)
-	if size < 4 || size > maxArgsSize {
+	if size < abiSizeVivaBoxArgs || size > maxArgsSize {
 		return a, statusInvalidArg
 	}
-	if size >= 8 {
-		a.key = *(*uint32)(unsafe.Add(ptr, 4))
-	}
-	if size >= 12 {
-		a.grow = math.Float32frombits(*(*uint32)(unsafe.Add(ptr, 8)))
-	}
-	if size >= 16 {
-		a.gap = math.Float32frombits(*(*uint32)(unsafe.Add(ptr, 12)))
-	}
-	if size >= 24 {
-		a.children = *(*uintptr)(unsafe.Add(ptr, 16))
-	}
-	if size >= 32 {
-		a.user = *(*uintptr)(unsafe.Add(ptr, 24))
-	}
+	a.key = *(*uint32)(unsafe.Add(ptr, abiOffsetVivaBoxArgsKey))
+	a.grow = math.Float32frombits(*(*uint32)(unsafe.Add(ptr, abiOffsetVivaBoxArgsGrow)))
+	a.gap = math.Float32frombits(*(*uint32)(unsafe.Add(ptr, abiOffsetVivaBoxArgsGap)))
+	a.children = *(*uintptr)(unsafe.Add(ptr, abiOffsetVivaBoxArgsChildren))
+	a.user = *(*uintptr)(unsafe.Add(ptr, abiOffsetVivaBoxArgsUser))
 	if !finiteInRange(a.grow, 0, 1000) || !finiteInRange(a.gap, 0, 10000) {
 		return a, statusInvalidArg
 	}
@@ -204,17 +171,18 @@ func readBoxArgs(ptr unsafe.Pointer) (boxArgs, int32) {
 }
 
 // readStrArgs validates a VivaTextArgs or VivaButtonArgs (size, key, VivaStr*)
-// and returns its key and borrowed string pointer.
-func readStrArgs(ptr unsafe.Pointer) (uint32, unsafe.Pointer, int32) {
+// and returns its key and borrowed string pointer. wantSize is the operation's
+// argument struct size; a shorter struct is rejected.
+func readStrArgs(ptr unsafe.Pointer, wantSize, keyOffset, strOffset uint32) (uint32, unsafe.Pointer, int32) {
 	if ptr == nil {
 		return 0, nil, statusInvalidArg
 	}
 	size := *(*uint32)(ptr)
-	if size < 16 || size > maxArgsSize {
+	if size < wantSize || size > maxArgsSize {
 		return 0, nil, statusInvalidArg
 	}
-	key := *(*uint32)(unsafe.Add(ptr, 4))
-	return key, *(*unsafe.Pointer)(unsafe.Add(ptr, 8)), statusOK
+	key := *(*uint32)(unsafe.Add(ptr, keyOffset))
+	return key, *(*unsafe.Pointer)(unsafe.Add(ptr, strOffset)), statusOK
 }
 
 // readStr copies a borrowed UTF-8 span. The copy is what the host keeps: the
@@ -224,8 +192,8 @@ func readStr(ptr unsafe.Pointer, s *scope) (string, int32) {
 		stats.rejectedInvalid.Add(1)
 		return "", statusInvalidArg
 	}
-	data := *(*unsafe.Pointer)(ptr)
-	n := int(*(*uint32)(unsafe.Add(ptr, 8)))
+	data := *(*unsafe.Pointer)(unsafe.Add(ptr, abiOffsetVivaStrData))
+	n := int(*(*uint32)(unsafe.Add(ptr, abiOffsetVivaStrLen)))
 	if n > maxTextBytes {
 		stats.rejectedLimit.Add(1)
 		return "", statusLimit

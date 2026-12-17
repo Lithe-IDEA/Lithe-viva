@@ -27,6 +27,14 @@ static VivaCall client_call;
 static VivaStatus client_open_status = VIVA_OK;
 static VivaStatus client_stop_redraw_status = VIVA_OK;
 
+/* Defaults of the mutable plugin table; tests can override the header to
+   prove an incompatible build is refused by the host. */
+static uint32_t client_plugin_major = VIVA_ABI_MAJOR;
+static uint32_t client_plugin_minor = VIVA_ABI_MINOR;
+static uint32_t client_plugin_build = VIVA_BUILD_ID;
+static uint32_t client_plugin_size = (uint32_t)sizeof(VivaPlugin);
+static uint64_t client_plugin_features = 0u;
+
 /* The length of a string literal, without its terminator: a plugin declares a
    span, and a span that includes the terminator is a different string. */
 #define CLIENT_SPAN(literal) (literal), (uint32_t)(sizeof(literal) - 1)
@@ -47,6 +55,9 @@ typedef struct Client {
     uint32_t clicked_last_frame;
     VivaStatus stale_status;  /* status of replaying the previous draw's context */
     VivaStatus redraw_status; /* status of the last redraw request */
+
+    int probe_truncated;
+    VivaStatus truncated_status[4]; /* box, text, button, redraw */
 
     VivaCtx last_ctx; /* kept only to prove the host refuses it afterwards */
 
@@ -176,6 +187,18 @@ static VivaStatus VIVA_CALL client_draw(VivaCtx ctx, void *instance) {
         return st;
     }
 
+    if (c->probe_truncated) {
+        uint32_t short_box[4] = {(uint32_t)sizeof short_box, 1u, 0u, 0u};
+        uint32_t short_text[2] = {(uint32_t)sizeof short_text, 1u};
+        uint32_t short_button[2] = {(uint32_t)sizeof short_button, 1u};
+        uint32_t short_redraw[4] = {(uint32_t)sizeof short_redraw, 0u, 0u, 0u};
+        uint32_t clicked = 0;
+        c->truncated_status[0] = c->call(ctx, VIVA_OP_COLUMN, short_box, NULL);
+        c->truncated_status[1] = c->call(ctx, VIVA_OP_TEXT, short_text, NULL);
+        c->truncated_status[2] = c->call(ctx, VIVA_OP_BUTTON, short_button, &clicked);
+        c->truncated_status[3] = c->call((VivaCtx)0, VIVA_OP_REDRAW, short_redraw, NULL);
+    }
+
     /* The context is borrowed for this call only. Replaying the previous
        draw's context must be refused, and the host must keep declaring after
        the refusal. */
@@ -210,16 +233,15 @@ static VivaStatus VIVA_CALL client_destroy(void *instance) {
     return status;
 }
 
-static const VivaPlugin client_plugin = {
-    VIVA_ABI_MAJOR,
-    VIVA_ABI_MINOR,
-    (uint32_t)sizeof(VivaPlugin),
-    VIVA_BUILD_ID,
-    0u,
-    client_draw,
-    client_stop,
-    client_destroy,
-};
+static VivaPlugin client_plugin;
+
+static void reset_plugin_header(void) {
+    client_plugin_major = VIVA_ABI_MAJOR;
+    client_plugin_minor = VIVA_ABI_MINOR;
+    client_plugin_build = VIVA_BUILD_ID;
+    client_plugin_size = (uint32_t)sizeof(VivaPlugin);
+    client_plugin_features = 0u;
+}
 
 VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
@@ -249,6 +271,16 @@ VIVA_API VivaStatus VIVA_CALL viva_plugin_open(VivaCall call, uint64_t host_abi,
     c->tasks = 3;
     c->badge_len = 2;
     memcpy(c->badge, "on", 2);
+    client_plugin = (VivaPlugin){
+        client_plugin_major,
+        client_plugin_minor,
+        client_plugin_size,
+        client_plugin_build,
+        client_plugin_features,
+        client_draw,
+        client_stop,
+        client_destroy,
+    };
     *out_plugin = &client_plugin;
     *out_instance = c;
     return VIVA_OK;
@@ -331,4 +363,42 @@ VIVA_API VivaStatus VIVA_CALL viva_client_set_callback_status(void *instance, in
 VIVA_API int32_t VIVA_CALL viva_client_stop_redraw_status(void *instance) {
     (void)instance;
     return (int32_t)client_stop_redraw_status;
+}
+
+VIVA_API VivaStatus VIVA_CALL viva_client_set_plugin_header(void *instance, uint64_t abi, uint64_t build_and_size) {
+    (void)instance;
+    client_plugin_major = (uint32_t)(abi & 0xffffffffu);
+    client_plugin_minor = (uint32_t)(abi >> 32);
+    client_plugin_build = (uint32_t)(build_and_size & 0xffffffffu);
+    client_plugin_size = (uint32_t)(build_and_size >> 32);
+    return VIVA_OK;
+}
+
+VIVA_API VivaStatus VIVA_CALL viva_client_set_plugin_features(void *instance, uint64_t features) {
+    (void)instance;
+    client_plugin_features = features;
+    return VIVA_OK;
+}
+
+VIVA_API VivaStatus VIVA_CALL viva_client_reset_plugin_header(void *instance) {
+    (void)instance;
+    reset_plugin_header();
+    return VIVA_OK;
+}
+
+VIVA_API VivaStatus VIVA_CALL viva_client_set_truncated_probe(void *instance, int32_t enabled) {
+    Client *c = (Client *)instance;
+    if (c == NULL) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    c->probe_truncated = enabled != 0;
+    return VIVA_OK;
+}
+
+VIVA_API int32_t VIVA_CALL viva_client_truncated_status(void *instance, uint32_t which) {
+    Client *c = (Client *)instance;
+    if (c == NULL || which >= 4u) {
+        return -1;
+    }
+    return (int32_t)c->truncated_status[which];
 }
