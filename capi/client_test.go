@@ -36,12 +36,11 @@ var (
 	callPlugin       func(fn, instance uintptr, a, b uint64) int32
 	callPluginString func(fn, instance uintptr, text string, a uint64) int32
 
-	clientPath             string
-	interactClientPath     string
-	identityClientPath     string
-	invalidationClientPath string
-	clientLib              library
-	clientSyms             = map[string]uintptr{}
+	clientPath         string
+	interactClientPath string
+	identityClientPath string
+	clientLib          library
+	clientSyms         = map[string]uintptr{}
 )
 
 // buildClient compiles testdata/viva_client.c into a shared library. The same
@@ -84,12 +83,12 @@ func buildClient() (path, dir string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	name, interactName, identityName, invalidationName := "libviva_client.so", "libviva_interact.so", "libviva_identity.so", "libviva_invalidation.so"
+	name, interactName, identityName := "libviva_client.so", "libviva_interact.so", "libviva_identity.so"
 	switch runtime.GOOS {
 	case "darwin":
-		name, interactName, identityName, invalidationName = "libviva_client.dylib", "libviva_interact.dylib", "libviva_identity.dylib", "libviva_invalidation.dylib"
+		name, interactName, identityName = "libviva_client.dylib", "libviva_interact.dylib", "libviva_identity.dylib"
 	case "windows":
-		name, interactName, identityName, invalidationName = "libviva_client.dll", "libviva_interact.dll", "libviva_identity.dll", "libviva_invalidation.dll"
+		name, interactName, identityName = "libviva_client.dll", "libviva_interact.dll", "libviva_identity.dll"
 	}
 	path, err = compileClient(root, dir, "viva_client.c", name)
 	if err != nil {
@@ -102,11 +101,6 @@ func buildClient() (path, dir string, err error) {
 		return "", "", err
 	}
 	identityClientPath, err = compileClient(root, dir, "viva_identity_client.c", identityName)
-	if err != nil {
-		os.RemoveAll(dir)
-		return "", "", err
-	}
-	invalidationClientPath, err = compileClient(root, dir, "viva_invalidation_client.c", invalidationName)
 	if err != nil {
 		os.RemoveAll(dir)
 		return "", "", err
@@ -194,36 +188,6 @@ func runTests(m *testing.M) int {
 				name = "libviva_identity.dll"
 			}
 			identityClientPath, err = compileClient(root, identityDir, "viva_identity_client.c", name)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				return 1
-			}
-		}
-	}
-	invalidationDir := ""
-	if invalidationClientPath == "" {
-		if fromEnv := os.Getenv("VIVA_CAPI_INVALIDATION_LIB"); fromEnv != "" {
-			invalidationClientPath = fromEnv
-		} else {
-			root, err := filepath.Abs(".")
-			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				return 1
-			}
-			invalidationDir, err = os.MkdirTemp("", "viva-capi-invalidation-")
-			if err != nil {
-				fmt.Fprintln(os.Stderr, err)
-				return 1
-			}
-			defer os.RemoveAll(invalidationDir)
-			name := "libviva_invalidation.so"
-			switch runtime.GOOS {
-			case "darwin":
-				name = "libviva_invalidation.dylib"
-			case "windows":
-				name = "libviva_invalidation.dll"
-			}
-			invalidationClientPath, err = compileClient(root, invalidationDir, "viva_invalidation_client.c", name)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				return 1
