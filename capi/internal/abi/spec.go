@@ -1337,8 +1337,8 @@ var Whitelist = Spec{
 			Fields: []Field{
 				{Name: "size", CDecl: "uint32_t size", GoName: "Size", GoType: "uint32", Size: 4, Align: 4, Ownership: "caller sets sizeof(VivaDrawArgs)", Doc: "sizeof(VivaDrawArgs)"},
 				{Name: "reserved", CDecl: "uint32_t reserved", GoName: "Reserved", GoType: "uint32", Size: 4, Align: 4, Ownership: "must be zero", Doc: "reserved"},
-				{Name: "callback", CDecl: "VivaPaintCallback callback", GoName: "Callback", GoType: "uintptr", Size: 8, Align: 8, Ownership: "required callback; borrowed for the element's lifetime", Doc: "paint callback"},
-				{Name: "user", CDecl: "void *user", GoName: "User", GoType: "uintptr", Size: 8, Align: 8, Ownership: "borrowed for the element's lifetime; passed back to callback", Doc: "opaque pointer passed to the paint callback"},
+				{Name: "on_paint", CDecl: "VivaPaintCallback on_paint", GoName: "OnPaint", GoType: "uintptr", Size: 8, Align: 8, Ownership: "required callback; borrowed for the element's lifetime", Doc: "paint callback"},
+				{Name: "user", CDecl: "void *user", GoName: "User", GoType: "uintptr", Size: 8, Align: 8, Ownership: "borrowed for the element's lifetime; passed back to on_paint", Doc: "opaque pointer passed to the paint callback"},
 				{Name: "owner", CDecl: "uint64_t owner", GoName: "Owner", GoType: "uint64", Size: 8, Align: 8, Ownership: "value; must match the slot's owner", Doc: "owner token the callback was registered with"},
 				{Name: "generation", CDecl: "uint64_t generation", GoName: "Generation", GoType: "uint64", Size: 8, Align: 8, Ownership: "value; must match the slot's lifecycle generation", Doc: "lifecycle generation the callback was registered with"},
 			},

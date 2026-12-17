@@ -689,7 +689,7 @@ typedef struct VivaPlugin {
 typedef struct VivaDrawArgs {
     uint32_t size; /* sizeof(VivaDrawArgs) */
     uint32_t reserved; /* reserved */
-    VivaPaintCallback callback; /* paint callback */
+    VivaPaintCallback on_paint; /* paint callback */
     void *user; /* opaque pointer passed to the paint callback */
     uint64_t owner; /* owner token the callback was registered with */
     uint64_t generation; /* lifecycle generation the callback was registered with */
@@ -1103,7 +1103,7 @@ VIVA_STATIC_ASSERT(offsetof(VivaPlugin, destroy) == 40, "VivaPlugin.destroy");
 VIVA_STATIC_ASSERT(sizeof(VivaDrawArgs) == 40, "VivaDrawArgs size");
 VIVA_STATIC_ASSERT(offsetof(VivaDrawArgs, size) == 0, "VivaDrawArgs.size");
 VIVA_STATIC_ASSERT(offsetof(VivaDrawArgs, reserved) == 4, "VivaDrawArgs.reserved");
-VIVA_STATIC_ASSERT(offsetof(VivaDrawArgs, callback) == 8, "VivaDrawArgs.callback");
+VIVA_STATIC_ASSERT(offsetof(VivaDrawArgs, on_paint) == 8, "VivaDrawArgs.on_paint");
 VIVA_STATIC_ASSERT(offsetof(VivaDrawArgs, user) == 16, "VivaDrawArgs.user");
 VIVA_STATIC_ASSERT(offsetof(VivaDrawArgs, owner) == 24, "VivaDrawArgs.owner");
 VIVA_STATIC_ASSERT(offsetof(VivaDrawArgs, generation) == 32, "VivaDrawArgs.generation");

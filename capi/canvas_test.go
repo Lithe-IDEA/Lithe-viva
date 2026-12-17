@@ -324,8 +324,8 @@ func TestCanvasHitFocusKeyboard(t *testing.T) {
 func TestCanvasPhaseMalformedAndStaleRejection(t *testing.T) {
 	lib := openCanvasLibrary(t)
 	// Probe bits: 1 wrong-phase declaration, 2 paint validation, 4 malformed
-	// draw args, 8 duplicate pending draw.
-	slot := mountCanvas(t, lib, 1|2|4|8)
+	// draw args, 8 duplicate pending draw, 16 text and path command limits.
+	slot := mountCanvas(t, lib, 1|2|4|8|16)
 	instance := slot.InstancePointer()
 	warmHeadless(t)
 	session := openHeadlessView(t, func() {
@@ -346,6 +346,11 @@ func TestCanvasPhaseMalformedAndStaleRejection(t *testing.T) {
 	for _, index := range []uint32{1, 2, 3, 4, 5, 6, 7, 9} {
 		want(16+index, capi.StatusInvalidArg, "malformed paint args probe")
 	}
+	want(16+10, capi.StatusLimit, "oversized paint text span")
+	if got := canvasCall(t, lib, "viva_canvas_stat", instance, 16+11, 0); got != 7 {
+		t.Fatalf("full path draws within the command budget = %d, want 7", got)
+	}
+	want(16+12, capi.StatusLimit, "path command budget exhausted")
 	for _, index := range []uint32{0, 1, 2, 4} {
 		want(32+index, capi.StatusInvalidArg, "malformed/duplicate draw args probe")
 	}

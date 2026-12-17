@@ -280,7 +280,7 @@ type pluginTableC struct {
 type drawArgsC struct {
 	Size       uint32
 	Reserved   uint32
-	Callback   uintptr
+	OnPaint    uintptr
 	User       uintptr
 	Owner      uint64
 	Generation uint64
@@ -524,7 +524,7 @@ const (
 	abiSizeVivaDrawArgs                    = 40
 	abiOffsetVivaDrawArgsSize              = 0
 	abiOffsetVivaDrawArgsReserved          = 4
-	abiOffsetVivaDrawArgsCallback          = 8
+	abiOffsetVivaDrawArgsOnPaint           = 8
 	abiOffsetVivaDrawArgsUser              = 16
 	abiOffsetVivaDrawArgsOwner             = 24
 	abiOffsetVivaDrawArgsGeneration        = 32
@@ -923,8 +923,8 @@ var (
 	_ [int(unsafe.Offsetof(drawArgsC{}.Size)) - abiOffsetVivaDrawArgsSize]struct{}
 	_ [abiOffsetVivaDrawArgsReserved - int(unsafe.Offsetof(drawArgsC{}.Reserved))]struct{}
 	_ [int(unsafe.Offsetof(drawArgsC{}.Reserved)) - abiOffsetVivaDrawArgsReserved]struct{}
-	_ [abiOffsetVivaDrawArgsCallback - int(unsafe.Offsetof(drawArgsC{}.Callback))]struct{}
-	_ [int(unsafe.Offsetof(drawArgsC{}.Callback)) - abiOffsetVivaDrawArgsCallback]struct{}
+	_ [abiOffsetVivaDrawArgsOnPaint - int(unsafe.Offsetof(drawArgsC{}.OnPaint))]struct{}
+	_ [int(unsafe.Offsetof(drawArgsC{}.OnPaint)) - abiOffsetVivaDrawArgsOnPaint]struct{}
 	_ [abiOffsetVivaDrawArgsUser - int(unsafe.Offsetof(drawArgsC{}.User))]struct{}
 	_ [int(unsafe.Offsetof(drawArgsC{}.User)) - abiOffsetVivaDrawArgsUser]struct{}
 	_ [abiOffsetVivaDrawArgsOwner - int(unsafe.Offsetof(drawArgsC{}.Owner))]struct{}
