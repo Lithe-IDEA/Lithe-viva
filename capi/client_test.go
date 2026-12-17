@@ -1,0 +1,671 @@
+package capi_test
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/capi"
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/ui"
+	"github.com/vivaui/viva/ui/desktop"
+)
+
+// library is a loaded client shared library. Loading is the host's business:
+// package capi never dlopens anything, and these tests are the only loader.
+type library struct {
+	entry  uintptr
+	symbol func(name string) (uintptr, error)
+	close  func()
+}
+
+var (
+	openLibrary      func(path string) (library, error)
+	callPlugin       func(fn, instance uintptr, a, b uint64) int32
+	callPluginString func(fn, instance uintptr, text string, a uint64) int32
+
+	clientPath string
+	clientLib  library
+	clientSyms = map[string]uintptr{}
+)
+
+// buildClient compiles testdata/viva_client.c into a shared library. The same
+// binary is handed to both backends.
+func buildClient() (path, dir string, err error) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		return "", "", fmt.Errorf("no shared library form implemented for %s", runtime.GOOS)
+	}
+	root, err := filepath.Abs(".")
+	if err != nil {
+		return "", "", err
+	}
+	dir, err = os.MkdirTemp("", "viva-capi-client-")
+	if err != nil {
+		return "", "", err
+	}
+	cc := os.Getenv("CC")
+	if cc == "" {
+		cc = "cc"
+	}
+	args := []string{"-O2", "-Wall", "-Wextra", "-Werror", "-std=c11", "-I", root}
+	name := "libviva_client.dylib"
+	if runtime.GOOS == "darwin" {
+		args = append(args, "-dynamiclib")
+	} else {
+		args = append(args, "-shared", "-fPIC")
+		name = "libviva_client.so"
+	}
+	path = filepath.Join(dir, name)
+	args = append(args, filepath.Join(root, "testdata", "viva_client.c"), "-o", path)
+	if out, err := exec.Command(cc, args...).CombinedOutput(); err != nil {
+		os.RemoveAll(dir)
+		return "", "", fmt.Errorf("build client: %v\n%s", err, out)
+	}
+	return path, dir, nil
+}
+
+func sha256File(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func TestMain(m *testing.M) {
+	os.Exit(runTests(m))
+}
+
+func runTests(m *testing.M) int {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		fmt.Fprintf(os.Stderr, "capi: no C client build for %s; nothing to run\n", runtime.GOOS)
+		return 0
+	}
+	dir := ""
+	clientPath = os.Getenv("VIVA_CAPI_CLIENT_LIB")
+	if clientPath == "" {
+		path, buildDir, err := buildClient()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		clientPath, dir = path, buildDir
+	}
+	defer os.RemoveAll(dir)
+
+	before, err := sha256File(clientPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "capi: client sha256: %v\n", err)
+		return 1
+	}
+	lib, err := openLibrary(clientPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	clientLib = lib
+	code := m.Run()
+	lib.close()
+
+	after, err := sha256File(clientPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "capi: client sha256 after: %v\n", err)
+		return 1
+	}
+	fmt.Printf("VIVA_CAPI_BACKEND=%s\n", capi.BackendName())
+	fmt.Printf("VIVA_CAPI_CALLBACKS=%d\n", capi.CallbackCount())
+	fmt.Printf("VIVA_CAPI_CLIENT=%s\n", clientPath)
+	fmt.Printf("VIVA_CAPI_CLIENT_SHA256_BEFORE=%s\n", before)
+	fmt.Printf("VIVA_CAPI_CLIENT_SHA256_AFTER=%s\n", after)
+	fmt.Printf("VIVA_CAPI_CLIENT_UNCHANGED=%t\n", before == after)
+	if before != after {
+		return 1
+	}
+	return code
+}
+
+// clientSym resolves one of the client's own exports.
+func clientSym(t *testing.T, name string) uintptr {
+	t.Helper()
+	if sym, ok := clientSyms[name]; ok {
+		return sym
+	}
+	sym, err := clientLib.symbol(name)
+	if err != nil {
+		t.Fatalf("resolve %s: %v", name, err)
+	}
+	clientSyms[name] = sym
+	return sym
+}
+
+// mount opens one slot on the shared client library.
+func mount(t *testing.T, tasks, failRow uint32) *capi.Instance {
+	t.Helper()
+	slot, err := capi.Mount(clientLib.entry)
+	if err != nil {
+		t.Fatalf("Mount: %v", err)
+	}
+	t.Cleanup(func() { _ = slot.Close() })
+	if st := callPlugin(clientSym(t, "viva_client_configure"), slot.InstancePointer(), uint64(tasks), uint64(failRow)); st != 0 {
+		t.Fatalf("configure: status %s", capi.Status(st))
+	}
+	return slot
+}
+
+// host is the page around the slots: Go controls, the slots, Go controls.
+type host struct {
+	slots     []*capi.Instance
+	memo      bool
+	tick      int
+	goClicks  int
+	footer    int
+	viewCalls int
+	memoDecls int
+}
+
+func (h *host) View() {
+	h.viewCalls++
+	h.tick++
+	tick := h.tick
+	ui.Column().Fill().Pad(16).Gap(8).Children(func() {
+		ui.Text("Go: header")
+		ui.Text(fmt.Sprintf("Go tick: %d", tick))
+		if ui.Button("Go +1").Clicked() {
+			h.goClicks++
+		}
+		for _, slot := range h.slots {
+			if h.memo {
+				slot.View()
+			} else {
+				slot.Draw()
+			}
+		}
+		ui.Text(fmt.Sprintf("Go clicks: %d", h.goClicks))
+		if ui.Button("Go footer").Clicked() {
+			h.footer++
+		}
+		ui.Text("Go: tail")
+	})
+}
+
+func openPage(t *testing.T, view func()) *app.Driver {
+	t.Helper()
+	page := ui.NewPage(ui.PageConfig{View: view})
+	cfg := app.Config{Width: 520, Height: 420, Invalidator: new(app.Invalidator)}
+	driver, err := app.NewDriver(desktop.Configure(page, cfg), nil)
+	if err != nil {
+		t.Fatalf("NewDriver: %v", err)
+	}
+	t.Cleanup(driver.Close)
+	return driver
+}
+
+func labels(snap app.Snapshot) []string {
+	out := make([]string, 0, len(snap.Labels))
+	for _, l := range snap.Labels {
+		out = append(out, l.Value)
+	}
+	return out
+}
+
+func hasLabel(snap app.Snapshot, want string) bool {
+	for _, l := range snap.Labels {
+		if l.Value == want {
+			return true
+		}
+	}
+	return false
+}
+
+func hitOf(t *testing.T, snap app.Snapshot, label string) gfx.Hit {
+	t.Helper()
+	for _, hit := range snap.Hits {
+		if hit.Label == label && !hit.IsLabel && !hit.Backdrop {
+			return hit
+		}
+	}
+	t.Fatalf("no control labelled %q; labels: %v", label, labels(snap))
+	return gfx.Hit{}
+}
+
+func clickLabel(t *testing.T, driver *app.Driver, label string) {
+	t.Helper()
+	hit := hitOf(t, driver.Snapshot(), label)
+	if err := driver.Click(hit.Bounds.X+hit.Bounds.Width/2, hit.Bounds.Y+hit.Bounds.Height/2); err != nil {
+		t.Fatalf("click %q: %v", label, err)
+	}
+}
+
+func scopePath(snap app.Snapshot, hit gfx.Hit) string {
+	if snap.Tree == nil {
+		return ""
+	}
+	return snap.Tree.Path(hit.ID.Scope())
+}
+
+func parentScope(snap app.Snapshot, hit gfx.Hit) gfx.Scope {
+	if snap.Tree == nil {
+		return 0
+	}
+	return snap.Tree.Parent(hit.ID.Scope())
+}
+
+func focusedLabel(snap app.Snapshot) string {
+	for _, hit := range snap.Hits {
+		if hit.ID == snap.Focused {
+			return hit.Label
+		}
+	}
+	return "<none>"
+}
+
+// TestBackendMetadata pins what each build is: the default purego build has one
+// process-level callback and no C; the cgo build has none and a linked entry.
+func TestBackendMetadata(t *testing.T) {
+	backend := capi.BackendName()
+	if want := os.Getenv("VIVA_CAPI_EXPECT_BACKEND"); want != "" && backend != want {
+		t.Fatalf("backend = %q, want %q from VIVA_CAPI_EXPECT_BACKEND", backend, want)
+	}
+	switch backend {
+	case "purego":
+		if got := capi.CallbackCount(); got != 1 {
+			t.Fatalf("purego callbacks = %d, want 1", got)
+		}
+	case "cgo":
+		if got := capi.CallbackCount(); got != 0 {
+			t.Fatalf("cgo callbacks = %d, want 0", got)
+		}
+	default:
+		t.Fatalf("backend = %q", backend)
+	}
+	sizes, err := capi.ABISizes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sizes != [4]uint32{32, 48, 16, 24} {
+		t.Fatalf("ABISizes = %v, want [32 48 16 24]", sizes)
+	}
+	t.Logf("backend=%s callbacks=%d sizes=%v client=%s", backend, capi.CallbackCount(), sizes, clientPath)
+}
+
+// TestMinimalLoop is the acceptance loop: Go controls, a C client in the
+// middle, Go controls after it, clicks on both, then a clean shutdown.
+func TestMinimalLoop(t *testing.T) {
+	slot := mount(t, 3, 0)
+	h := &host{slots: []*capi.Instance{slot}}
+	driver := openPage(t, h.View)
+
+	snap := driver.Snapshot()
+	for _, want := range []string{"Go: header", "Go tick: 1", "C: tasks", "Completed: 0 / Clicks: 0", "Badge: on", "Go clicks: 0", "Go footer", "Go: tail"} {
+		if !hasLabel(snap, want) {
+			t.Fatalf("missing label %q; labels: %v", want, labels(snap))
+		}
+	}
+	goAdd := hitOf(t, snap, "Go +1")
+	goFooter := hitOf(t, snap, "Go footer")
+	pluginButton := hitOf(t, snap, "Mark done 1")
+
+	// The plugin's controls are nested inside the page's column; the Go
+	// controls after the slot are back in the parent scope.
+	if parentScope(snap, goAdd) != parentScope(snap, goFooter) {
+		t.Fatalf("parent scope not restored: %q vs %q", scopePath(snap, goAdd), scopePath(snap, goFooter))
+	}
+	if scopePath(snap, pluginButton) == scopePath(snap, goFooter) {
+		t.Fatalf("plugin button shares the footer's scope %q", scopePath(snap, goFooter))
+	}
+	if !(goFooter.Bounds.Y > pluginButton.Bounds.Y) {
+		t.Fatalf("footer y=%v is not below the plugin button y=%v", goFooter.Bounds.Y, pluginButton.Bounds.Y)
+	}
+	t.Logf("scopes: Go+1=%q Go footer=%q plugin=%q", scopePath(snap, goAdd), scopePath(snap, goFooter), scopePath(snap, pluginButton))
+
+	clickLabel(t, driver, "Mark done 1")
+	snap = driver.Snapshot()
+	if !hasLabel(snap, "Completed: 1 / Clicks: 1") {
+		t.Fatalf("click did not reach the client: %v", labels(snap))
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	snap = driver.Snapshot()
+	if !hasLabel(snap, "Undo 1") {
+		t.Fatalf("the client's next frame is missing: %v", labels(snap))
+	}
+	clickLabel(t, driver, "Undo 1")
+	if !hasLabel(driver.Snapshot(), "Completed: 0 / Clicks: 2") {
+		t.Fatalf("second click wrong: %v", labels(driver.Snapshot()))
+	}
+	clickLabel(t, driver, "Go +1")
+	if !hasLabel(driver.Snapshot(), "Go clicks: 1") {
+		t.Fatalf("Go click failed: %v", labels(driver.Snapshot()))
+	}
+
+	draws := capi.Stats().PluginDraw
+	if err := slot.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	want := []capi.State{capi.StateLoaded, capi.StateActive, capi.StateDraining, capi.StateStopped, capi.StateDestroyed, capi.StateRetained}
+	if got := slot.Transitions(); len(got) != len(want) {
+		t.Fatalf("transitions = %v, want %v", got, want)
+	} else {
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("transitions = %v, want %v", got, want)
+			}
+		}
+	}
+
+	// A closed slot declares nothing, and the page keeps working.
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	snap = driver.Snapshot()
+	if capi.Stats().PluginDraw != draws {
+		t.Fatalf("the client was drawn %d times after it was closed", capi.Stats().PluginDraw-draws)
+	}
+	if hasLabel(snap, "C: tasks") {
+		t.Fatalf("the closed slot is still on screen: %v", labels(snap))
+	}
+	clickLabel(t, driver, "Go +1")
+	if !hasLabel(driver.Snapshot(), "Go clicks: 2") {
+		t.Fatalf("the page stopped working after the slot closed: %v", labels(driver.Snapshot()))
+	}
+	st := capi.Stats()
+	if st.ActiveInstances != 0 || st.ActiveScopes != 0 || st.Leases != 0 {
+		t.Fatalf("leaked: instances=%d scopes=%d leases=%d", st.ActiveInstances, st.ActiveScopes, st.Leases)
+	}
+}
+
+// TestContextExpires: the client replays the previous draw's context on every
+// draw after the first, and the host must refuse it without disturbing the
+// controls it declares in that same draw.
+func TestContextExpires(t *testing.T) {
+	slot := mount(t, 2, 0)
+	h := &host{slots: []*capi.Instance{slot}}
+	driver := openPage(t, h.View)
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	snap := driver.Snapshot()
+	if !hasLabel(snap, "C: tasks") {
+		t.Fatalf("the client did not declare: %v", labels(snap))
+	}
+	stale := callPlugin(clientSym(t, "viva_client_stale_status"), slot.InstancePointer(), 0, 0)
+	if stale != int32(capi.StatusStaleCtx) {
+		t.Fatalf("replayed context status = %s, want STALE_CTX", capi.Status(stale))
+	}
+	if capi.Stats().RejectedStaleCtx == 0 {
+		t.Fatal("the host did not count a rejected context")
+	}
+}
+
+// TestChildFailureRestoresParentScope: a children callback that fails after
+// declaring one control must still leave the host in the parent scope.
+func TestChildFailureRestoresParentScope(t *testing.T) {
+	slot := mount(t, 3, 0)
+	if st := callPlugin(clientSym(t, "viva_client_configure"), slot.InstancePointer(), 3, 1); st != 0 {
+		t.Fatalf("configure fail row: status %s", capi.Status(st))
+	}
+	h := &host{slots: []*capi.Instance{slot}}
+	driver := openPage(t, h.View)
+	snap := driver.Snapshot()
+	if !hasLabel(snap, "C: failing row") {
+		t.Fatalf("the failing row declared nothing: %v", labels(snap))
+	}
+	goAdd := hitOf(t, snap, "Go +1")
+	goFooter := hitOf(t, snap, "Go footer")
+	if parentScope(snap, goAdd) != parentScope(snap, goFooter) {
+		t.Fatalf("parent scope not restored after a failed children callback: %q vs %q",
+			scopePath(snap, goAdd), scopePath(snap, goFooter))
+	}
+	if capi.LastError() == nil {
+		t.Fatal("the host recorded no error for the failed children callback")
+	}
+	if slot.Active() {
+		t.Fatal("the host left the failing slot active")
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	snap = driver.Snapshot()
+	if hasLabel(snap, "C: failing row") || hasLabel(snap, "C: tasks") {
+		t.Fatalf("the failed slot is still declaring: %v", labels(snap))
+	}
+	if !hasLabel(snap, "Go: tail") {
+		t.Fatalf("the page lost its own controls: %v", labels(snap))
+	}
+	st := capi.Stats()
+	if st.ActiveScopes != 0 || st.Leases != 0 {
+		t.Fatalf("leaked after a failed callback: scopes=%d leases=%d", st.ActiveScopes, st.Leases)
+	}
+}
+
+// TestStableMountAndMemo: a slot whose lifecycle and revision have not moved is
+// not declared again while the Go siblings around it are, and a redraw request
+// from the client declares it again without losing the focus it had.
+func TestStableMountAndMemo(t *testing.T) {
+	slot := mount(t, 3, 0)
+	h := &host{slots: []*capi.Instance{slot}, memo: true}
+	driver := openPage(t, h.View)
+
+	snap := driver.Snapshot()
+	if !hasLabel(snap, "Badge: on") {
+		t.Fatalf("missing badge: %v", labels(snap))
+	}
+	draws := capi.Stats().PluginDraw
+	views := h.viewCalls
+	memos := capi.Stats().MemoRuns
+
+	for i := 0; i < 6; i++ {
+		if err := driver.Paint(); err != nil {
+			t.Fatal(err)
+		}
+		_ = driver.Snapshot()
+	}
+	if got := capi.Stats().PluginDraw; got != draws {
+		t.Fatalf("a static slot was drawn %d more times in 6 paints", got-draws)
+	}
+	if h.viewCalls <= views {
+		t.Fatalf("the host's own View did not run on every paint (%d -> %d)", views, h.viewCalls)
+	}
+	if capi.Stats().MemoRuns != memos {
+		t.Fatalf("the slot's Memo declared %d times with nothing changed", capi.Stats().MemoRuns-memos)
+	}
+
+	// Focus the client's first button, then let the client change what it
+	// shows: the slot must be declared again and keep the focus it had.
+	if err := driver.Key(gfx.KeyTab, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := driver.Key(gfx.KeyTab, 0); err != nil {
+		t.Fatal(err)
+	}
+	snap = driver.Snapshot()
+	if got := focusedLabel(snap); got != "Mark done 1" {
+		t.Fatalf("focus = %q, want the client's first button", got)
+	}
+	focused := snap.Focused
+	revision := slot.Revision()
+
+	if st := callPluginString(clientSym(t, "viva_client_set_badge"), slot.InstancePointer(), "updated", uint64(len("updated"))); st != 0 {
+		t.Fatalf("set_badge: status %s", capi.Status(st))
+	}
+	if slot.Revision() != revision+1 {
+		t.Fatalf("revision = %d, want %d after an accepted redraw", slot.Revision(), revision+1)
+	}
+	// A second request before the next paint is coalesced into the same batch.
+	if st := callPluginString(clientSym(t, "viva_client_set_badge"), slot.InstancePointer(), "updated", uint64(len("updated"))); st != 0 {
+		t.Fatalf("second set_badge: status %s", capi.Status(st))
+	}
+	if slot.Revision() != revision+1 {
+		t.Fatalf("revision = %d, want the batch coalesced at %d", slot.Revision(), revision+1)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	snap = driver.Snapshot()
+	if !hasLabel(snap, "Badge: updated") {
+		t.Fatalf("the redraw did not reach the screen: %v", labels(snap))
+	}
+	if got := capi.Stats().PluginDraw; got <= draws {
+		t.Fatalf("draws = %d, want more than %d after an accepted redraw", got, draws)
+	} else {
+		t.Logf("accepted redraw declared the slot %d more time(s)", got-draws)
+	}
+	if snap.Focused != focused || focusedLabel(snap) != "Mark done 1" {
+		t.Fatalf("focus moved: %v (%q), want %v", snap.Focused, focusedLabel(snap), focused)
+	}
+}
+
+// TestTwoInstancesIsolated: two slots of the same client in one page keep their
+// own keys, their own state and their own clicks.
+func TestTwoInstancesIsolated(t *testing.T) {
+	first := mount(t, 3, 0)
+	second := mount(t, 3, 0)
+	if first.MountKey() == second.MountKey() {
+		t.Fatalf("two slots share the mount key %q", first.MountKey())
+	}
+	h := &host{slots: []*capi.Instance{first, second}}
+	driver := openPage(t, h.View)
+
+	snap := driver.Snapshot()
+	hits := 0
+	for _, hit := range snap.Hits {
+		if hit.Label == "Mark done 1" {
+			hits++
+		}
+	}
+	if hits != 2 {
+		t.Fatalf("found %d \"Mark done 1\" controls, want 2", hits)
+	}
+	var mine gfx.Hit
+	for _, hit := range snap.Hits {
+		if hit.Label == "Mark done 1" && !hit.IsLabel && !hit.Backdrop {
+			mine = hit
+			break
+		}
+	}
+	if err := driver.Click(mine.Bounds.X+mine.Bounds.Width/2, mine.Bounds.Y+mine.Bounds.Height/2); err != nil {
+		t.Fatal(err)
+	}
+	snap = driver.Snapshot()
+	var summaries []string
+	for _, l := range snap.Labels {
+		if strings.HasPrefix(l.Value, "Completed:") {
+			summaries = append(summaries, l.Value)
+		}
+	}
+	if len(summaries) != 2 {
+		t.Fatalf("summaries = %v", summaries)
+	}
+	if summaries[0] != "Completed: 1 / Clicks: 1" || summaries[1] != "Completed: 0 / Clicks: 0" {
+		t.Fatalf("a click in one slot reached the other: %v", summaries)
+	}
+}
+
+// TestDisableEnableGeneration: a slot reopened on the same mount key moves its
+// lifecycle generation, refuses redraws quoting the old one, and declares
+// fresh state.
+func TestDisableEnableGeneration(t *testing.T) {
+	slot := mount(t, 2, 0)
+	h := &host{slots: []*capi.Instance{slot}, memo: true}
+	driver := openPage(t, h.View)
+	clickLabel(t, driver, "Mark done 1")
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	snap := driver.Snapshot()
+	if !hasLabel(snap, "Completed: 1 / Clicks: 1") {
+		t.Fatalf("click did not land: %v", labels(snap))
+	}
+
+	oldOwner := slot.Owner()
+	oldGen := slot.Generation()
+	oldInstance := slot.InstancePointer()
+	if err := slot.Disable(); err != nil {
+		t.Fatal(err)
+	}
+	if slot.State() != capi.StateRetained {
+		t.Fatalf("state after Disable = %s", slot.State())
+	}
+	if slot.InstancePointer() != 0 {
+		t.Fatalf("InstancePointer after Disable = %#x, want 0", slot.InstancePointer())
+	}
+	if oldInstance == 0 {
+		t.Fatal("the mounted slot had no instance pointer")
+	}
+	revision := slot.Revision()
+	requestRedraw := func(owner, generation uint64) int32 {
+		return callPlugin(clientSym(t, "viva_client_request_redraw"), 0, owner, generation)
+	}
+	// A redraw request quoting the generation of the disabled slot is refused
+	// and does not move the revision. The request goes through the client's
+	// saved host entry, not the destroyed instance.
+	if st := requestRedraw(oldOwner, oldGen); st != int32(capi.StatusStaleCtx) {
+		t.Fatalf("redraw on a disabled slot = %s, want STALE_CTX", capi.Status(st))
+	}
+	if slot.Revision() != revision {
+		t.Fatalf("a disabled slot's redraw moved the revision: %d -> %d", revision, slot.Revision())
+	}
+	if err := slot.Enable(); err != nil {
+		t.Fatalf("Enable: %v", err)
+	}
+	if slot.Generation() != oldGen+1 {
+		t.Fatalf("generation = %d, want %d", slot.Generation(), oldGen+1)
+	}
+	if slot.InstancePointer() == 0 {
+		t.Fatal("Enable left the slot without an instance")
+	}
+	// The previous generation is still refused after the slot reopened.
+	if st := requestRedraw(oldOwner, oldGen); st != int32(capi.StatusStaleCtx) {
+		t.Fatalf("old-generation redraw after Enable = %s, want STALE_CTX", capi.Status(st))
+	}
+	if slot.Revision() != revision {
+		t.Fatalf("an old-generation redraw moved the revision: %d -> %d", revision, slot.Revision())
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatal(err)
+	}
+	snap = driver.Snapshot()
+	if !hasLabel(snap, "Completed: 0 / Clicks: 0") {
+		t.Fatalf("the reopened slot did not start fresh: %v", labels(snap))
+	}
+	if slot.Revision() != revision {
+		t.Fatalf("an old-generation redraw moved the revision: %d -> %d", revision, slot.Revision())
+	}
+}
+
+// TestHeaderCompilesAsCAndCPlusPlus: viva.h is the contract, so it has to be
+// valid in both languages its users write.
+func TestHeaderCompilesAsCAndCPlusPlus(t *testing.T) {
+	cc := os.Getenv("CC")
+	if cc == "" {
+		cc = "cc"
+	}
+	dir := t.TempDir()
+	source := "#include \"viva.h\"\nint main(void) { VivaBoxArgs a = {(uint32_t)sizeof a, 1u, 0.f, 0.f, 0, 0}; (void)a; return 0; }\n"
+	for _, tc := range []struct {
+		name string
+		file string
+		args []string
+	}{
+		{"c11", "check.c", []string{cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-fsyntax-only"}},
+		{"c++17", "check.cc", []string{"c++", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-fsyntax-only"}},
+	} {
+		src := filepath.Join(dir, tc.file)
+		if err := os.WriteFile(src, []byte(source), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		args := append(append([]string{}, tc.args...), "-I", ".", src)
+		if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
+			t.Fatalf("viva.h as %s: %v\n%s", tc.name, err, out)
+		}
+	}
+}

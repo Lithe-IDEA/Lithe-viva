@@ -1,0 +1,183 @@
+package capi
+
+import (
+	"fmt"
+	"sync"
+	"sync/atomic"
+
+	"github.com/vivaui/viva/app"
+	"github.com/vivaui/viva/ui"
+)
+
+// scope is one borrowed draw context handed to a plugin. A plugin holds it as
+// an opaque VivaCtx; the host keeps the state. The scope lives for exactly one
+// plugin draw call: it is registered before the call and retired when the call
+// returns, so a context kept past the call is rejected as stale.
+type scope struct {
+	id        uint32
+	gen       uint32
+	ctx       uint64
+	inst      *Instance
+	page      *ui.Page
+	thread    int64  // app.ThreadID of the thread that owns the draw
+	lifecycle uint64 // the slot's lifecycle generation when the draw started
+
+	active atomic.Bool
+
+	// UI thread only, while active.
+	depth     int
+	textBytes int
+	elements  int
+}
+
+var scopes struct {
+	mu   sync.RWMutex
+	byID map[uint32]*scope
+	next atomic.Uint64
+}
+
+// registerScope publishes s and returns the opaque context value the plugin
+// receives. The low half is the slot, the high half the generation, so a slot
+// number reused later never matches an old context.
+func registerScope(s *scope) uint64 {
+	n := scopes.next.Add(1)
+	s.id = uint32(n)
+	s.gen = uint32(n >> 32)
+	s.ctx = uint64(s.gen)<<32 | uint64(s.id)
+	s.active.Store(true)
+	scopes.mu.Lock()
+	if scopes.byID == nil {
+		scopes.byID = make(map[uint32]*scope, 4)
+	}
+	scopes.byID[s.id] = s
+	scopes.mu.Unlock()
+	stats.activeScopes.Add(1)
+	return s.ctx
+}
+
+func unregisterScope(s *scope) {
+	if s == nil {
+		return
+	}
+	if s.active.Swap(false) {
+		stats.activeScopes.Add(-1)
+	}
+	scopes.mu.Lock()
+	delete(scopes.byID, s.id)
+	scopes.mu.Unlock()
+}
+
+func lookupScope(ctx uint64) (*scope, int32) {
+	id := uint32(ctx)
+	gen := uint32(ctx >> 32)
+	scopes.mu.RLock()
+	s := scopes.byID[id]
+	scopes.mu.RUnlock()
+	if s == nil || s.gen != gen || !s.active.Load() {
+		return nil, statusStaleCtx
+	}
+	return s, statusOK
+}
+
+// check answers whether a call may declare UI right now: the context must be
+// live, the call must come from the thread that owns the draw, the page must
+// still be the page that mounted the slot, and the slot must still be active
+// at the same lifecycle generation.
+func (s *scope) check(callerThread int64) int32 {
+	if !s.active.Load() {
+		stats.rejectedStale.Add(1)
+		return statusStaleCtx
+	}
+	if s.thread != 0 && callerThread != s.thread {
+		stats.rejectedWrongThread.Add(1)
+		return statusWrongThread
+	}
+	page, ok := currentPage()
+	if !ok || page != s.page {
+		stats.rejectedStale.Add(1)
+		return statusStaleCtx
+	}
+	if !s.inst.isActive() || s.inst.lifecycleGen.Load() != s.lifecycle {
+		stats.rejectedInactive.Add(1)
+		stats.callsAfterStop.Add(1)
+		return statusNotActive
+	}
+	return statusOK
+}
+
+// currentPage is the page being declared. It panics outside a declaration, so
+// a call from a plugin's own thread reads as "not this page" rather than
+// crashing the host.
+func currentPage() (page *ui.Page, ok bool) {
+	defer func() {
+		if recover() != nil {
+			page, ok = nil, false
+		}
+	}()
+	return ui.CurrentPage(), true
+}
+
+// guard turns a panic inside host code into a status, so a plugin never sees a
+// Go panic unwind through its frame.
+func guard(status *int32, where string) {
+	if r := recover(); r != nil {
+		stats.panics.Add(1)
+		noteError(fmt.Errorf("capi: panic in %s: %v", where, r))
+		*status = statusCallback
+	}
+}
+
+func (s *scope) beginElement() int32 {
+	s.elements++
+	if s.elements > maxElementsPerFrame {
+		stats.rejectedLimit.Add(1)
+		return statusLimit
+	}
+	return statusOK
+}
+
+// elementKey names one declared element. A top-level element is named under
+// the slot's stable mount key, so two instances of the same plugin never share
+// a key and a slot keeps its identity across paints. A nested element is named
+// among its parent's children, where the key is already unique.
+func (s *scope) elementKey(key uint32) string {
+	if s.depth == 0 {
+		return s.inst.mountKey + ":" + fmt.Sprint(key)
+	}
+	return fmt.Sprint(key)
+}
+
+// callChildren runs a plugin's children callback inside the container being
+// declared. It never lets a failure escape: the container's Children callback
+// returns normally, so the host's parent scope is restored whatever the plugin
+// did.
+func (s *scope) callChildren(children, user uintptr) (childStatus int32) {
+	if children == 0 {
+		return statusOK
+	}
+	if s.depth >= maxDepth {
+		stats.rejectedLimit.Add(1)
+		return statusLimit
+	}
+	if !s.inst.enter() {
+		stats.rejectedInactive.Add(1)
+		stats.callsAfterStop.Add(1)
+		return statusNotActive
+	}
+	s.depth++
+	if d := int64(s.depth); d > stats.maxDepth.Load() {
+		stats.maxDepth.Store(d)
+	}
+	stats.childCallbacks.Add(1)
+	func() {
+		defer guard(&childStatus, "children")
+		childStatus = callTwo(children, s.ctx, uint64(user))
+	}()
+	s.depth--
+	s.inst.leave()
+	return childStatus
+}
+
+// appThreadID is the kernel thread id of the caller, or 0 where the platform
+// has no portable form of it.
+func appThreadID() int64 { return app.ThreadID() }

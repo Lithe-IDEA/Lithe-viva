@@ -1,0 +1,60 @@
+#!/bin/sh
+# Acceptance script for the experimental C ABI (issue #107).
+#
+# Builds the C client once and runs the same shared library against both host
+# backends: purego (default) and cgo (-tags capi_cgo). The client's sha256 is
+# compared before and after each run, so a passing run also says the two
+# backends were handed the same binary.
+#
+#   sh capi/test.sh            # both backends
+#   sh capi/test.sh purego     # one backend
+#   sh capi/test.sh cgo
+set -eu
+
+cd "$(dirname "$0")/.."
+root=$(pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+which=${1:-both}
+case "$which" in both|purego|cgo) ;; *) exit 2 ;; esac
+set --
+cc=${CC:-cc}
+if [ "$(uname -s)" = Darwin ]; then
+	lib="$work/libviva_client.dylib"
+	set -- -dynamiclib "$@"
+else
+	lib="$work/libviva_client.so"
+	set -- -shared -fPIC "$@"
+fi
+"$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$root/capi" "$root/capi/testdata/viva_client.c" "$@" -o "$lib"
+echo "client: $lib"
+sha256() {
+	if command -v sha256sum >/dev/null 2>&1; then
+		sha256sum "$1" | cut -d' ' -f1
+	else
+		shasum -a 256 "$1" | cut -d' ' -f1
+	fi
+}
+echo "sha256: $(sha256 "$lib")"
+
+digest=$(sha256 "$lib")
+status=0
+
+run() {
+	expect=$1
+	name=$2
+	shift 2
+	echo "--- $name ---"
+	VIVA_CAPI_EXPECT_BACKEND="$expect" VIVA_CAPI_CLIENT_LIB="$lib" go test -timeout 90s -count=1 "$@" ./capi/ || status=1
+	test "$(sha256 "$lib")" = "$digest" || exit 1
+}
+
+if [ "$which" = both ] || [ "$which" = purego ]; then
+	run purego "purego (default, one process-level callback)" -v
+fi
+if [ "$which" = both ] || [ "$which" = cgo ]; then
+	run cgo "cgo (-tags capi_cgo, one exported trampoline)" -tags capi_cgo -v
+fi
+
+exit $status

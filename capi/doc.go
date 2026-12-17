@@ -1,0 +1,70 @@
+// Package capi is the experimental in-process C ABI of issue #107: a shared
+// library written in C can declare ordinary Viva controls in a Viva page.
+//
+// The contract is the single header viva.h next to this file. A plugin exports
+// viva_plugin_open and is handed one function pointer, through which every
+// declaration it makes goes: Column, Row, Text and Button, plus a redraw
+// request it may raise from any thread. Nothing in C builds a tree, keeps a
+// window or starts a Go runtime; what the plugin declares is declared by the
+// page that mounts it, in that page's own layout and paint.
+//
+// Two builds of this package implement the same contract, and a plugin is
+// written against viva.h alone:
+//
+//	go test ./capi                     # purego: one process-level callback
+//	go test -tags capi_cgo ./capi      # cgo: one exported C trampoline
+//
+// Both share every rule: the same declarations, the same borrowed-context
+// checks, the same limits, the same lifecycle. The build only decides how C
+// reaches the shared dispatch function. The purego build compiles no C and
+// needs no C compiler to build the package; the acceptance tests build the C
+// client in testdata with CC. The cgo build compiles the small trampoline in
+// internal/cgoabi into the package itself, so neither build ships a shim
+// library to load.
+//
+// What a host does:
+//
+//	// sym is the resolved viva_plugin_open. Loading the shared library is the
+//	// host's business: this package never dlopens.
+//	slot, err := capi.Mount(sym)
+//	if err != nil { ... }
+//	defer slot.Close()
+//
+//	// in the page's View:
+//	ui.Column().Children(func() {
+//		ui.Text("Go: header")
+//		slot.View()
+//		ui.Text("Go: tail")
+//	})
+//
+// View gives the slot a stable element key and wraps it in
+// ui.MemoOn(slot.Version()): a slot whose lifecycle generation and revision
+// have not moved is not declared again, while the Go siblings around it still
+// are. A plugin moves its own revision by calling viva_request_redraw; the host
+// can do the same with Instance.Invalidate. Set Instance.Wake to have an
+// accepted request wake the window (an app.Invalidator).
+//
+// What the host rejects, with the same status codes in both builds:
+//
+//	VIVA_ERR_STALE_CTX      a context used after its draw returned, or from
+//	                        another page
+//	VIVA_ERR_WRONG_THREAD   a declaration from a thread that does not own the
+//	                        draw
+//	VIVA_ERR_NOT_ACTIVE     a declaration from a slot that was disabled, or
+//	                        after a disable/enable moved its generation
+//	VIVA_ERR_INVALID_ARG    a null or truncated argument, a non-finite or
+//	                        negative layout value, invalid UTF-8
+//	VIVA_ERR_LIMIT          past the per-string, per-frame text, element or
+//	                        nesting budget
+//	VIVA_ERR_CALLBACK       the plugin's own callback returned an error, or
+//	                        panicked the host
+//
+// A plugin's children callback that fails does not escape into the page: the
+// container it was declared in still closes normally, so the parent scope is
+// restored for whatever the plugin declares next and for the Go controls after
+// it.
+//
+// This is a same-build experimental contract: host and plugin must agree on
+// VIVA_ABI_MAJOR, VIVA_ABI_MINOR and VIVA_BUILD_ID. Plugins are trusted code
+// on the UI thread; a plugin that crashes takes the process with it.
+package capi

@@ -1,0 +1,385 @@
+package capi
+
+import (
+	"errors"
+	"fmt"
+	"runtime"
+	"sync"
+	"sync/atomic"
+	"time"
+	"unsafe"
+
+	"github.com/vivaui/viva/ui"
+)
+
+// Instance is one mounted C plugin slot in a Viva page.
+//
+// The slot owns a stable mount key, so Viva keeps the slot's identity (its
+// focus, its control state, its Memo entry) across paints and across a
+// disable/enable. It owns a lifecycle generation that changes on every
+// activation, and a revision that moves when a redraw is accepted. Those two
+// numbers are what View hands to ui.MemoOn.
+//
+// The host loads the shared library and resolves viva_plugin_open; Mount takes
+// the resolved address. Nothing here dlopens, and nothing here closes the
+// mapping: the plugin's code stays mapped for the life of the process, which is
+// what lets a later Enable open a fresh instance without a race against a
+// thread that may still be inside the old one.
+type Instance struct {
+	owner    uint64
+	mountKey string
+	openSym  uintptr
+
+	plugin, inst              uintptr
+	drawFn, stopFn, destroyFn uintptr
+
+	lifecycleGen atomic.Uint64
+	revision     atomic.Uint64
+	pending      atomic.Bool // a redraw was accepted and not yet declared
+
+	active   atomic.Bool
+	inFlight atomic.Int32
+
+	// Wake, when set, is called once per accepted redraw batch. It may be
+	// called from any thread, so it must be safe from any thread (an
+	// app.Invalidator is).
+	Wake func()
+
+	mu          sync.Mutex
+	state       State
+	transitions []State
+}
+
+var (
+	ownerRegistry sync.Map // owner token -> *Instance
+	nextOwner     atomic.Uint64
+	nextMount     atomic.Uint64
+)
+
+// Mount opens a plugin instance from a resolved viva_plugin_open address and
+// makes it active. The library stays loaded: the host owns the mapping.
+func Mount(openSym uintptr) (*Instance, error) {
+	if openSym == 0 {
+		return nil, errors.New("capi: Mount needs a resolved viva_plugin_open")
+	}
+	inst := &Instance{
+		owner:       nextOwner.Add(1),
+		mountKey:    fmt.Sprintf("capi-%d", nextMount.Add(1)),
+		openSym:     openSym,
+		state:       StateLoaded,
+		transitions: []State{StateLoaded},
+	}
+	inst.lifecycleGen.Store(1)
+	inst.mu.Lock()
+	err := inst.open()
+	inst.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	ownerRegistry.Store(inst.owner, inst)
+	return inst, nil
+}
+
+// Owner is the stable token the plugin was given. A plugin quotes it back when
+// it asks for a redraw.
+func (i *Instance) Owner() uint64 { return i.owner }
+
+// MountKey is the stable element key of the slot in its page.
+func (i *Instance) MountKey() string { return i.mountKey }
+
+// InstancePointer is the pointer the plugin returned from viva_plugin_open. A
+// host that also drives the plugin's own exported functions passes it as their
+// first argument. It is 0 once the slot is disabled.
+func (i *Instance) InstancePointer() uintptr {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return i.inst
+}
+
+// Generation is the current lifecycle generation.
+func (i *Instance) Generation() uint64 { return i.lifecycleGen.Load() }
+
+// Revision is the current redraw revision.
+func (i *Instance) Revision() uint64 { return i.revision.Load() }
+
+// Active reports whether the slot currently declares UI.
+func (i *Instance) Active() bool { return i.active.Load() }
+
+// Version is the value View hands to ui.MemoOn: the slot is declared again
+// exactly when this changes.
+func (i *Instance) Version() MountVersion {
+	return MountVersion{
+		Lifecycle: i.lifecycleGen.Load(),
+		Revision:  i.revision.Load(),
+		Active:    i.active.Load(),
+	}
+}
+
+// State is the lifecycle state of the slot.
+func (i *Instance) State() State {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return i.state
+}
+
+// Transitions is the lifecycle path the slot has taken, oldest first.
+func (i *Instance) Transitions() []State {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return append([]State(nil), i.transitions...)
+}
+
+func (i *Instance) setState(s State) {
+	i.state = s
+	i.transitions = append(i.transitions, s)
+}
+
+// open calls the plugin's entry point with the host's single call pointer, the
+// host ABI word, the stable owner and the current generation, then checks the
+// table the plugin returned against the same contract both backends use. The
+// caller holds i.mu.
+func (i *Instance) open() error {
+	gen := i.lifecycleGen.Load()
+	// The plugin writes its two out-parameters through pointers the host hands
+	// it as raw addresses. They live on the heap, which does not move, so a
+	// stack growth inside the call cannot leave the plugin writing into a copy
+	// the host no longer reads.
+	pluginOut := new(unsafe.Pointer)
+	instanceOut := new(unsafe.Pointer)
+	// KeepAlive alone does not prevent stack relocation during foreign calls.
+	var pins runtime.Pinner
+	pins.Pin(pluginOut)
+	pins.Pin(instanceOut)
+	defer pins.Unpin()
+	stats.pluginOpen.Add(1)
+	status := callSix(i.openSym, uint64(callPointer()), hostABI(), i.owner, gen,
+		uint64(uintptr(unsafe.Pointer(pluginOut))), uint64(uintptr(unsafe.Pointer(instanceOut))))
+	runtime.KeepAlive(pluginOut)
+	runtime.KeepAlive(instanceOut)
+	if status != statusOK {
+		return fmt.Errorf("capi: viva_plugin_open returned %s", Status(status))
+	}
+	if *pluginOut == nil || *instanceOut == nil {
+		return errors.New("capi: viva_plugin_open returned a null plugin table or instance")
+	}
+	plugin, instance := uintptr(*pluginOut), uintptr(*instanceOut)
+	size, major, minor, reserved, features, draw, stop, destroy, ok := readPluginTable(*pluginOut)
+	if !ok {
+		return errors.New("capi: plugin table is not readable")
+	}
+	if err := validatePluginHeader(size, major, minor, reserved, features, draw != 0 && stop != 0 && destroy != 0); err != nil {
+		return err
+	}
+	i.plugin, i.inst = plugin, instance
+	i.drawFn, i.stopFn, i.destroyFn = draw, stop, destroy
+	i.active.Store(true)
+	i.pending.Store(false)
+	stats.activeInstances.Add(1)
+	i.setState(StateActive)
+	return nil
+}
+
+// readPluginTable reads VivaPlugin out of the plugin's own memory. The host
+// never copies the table: the plugin owns it until destroy.
+func readPluginTable(raw unsafe.Pointer) (size, major, minor, reserved uint32, features uint64, draw, stop, destroy uintptr, ok bool) {
+	if raw == nil {
+		return 0, 0, 0, 0, 0, 0, 0, 0, false
+	}
+	major = *(*uint32)(raw)
+	minor = *(*uint32)(unsafe.Add(raw, 4))
+	size = *(*uint32)(unsafe.Add(raw, 8))
+	reserved = *(*uint32)(unsafe.Add(raw, 12))
+	if size < 24 {
+		return size, major, minor, reserved, 0, 0, 0, 0, true
+	}
+	features = *(*uint64)(unsafe.Add(raw, 16))
+	if size < minPlugin {
+		return size, major, minor, reserved, features, 0, 0, 0, true
+	}
+	draw = *(*uintptr)(unsafe.Add(raw, 24))
+	stop = *(*uintptr)(unsafe.Add(raw, 32))
+	destroy = *(*uintptr)(unsafe.Add(raw, 40))
+	return size, major, minor, reserved, features, draw, stop, destroy, true
+}
+
+// enter takes a call lease. The plugin's callbacks run inside it, so Disable
+// can wait for them to come back before it calls stop.
+func (i *Instance) enter() bool {
+	if !i.active.Load() {
+		return false
+	}
+	i.inFlight.Add(1)
+	stats.leases.Add(1)
+	return true
+}
+
+func (i *Instance) leave() {
+	i.inFlight.Add(-1)
+	stats.leases.Add(-1)
+}
+
+// View declares the slot in the page being painted: a stable key, then
+// ui.MemoOn over the slot's version, so a slot whose lifecycle and revision
+// did not move is not declared at all and costs one lookup.
+func (i *Instance) View() {
+	stats.viewCalls.Add(1)
+	ui.Key(i.mountKey)
+	ui.MemoOn(i.Version(), func() {
+		stats.memoRuns.Add(1)
+		i.declare()
+	}).Grow(1)
+}
+
+// Draw declares the slot without the Memo wrapper, for a host that caches the
+// part itself. View is what a page normally calls.
+func (i *Instance) Draw() {
+	stats.viewCalls.Add(1)
+	i.declare()
+}
+
+func (i *Instance) declare() {
+	if !i.isActive() {
+		return
+	}
+	i.pending.Store(false)
+	if err := i.draw(); err != nil {
+		noteError(err)
+		_ = i.Disable()
+	}
+}
+
+// draw runs one plugin draw: a fresh borrowed context, the plugin's draw
+// callback, and the context retired the moment the callback returns.
+func (i *Instance) draw() error {
+	if !i.isActive() {
+		return errors.New("capi: slot is not active")
+	}
+	page, ok := currentPage()
+	if !ok {
+		return errors.New("capi: a plugin slot can only declare inside a page")
+	}
+	if !i.enter() {
+		stats.rejectedInactive.Add(1)
+		stats.callsAfterStop.Add(1)
+		return errors.New("capi: slot was disabled while it was being declared")
+	}
+	s := &scope{
+		inst:      i,
+		page:      page,
+		thread:    appThreadID(),
+		lifecycle: i.lifecycleGen.Load(),
+	}
+	ctx := registerScope(s)
+	stats.pluginDraw.Add(1)
+	status := callTwo(i.drawFn, ctx, uint64(i.inst))
+	unregisterScope(s)
+	i.leave()
+	if status != statusOK {
+		return fmt.Errorf("capi: plugin draw returned %s", Status(status))
+	}
+	return nil
+}
+
+// acceptRedraw is the host side of viva_request_redraw. It moves the slot's
+// revision once per pending batch and wakes the page once; a request from an
+// old generation, or for a slot that is not active, is refused.
+func (i *Instance) acceptRedraw(generation uint64) int32 {
+	if !i.isActive() || i.lifecycleGen.Load() != generation {
+		stats.redrawStale.Add(1)
+		return statusStaleCtx
+	}
+	if !i.pending.CompareAndSwap(false, true) {
+		stats.redrawCoalesced.Add(1)
+		return statusOK
+	}
+	i.revision.Add(1)
+	stats.redrawAccepted.Add(1)
+	if wake := i.Wake; wake != nil {
+		wake()
+	}
+	return statusOK
+}
+
+// Invalidate bumps the revision from the host side, as a plugin's own redraw
+// request would.
+func (i *Instance) Invalidate() {
+	i.acceptRedraw(i.lifecycleGen.Load())
+}
+
+// Disable stops the slot: it takes the entry away, drains the callbacks in
+// flight, then calls stop and destroy. The slot's controls leave the page on
+// the next paint; the plugin's mapping stays loaded.
+func (i *Instance) Disable() error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	switch i.state {
+	case StateActive, StateLoaded:
+	default:
+		return nil
+	}
+	i.active.Store(false)
+	i.setState(StateDraining)
+	deadline := time.Now().Add(2 * time.Second)
+	for i.inFlight.Load() > 0 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	stats.pluginStop.Add(1)
+	callTwo(i.stopFn, uint64(i.inst), 0)
+	i.setState(StateStopped)
+	stats.pluginDestroy.Add(1)
+	callTwo(i.destroyFn, uint64(i.inst), 0)
+	i.setState(StateDestroyed)
+	i.inst, i.plugin, i.drawFn, i.stopFn, i.destroyFn = 0, 0, 0, 0, 0
+	stats.activeInstances.Add(-1)
+	i.setState(StateRetained)
+	return nil
+}
+
+// Enable opens a fresh plugin instance on the same mount key with a new
+// lifecycle generation. Redraw requests quoting the previous generation are
+// refused from then on. The slot's Memo value moves, so the next paint declares
+// it again.
+func (i *Instance) Enable() error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	switch i.state {
+	case StateRetained, StateStopped, StateDestroyed:
+	default:
+		return fmt.Errorf("capi: cannot enable a slot in state %s", i.state)
+	}
+	i.lifecycleGen.Add(1)
+	return i.open()
+}
+
+// Close disables the slot and retires its owner token, so a late redraw
+// request cannot find it at all.
+func (i *Instance) Close() error {
+	err := i.Disable()
+	ownerRegistry.Delete(i.owner)
+	return err
+}
+
+func (i *Instance) isActive() bool { return i.active.Load() }
+
+var (
+	errMu   sync.Mutex
+	lastErr error
+)
+
+// noteError records a host-side error a page should not crash on.
+func noteError(err error) {
+	if err == nil {
+		return
+	}
+	stats.pluginErrors.Add(1)
+	errMu.Lock()
+	lastErr = err
+	errMu.Unlock()
+}
+
+// LastError is the last error the host recorded, for a status line or a test.
+func LastError() error {
+	errMu.Lock()
+	defer errMu.Unlock()
+	return lastErr
+}

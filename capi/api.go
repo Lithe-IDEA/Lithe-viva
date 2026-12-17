@@ -1,0 +1,258 @@
+package capi
+
+import (
+	"math"
+	"unicode/utf8"
+	"unsafe"
+
+	"github.com/vivaui/viva/ui"
+)
+
+// dispatch is the one entry a plugin calls for everything it declares. Both
+// backends end up here: purego through one process-level callback, cgo through
+// one exported trampoline. Nothing unwinds a Go panic across the C boundary.
+func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
+	defer guard(&status, "dispatch")
+	callerThread := appThreadID()
+	switch op {
+	case opColumn:
+		return apiBox(ctx, true, args, callerThread)
+	case opRow:
+		return apiBox(ctx, false, args, callerThread)
+	case opText:
+		return apiText(ctx, args, callerThread)
+	case opButton:
+		return apiButton(ctx, args, out, callerThread)
+	case opRedraw:
+		return apiRedraw(args)
+	default:
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+}
+
+// apiBox declares a Column or a Row and, when the plugin gave a children
+// callback, runs it synchronously inside the container. Whatever the children
+// callback returns, the host leaves this container declared normally, so the
+// parent scope is restored for whatever the plugin declares next.
+func apiBox(ctx uint64, column bool, argsPtr unsafe.Pointer, callerThread int64) int32 {
+	s, code := lookupScope(ctx)
+	if code != statusOK {
+		stats.rejectedStale.Add(1)
+		return code
+	}
+	if code = s.check(callerThread); code != statusOK {
+		return code
+	}
+	if code = s.beginElement(); code != statusOK {
+		return code
+	}
+	args, code := readBoxArgs(argsPtr)
+	if code != statusOK {
+		stats.rejectedInvalid.Add(1)
+		return code
+	}
+	if column {
+		stats.column.Add(1)
+	} else {
+		stats.row.Add(1)
+	}
+	ui.Key(s.elementKey(args.key))
+	box := ui.Column()
+	if !column {
+		box = ui.Row()
+	}
+	box = box.Grow(args.grow).Gap(args.gap)
+	if args.children == 0 {
+		return statusOK
+	}
+	var childStatus int32 = statusOK
+	box.Children(func() {
+		childStatus = s.callChildren(args.children, args.user)
+	})
+	return childStatus
+}
+
+// apiText declares a Text with a copy of the plugin's borrowed span.
+func apiText(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
+	s, code := lookupScope(ctx)
+	if code != statusOK {
+		stats.rejectedStale.Add(1)
+		return code
+	}
+	if code = s.check(callerThread); code != statusOK {
+		return code
+	}
+	if code = s.beginElement(); code != statusOK {
+		return code
+	}
+	_, strPtr, code := readStrArgs(argsPtr)
+	if code != statusOK {
+		stats.rejectedInvalid.Add(1)
+		return code
+	}
+	text, code := readStr(strPtr, s)
+	if code != statusOK {
+		return code
+	}
+	stats.text.Add(1)
+	ui.Text(text)
+	return statusOK
+}
+
+// apiButton declares a Button and reports through `out` whether it was clicked
+// in this frame.
+func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int32 {
+	s, code := lookupScope(ctx)
+	if code != statusOK {
+		stats.rejectedStale.Add(1)
+		return code
+	}
+	if code = s.check(callerThread); code != statusOK {
+		return code
+	}
+	if code = s.beginElement(); code != statusOK {
+		return code
+	}
+	if out == nil {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	key, strPtr, code := readStrArgs(argsPtr)
+	if code != statusOK {
+		stats.rejectedInvalid.Add(1)
+		return code
+	}
+	label, code := readStr(strPtr, s)
+	if code != statusOK {
+		return code
+	}
+	ui.Key(s.elementKey(key))
+	stats.button.Add(1)
+	clicked := uint32(0)
+	if ui.Button(label).Clicked() {
+		clicked = 1
+	}
+	*(*uint32)(out) = clicked
+	return statusOK
+}
+
+// apiRedraw asks the host to declare the slot again. It is safe from any
+// thread: it touches no Viva declaration state, only the slot's revision. A
+// request carrying an old generation is refused, which is what keeps a
+// disabled plugin's background work from waking the page.
+func apiRedraw(argsPtr unsafe.Pointer) int32 {
+	if argsPtr == nil {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	size := *(*uint32)(argsPtr)
+	if size < 24 || size > maxArgsSize {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
+	owner := *(*uint64)(unsafe.Add(argsPtr, 8))
+	generation := *(*uint64)(unsafe.Add(argsPtr, 16))
+	inst, ok := ownerRegistry.Load(owner)
+	if !ok {
+		stats.redrawStale.Add(1)
+		return statusStaleCtx
+	}
+	return inst.(*Instance).acceptRedraw(generation)
+}
+
+type boxArgs struct {
+	key      uint32
+	grow     float32
+	gap      float32
+	children uintptr
+	user     uintptr
+}
+
+// readBoxArgs reads the fields the caller's size covers, so a shorter struct
+// from an older build reads as zeroes instead of out of bounds.
+func readBoxArgs(ptr unsafe.Pointer) (boxArgs, int32) {
+	var a boxArgs
+	if ptr == nil {
+		return a, statusInvalidArg
+	}
+	size := *(*uint32)(ptr)
+	if size < 4 || size > maxArgsSize {
+		return a, statusInvalidArg
+	}
+	if size >= 8 {
+		a.key = *(*uint32)(unsafe.Add(ptr, 4))
+	}
+	if size >= 12 {
+		a.grow = math.Float32frombits(*(*uint32)(unsafe.Add(ptr, 8)))
+	}
+	if size >= 16 {
+		a.gap = math.Float32frombits(*(*uint32)(unsafe.Add(ptr, 12)))
+	}
+	if size >= 24 {
+		a.children = *(*uintptr)(unsafe.Add(ptr, 16))
+	}
+	if size >= 32 {
+		a.user = *(*uintptr)(unsafe.Add(ptr, 24))
+	}
+	if !finiteInRange(a.grow, 0, 1000) || !finiteInRange(a.gap, 0, 10000) {
+		return a, statusInvalidArg
+	}
+	return a, statusOK
+}
+
+// readStrArgs validates a VivaTextArgs or VivaButtonArgs (size, key, VivaStr*)
+// and returns its key and borrowed string pointer.
+func readStrArgs(ptr unsafe.Pointer) (uint32, unsafe.Pointer, int32) {
+	if ptr == nil {
+		return 0, nil, statusInvalidArg
+	}
+	size := *(*uint32)(ptr)
+	if size < 16 || size > maxArgsSize {
+		return 0, nil, statusInvalidArg
+	}
+	key := *(*uint32)(unsafe.Add(ptr, 4))
+	return key, *(*unsafe.Pointer)(unsafe.Add(ptr, 8)), statusOK
+}
+
+// readStr copies a borrowed UTF-8 span. The copy is what the host keeps: the
+// plugin may reuse its buffer the moment the call returns.
+func readStr(ptr unsafe.Pointer, s *scope) (string, int32) {
+	if ptr == nil {
+		stats.rejectedInvalid.Add(1)
+		return "", statusInvalidArg
+	}
+	data := *(*unsafe.Pointer)(ptr)
+	n := int(*(*uint32)(unsafe.Add(ptr, 8)))
+	if n > maxTextBytes {
+		stats.rejectedLimit.Add(1)
+		return "", statusLimit
+	}
+	if n > 0 && data == nil {
+		stats.rejectedInvalid.Add(1)
+		return "", statusInvalidArg
+	}
+	if s.textBytes+n > maxFrameTextBytes {
+		stats.rejectedLimit.Add(1)
+		return "", statusLimit
+	}
+	var bytes []byte
+	if n > 0 {
+		bytes = unsafe.Slice((*byte)(data), n)
+	}
+	text := string(bytes)
+	if !utf8.ValidString(text) {
+		stats.rejectedInvalid.Add(1)
+		return "", statusInvalidArg
+	}
+	s.textBytes += n
+	return text, statusOK
+}
+
+func finiteInRange(v, lo, hi float32) bool {
+	f := float64(v)
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return false
+	}
+	return f >= float64(lo) && f <= float64(hi)
+}

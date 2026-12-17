@@ -1,0 +1,262 @@
+package capi
+
+import (
+	"errors"
+	"fmt"
+	"sync/atomic"
+)
+
+// The experimental single-build ABI constants. They must match viva.h; the C
+// side asserts the struct layouts at compile time and TestABISizes asserts the
+// Go side agrees.
+const (
+	abiMajor  = 1
+	abiMinor  = 1
+	buildID   = 1
+	minPlugin = 48
+)
+
+// Feature bits of the host ABI word.
+const featureRedraw = uint64(1 << 0)
+
+// Operations of the single host call entry.
+const (
+	opColumn = uint32(1)
+	opRow    = uint32(2)
+	opText   = uint32(3)
+	opButton = uint32(4)
+	opRedraw = uint32(5)
+)
+
+// Status codes. Must match viva.h.
+const (
+	statusOK           = int32(0)
+	statusInvalidArg   = int32(1)
+	statusStaleCtx     = int32(2)
+	statusWrongThread  = int32(3)
+	statusLimit        = int32(4)
+	statusCallback     = int32(5)
+	statusIncompatible = int32(6)
+	statusNotActive    = int32(7)
+	statusInternal     = int32(8)
+)
+
+// Per-call and per-frame budgets. They are deliberately small: a plugin
+// declares controls, it does not build a data structure in C.
+const (
+	maxTextBytes        = 64 * 1024
+	maxFrameTextBytes   = 1024 * 1024
+	maxElementsPerFrame = 4096
+	maxDepth            = 32
+	maxArgsSize         = 4096
+)
+
+// Status is a C ABI status code. A host that calls a plugin's own functions
+// reads the codes it returns through these names.
+type Status int32
+
+// The status codes, by name.
+const (
+	StatusOK           = Status(statusOK)
+	StatusInvalidArg   = Status(statusInvalidArg)
+	StatusStaleCtx     = Status(statusStaleCtx)
+	StatusWrongThread  = Status(statusWrongThread)
+	StatusLimit        = Status(statusLimit)
+	StatusCallback     = Status(statusCallback)
+	StatusIncompatible = Status(statusIncompatible)
+	StatusNotActive    = Status(statusNotActive)
+	StatusInternal     = Status(statusInternal)
+)
+
+func (s Status) String() string {
+	switch int32(s) {
+	case statusOK:
+		return "OK"
+	case statusInvalidArg:
+		return "INVALID_ARG"
+	case statusStaleCtx:
+		return "STALE_CTX"
+	case statusWrongThread:
+		return "WRONG_THREAD"
+	case statusLimit:
+		return "LIMIT"
+	case statusCallback:
+		return "CALLBACK"
+	case statusIncompatible:
+		return "INCOMPATIBLE"
+	case statusNotActive:
+		return "NOT_ACTIVE"
+	case statusInternal:
+		return "INTERNAL"
+	default:
+		return fmt.Sprintf("STATUS(%d)", int32(s))
+	}
+}
+
+// HostFeatures reports the features the host offers a plugin.
+func HostFeatures() uint64 { return featureRedraw }
+
+// hostABI packs the host contract into the word viva_plugin_open receives:
+// major | minor<<16 | build id<<32 | features<<48.
+func hostABI() uint64 {
+	return uint64(abiMajor) | uint64(abiMinor)<<16 | uint64(buildID)<<32 | HostFeatures()<<48
+}
+
+// validatePluginHeader checks a plugin's own table against the host contract.
+// Both backends call it, so a plugin is rejected the same way either way.
+func validatePluginHeader(size, major, minor, reserved uint32, features uint64, hasCallbacks bool) error {
+	if major != abiMajor {
+		return fmt.Errorf("capi: plugin ABI major %d, host %d", major, abiMajor)
+	}
+	if minor != abiMinor {
+		return fmt.Errorf("capi: plugin ABI minor %d, host %d", minor, abiMinor)
+	}
+	if reserved != buildID {
+		return fmt.Errorf("capi: plugin build id %d, host %d", reserved, buildID)
+	}
+	if size < minPlugin {
+		return fmt.Errorf("capi: plugin table is %d bytes, need %d", size, minPlugin)
+	}
+	if unsupported := features &^ HostFeatures(); unsupported != 0 {
+		return fmt.Errorf("capi: plugin needs host features %#x the host does not offer", unsupported)
+	}
+	if !hasCallbacks {
+		return errors.New("capi: plugin table has a null draw/stop/destroy callback")
+	}
+	return nil
+}
+
+// State is the lifecycle of one mounted plugin instance. The sequence is the
+// same for both backends: loaded, active, draining, stopped, destroyed,
+// retained.
+type State int
+
+const (
+	StateLoaded State = iota
+	StateActive
+	StateDraining
+	StateStopped
+	StateDestroyed
+	StateRetained
+)
+
+func (s State) String() string {
+	switch s {
+	case StateLoaded:
+		return "loaded"
+	case StateActive:
+		return "active"
+	case StateDraining:
+		return "draining"
+	case StateStopped:
+		return "stopped"
+	case StateDestroyed:
+		return "destroyed"
+	case StateRetained:
+		return "retained"
+	default:
+		return fmt.Sprintf("state(%d)", int(s))
+	}
+}
+
+// MountVersion is the MemoOn value of one plugin slot. Lifecycle and revision
+// move independently: disable/enable moves Lifecycle, an accepted redraw moves
+// Revision. A slot is declared again exactly when this value changes.
+type MountVersion struct {
+	Lifecycle uint64
+	Revision  uint64
+	Active    bool
+}
+
+// Counters is a snapshot of what the host observed.
+type Counters struct {
+	PluginOpen          int64
+	PluginDraw          int64
+	PluginStop          int64
+	PluginDestroy       int64
+	PluginErrors        int64
+	Column              int64
+	Row                 int64
+	Text                int64
+	Button              int64
+	ChildCallbacks      int64
+	RejectedStaleCtx    int64
+	RejectedWrongThread int64
+	RejectedInactive    int64
+	RejectedInvalid     int64
+	RejectedLimit       int64
+	RedrawAccepted      int64
+	RedrawCoalesced     int64
+	RedrawStale         int64
+	Panics              int64
+	MaxDepth            int64
+	ActiveInstances     int64
+	ActiveScopes        int64
+	Leases              int64
+	CallsAfterStop      int64
+	ViewCalls           int64
+	MemoRuns            int64
+}
+
+type counters struct {
+	pluginOpen          atomic.Int64
+	pluginDraw          atomic.Int64
+	pluginStop          atomic.Int64
+	pluginDestroy       atomic.Int64
+	pluginErrors        atomic.Int64
+	column              atomic.Int64
+	row                 atomic.Int64
+	text                atomic.Int64
+	button              atomic.Int64
+	childCallbacks      atomic.Int64
+	rejectedStale       atomic.Int64
+	rejectedWrongThread atomic.Int64
+	rejectedInactive    atomic.Int64
+	rejectedInvalid     atomic.Int64
+	rejectedLimit       atomic.Int64
+	redrawAccepted      atomic.Int64
+	redrawCoalesced     atomic.Int64
+	redrawStale         atomic.Int64
+	panics              atomic.Int64
+	maxDepth            atomic.Int64
+	activeInstances     atomic.Int64
+	activeScopes        atomic.Int64
+	leases              atomic.Int64
+	callsAfterStop      atomic.Int64
+	viewCalls           atomic.Int64
+	memoRuns            atomic.Int64
+}
+
+var stats counters
+
+// Stats returns a snapshot of the package counters.
+func Stats() Counters {
+	return Counters{
+		PluginOpen:          stats.pluginOpen.Load(),
+		PluginDraw:          stats.pluginDraw.Load(),
+		PluginStop:          stats.pluginStop.Load(),
+		PluginDestroy:       stats.pluginDestroy.Load(),
+		PluginErrors:        stats.pluginErrors.Load(),
+		Column:              stats.column.Load(),
+		Row:                 stats.row.Load(),
+		Text:                stats.text.Load(),
+		Button:              stats.button.Load(),
+		ChildCallbacks:      stats.childCallbacks.Load(),
+		RejectedStaleCtx:    stats.rejectedStale.Load(),
+		RejectedWrongThread: stats.rejectedWrongThread.Load(),
+		RejectedInactive:    stats.rejectedInactive.Load(),
+		RejectedInvalid:     stats.rejectedInvalid.Load(),
+		RejectedLimit:       stats.rejectedLimit.Load(),
+		RedrawAccepted:      stats.redrawAccepted.Load(),
+		RedrawCoalesced:     stats.redrawCoalesced.Load(),
+		RedrawStale:         stats.redrawStale.Load(),
+		Panics:              stats.panics.Load(),
+		MaxDepth:            stats.maxDepth.Load(),
+		ActiveInstances:     stats.activeInstances.Load(),
+		ActiveScopes:        stats.activeScopes.Load(),
+		Leases:              stats.leases.Load(),
+		CallsAfterStop:      stats.callsAfterStop.Load(),
+		ViewCalls:           stats.viewCalls.Load(),
+		MemoRuns:            stats.memoRuns.Load(),
+	}
+}
