@@ -5,7 +5,6 @@ package capi
 import (
 	"sync"
 	"sync/atomic"
-	"unsafe"
 
 	"github.com/ebitengine/purego"
 )
@@ -26,11 +25,6 @@ func initPurego() {
 		pure.call = purego.NewCallback(pureDispatch)
 		pure.count.Store(1)
 	})
-}
-
-// pureDispatch is the C entry purego calls: VivaCall(ctx, op, args, out).
-func pureDispatch(ctx uintptr, op uint32, args, out unsafe.Pointer) int32 {
-	return dispatch(uint64(ctx), op, args, out)
 }
 
 func (puregoBackend) Name() string { return "purego" }
