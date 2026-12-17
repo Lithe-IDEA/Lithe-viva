@@ -425,6 +425,7 @@ typedef struct VivaFocusEvent VivaFocusEvent;
 typedef int32_t (VIVA_CALL *VivaKeyCallback)(uint64_t owner, uint64_t generation, const VivaKeyEvent *event, void *user);
 typedef void (VIVA_CALL *VivaFocusCallback)(uint64_t owner, uint64_t generation, const VivaFocusEvent *event, void *user);
 typedef void (VIVA_CALL *VivaDeferredCallback)(uint64_t owner, uint64_t generation, uint64_t token, void *user);
+typedef void (VIVA_CALL *VivaAnimateCallback)(uint64_t owner, uint64_t generation, uint64_t elapsed_ns, uint64_t duration_ns, void *user);
 
 `)
 	for _, s := range structs {
@@ -567,6 +568,13 @@ static inline VivaStatus viva_memo(VivaCall call, VivaCtx ctx, uint32_t key, flo
                                    uint64_t version, VivaChildren children, void *user) {
     VivaMemoArgs args = {(uint32_t)sizeof(VivaMemoArgs), key, grow, gap, version, children, user};
     return call(ctx, VIVA_OP_MEMO, &args, NULL);
+}
+
+static inline VivaStatus viva_animate(VivaCall call, VivaCtx ctx, uint32_t key, uint32_t mode,
+                                      uint64_t version, uint64_t duration_ns,
+                                      VivaAnimateCallback callback, void *user) {
+    VivaAnimateArgs args = {(uint32_t)sizeof(VivaAnimateArgs), key, mode, 0u, version, duration_ns, callback, user};
+    return call(ctx, VIVA_OP_ANIMATE, &args, NULL);
 }
 
 /* The ABI is checked at compile time: a plugin built against a different

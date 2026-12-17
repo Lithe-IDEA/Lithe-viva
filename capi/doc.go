@@ -57,6 +57,15 @@
 // called again while its version is unchanged. Set Instance.Wake to have an
 // accepted request wake the window (an app.Invalidator).
 //
+// VIVA_OP_ANIMATE declares a frame callback for the next painted frame or a
+// duration-based animation, driven by View's paint hook while the slot is
+// actually painted. A paused frame, a hidden or culled slot, an inactive or
+// minimized window and a disabled slot call no callback and ask for no frame;
+// a duration animation advances on the host frame clock and stops at its
+// duration. Callback and user are borrowed until the animation finishes, its
+// version changes, the slot stops declaring it, or the slot is disabled, and
+// the host never frees them.
+//
 // Disable drains in-flight calls and redraw acceptance before stop and
 // destroy; a failed Enable leaves the generation unchanged and the slot
 // retained for retry, and Close is terminal.
