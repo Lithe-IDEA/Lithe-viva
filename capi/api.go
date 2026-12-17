@@ -38,7 +38,7 @@ func apiBox(ctx uint64, column bool, argsPtr unsafe.Pointer, callerThread int64)
 	} else {
 		stats.row.Add(1)
 	}
-	ui.Key(s.elementKey(args.key))
+	s.setKey(args.key)
 	var box ui.Box
 	if column {
 		box = ui.Column()
@@ -126,7 +126,7 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	if code != statusOK {
 		return code
 	}
-	ui.Key(s.elementKey(key))
+	s.setKey(key)
 	stats.button.Add(1)
 	clicked := uint32(0)
 	button := ui.Button(label)

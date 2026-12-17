@@ -86,3 +86,95 @@ Observations:
 - Update mode makes Memo miss every frame, so `-memo` is slower than the
   non-memo variant in both backends (the slot's Memo bookkeeping adds work
   without ever skipping a declaration).
+
+## Purego allocation profile and optimisation
+
+### Where the allocations come from
+
+`-memprofile` of `BenchmarkFrame/static/purego` (`go tool pprof -alloc_objects
+-top`), before any change:
+
+| Source | Share of sampled allocations | Cause |
+|---|---:|---|
+| `purego.callbackWrap` + `reflect.Value.call` + `reflect.unsafe_New` | ~70% | Every C→Go `VivaCall` goes through `purego.NewCallback`, whose trampoline builds `[]reflect.Value` and calls the Go function via `reflect.Value.Call`. `reflect.Value.call` allocates the argument frame with `unsafe_New` because the callback has a return value (so it cannot use the frame pool) and allocates the result slice. The scene makes 1333 such calls per frame (333 rows + 666 texts + 333 buttons + 1 column). |
+| `capi.readStr` | ~17% | One `string(bytes)` copy per text/button label (666 per frame). Required by the contract: the plugin's span is borrowed and the host keeps the copy. |
+| `capi.puregoBackend.CallTwo` | ~13% | `purego.SyscallN(fn, a, b)` is variadic with `//go:uintptrescapes`, so the two arguments are boxed into a heap slice on every host→plugin call (`draw` + 334 children callbacks per frame). |
+| `capi.(*scope).elementKey` (`fmt.Sprint`) | ~6% | One string allocation per keyed element (`Row` and `Button`, 666 per frame). |
+
+CPU profiling also shows `app.ThreadID()` (one `syscall.RawSyscall(372)` per
+`dispatch`, ~102 ns each on this machine, ~1333 calls/frame) taking a large
+share of CPU in both backends. It is kept: the wrong-thread rejection depends
+on it and the current ABI passes no thread token from C. Moving it into a C
+shim (as the earlier prototype did) would need a C shim or an ABI change.
+
+### What changed
+
+- `scope.setKey` now names nested elements with `ui.KeyInt(int(key))` instead
+  of building a decimal string with `fmt.Sprint`. Nested keys are unique among
+  their parent's children, so the numeric key is enough; top-level keys still
+  use the `mountKey + ":" + key` string. This removes one allocation (and the
+  `fmt` call) for every keyed element in both backends.
+- The backend's `callPointer`/`callTwo`/`callSix` entry points are bound once
+  in `init` instead of going through the `backend` interface on every call.
+
+Nothing in `viva.h`, `spec.go` or the generated files changed; the ABI is
+untouched.
+
+### After (same commands, median of 5)
+
+Default build (purego backend):
+
+| Mode | Variant | µs/frame (median) | B/frame | allocs/frame |
+|---|---|---:|---:|---:|
+| static | go | 668.8 | 20477 | 1234 |
+| static | go-memo | 249.9 | 23 | 1 |
+| static | purego | 1359.5 | 189032 | 5337 |
+| static | purego-memo | 153.0 | 23 | 1 |
+| update | go | 1210.9 | 22522 | 1481 |
+| update | go-memo | 1294.0 | 22547 | 1484 |
+| update | purego | 2590.2 | 189133 | 5337 |
+| update | purego-memo | 1917.8 | 189125 | 5337 |
+
+`-tags capi_cgo` build (cgo backend):
+
+| Mode | Variant | µs/frame (median) | B/frame | allocs/frame |
+|---|---|---:|---:|---:|
+| static | go | 1208.1 | 20477 | 1234 |
+| static | go-memo | 337.0 | 23 | 1 |
+| static | cgo | 1486.7 | 18804 | 1002 |
+| static | cgo-memo | 259.0 | 23 | 1 |
+| update | go | 2674.9 | 21454 | 1348 |
+| update | go-memo | 1067.6 | 22534 | 1483 |
+| update | cgo | 1885.4 | 18916 | 1003 |
+| update | cgo-memo | 1639.5 | 18913 | 1003 |
+
+### Before → after
+
+| Build | Variant | allocs/frame before → after | B/frame before → after |
+|---|---|---:|---:|
+| purego | static/purego | 5757 → 5337 (-420, -7.3%) | 190264 → 189032 (-1232) |
+| purego | update/purego | 5758 → 5337 (-421) | 190366 → 189133 |
+| cgo | static/cgo | 1422 → 1002 (-420, -29.5%) | 19506 → 18804 (-702) |
+| cgo | update/cgo | 1423 → 1003 (-420) | 19609 → 18916 |
+
+Wall-clock times on this shared machine are dominated by host load (the same
+variant moved by 2–3× between runs), so the allocation counts are the stable
+measure of the change. Both backends lose the same 420 key allocations per
+frame.
+
+### What remains and options
+
+The remaining purego gap against cgo (~4300 allocs/frame, ~170 KB/frame) is
+the purego v0.11.1 callback path itself: `callbackWrap`'s `[]reflect.Value`
+slice, `reflect.Value.call`'s argument frame allocation and result slice, plus
+`SyscallN`'s variadic slice on each host→plugin call. None of it is reachable
+from this repository without changing the library or the ABI:
+
+- Upstream purego: a reflect-free callback entry for a fixed small signature,
+  or a callback API that reuses a preallocated argument frame. That would
+  remove most of the gap without touching `viva.h`.
+- ABI-level batching (e.g. declaring a row's children in one call) would cut
+  the number of C→Go callbacks, but changes the ABI and is out of scope here.
+- Using `-tags capi_cgo` keeps cgo at ~1000 allocs/frame for the same plugin.
+- `app.ThreadID()` per declaration is a CPU cost, not an allocation; it could
+  be removed by passing a thread token from C (needs a C shim or ABI change).

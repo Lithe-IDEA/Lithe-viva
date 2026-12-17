@@ -4,6 +4,7 @@ package capi
 
 import (
 	"fmt"
+	"strconv"
 	"sync"
 	"sync/atomic"
 
@@ -186,15 +187,17 @@ func (s *scope) beginElement() int32 {
 	return statusOK
 }
 
-// elementKey names one declared element. A top-level element is named under
+// setKey names the next declared element. A top-level element is named under
 // the slot's stable mount key, so two instances of the same plugin never share
 // a key and a slot keeps its identity across paints. A nested element is named
-// among its parent's children, where the key is already unique.
-func (s *scope) elementKey(key uint32) string {
+// among its parent's children, where the key is already unique, so the numeric
+// key goes straight to ui.KeyInt without building a string per declaration.
+func (s *scope) setKey(key uint32) {
 	if s.depth == 0 {
-		return s.inst.mountKey + ":" + fmt.Sprint(key)
+		ui.Key(s.inst.mountKey + ":" + strconv.FormatUint(uint64(key), 10))
+		return
 	}
-	return fmt.Sprint(key)
+	ui.KeyInt(int(key))
 }
 
 // callChildren runs a plugin's children callback inside the container being
