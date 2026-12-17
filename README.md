@@ -13,7 +13,8 @@
   <a href="https://vivaui.dev/en/">Website</a> ·
   <a href="https://vivaui.dev/en/docs/">Guides</a> ·
   <a href="https://github.com/vivaui/viva/releases">Releases</a> ·
-  <a href="https://docs.qq.com/doc/DVXZWdWFscGxjaWVP">Community</a>
+  <a href="https://docs.qq.com/doc/DVXZWdWFscGxjaWVP">Community</a> ·
+  <a href="https://atomgit.com/t8y2/viva">AtomGit</a>
 </p>
 
 Viva draws your interface straight through the operating system's own window and
@@ -93,7 +94,7 @@ when there is none. `viva init` writes a runnable project — a window, a headle
 test that drives it, `viva.toml`, and an `AGENTS.md` that teaches coding
 assistants the programming model. `viva build` produces the release program and
 `viva package` the installer. Prebuilt archives are on every
-[release](https://github.com/vivaui/viva/releases); the current one is `v0.7.0`.
+[release](https://github.com/vivaui/viva/releases); the current one is `v0.7.1`.
 
 Requirements: Go 1.26+ (fetched when missing). macOS needs the Xcode
 command-line tools; Linux needs X11 with the system XCB, Pango and Cairo, and
