@@ -8,35 +8,44 @@ import "unsafe"
 
 // Operation numbers of the single host call entry.
 const (
-	opColumn        = uint32(1)
-	opRow           = uint32(2)
-	opText          = uint32(3)
-	opButton        = uint32(4)
-	opRedraw        = uint32(5)
-	opLayout        = uint32(6)
-	opStyle         = uint32(7)
-	opParagraph     = uint32(32)
-	opIcon          = uint32(33)
-	opButtonVariant = uint32(34)
-	opImageRegister = uint32(35)
-	opImage         = uint32(36)
-	opImageRelease  = uint32(37)
-	opSpacer        = uint32(38)
-	opDivider       = uint32(39)
-	opFlow          = uint32(40)
-	opStack         = uint32(41)
-	opSlot          = uint32(42)
-	opKey           = uint32(64)
-	opFocus         = uint32(65)
-	opControl       = uint32(66)
-	opAfter         = uint32(67)
-	opCancelAfter   = uint32(68)
-	opDraw          = uint32(192)
-	opPaintRect     = uint32(193)
-	opPaintRounded  = uint32(194)
-	opPaintPath     = uint32(195)
-	opPaintText     = uint32(196)
-	opPaintImage    = uint32(197)
+	opColumn             = uint32(1)
+	opRow                = uint32(2)
+	opText               = uint32(3)
+	opButton             = uint32(4)
+	opRedraw             = uint32(5)
+	opLayout             = uint32(6)
+	opStyle              = uint32(7)
+	opParagraph          = uint32(32)
+	opIcon               = uint32(33)
+	opButtonVariant      = uint32(34)
+	opImageRegister      = uint32(35)
+	opImage              = uint32(36)
+	opImageRelease       = uint32(37)
+	opSpacer             = uint32(38)
+	opDivider            = uint32(39)
+	opFlow               = uint32(40)
+	opStack              = uint32(41)
+	opSlot               = uint32(42)
+	opKey                = uint32(64)
+	opFocus              = uint32(65)
+	opControl            = uint32(66)
+	opAfter              = uint32(67)
+	opCancelAfter        = uint32(68)
+	opDraw               = uint32(192)
+	opPaintRect          = uint32(193)
+	opPaintRounded       = uint32(194)
+	opPaintPath          = uint32(195)
+	opPaintText          = uint32(196)
+	opPaintImage         = uint32(197)
+	opCustomLayout       = uint32(198)
+	opLayoutCount        = uint32(199)
+	opLayoutWidth        = uint32(200)
+	opLayoutHeight       = uint32(201)
+	opLayoutContentWidth = uint32(202)
+	opLayoutSetWidth     = uint32(203)
+	opLayoutSetX         = uint32(204)
+	opLayoutSetHeight    = uint32(205)
+	opLayoutSetY         = uint32(206)
 )
 
 // dispatch is the one entry a plugin calls for everything it declares. Both
@@ -104,6 +113,24 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiPaintText(ctx, args, callerThread)
 	case opPaintImage:
 		return apiPaintImage(ctx, args, callerThread)
+	case opCustomLayout:
+		return apiCustomLayout(ctx, args, callerThread)
+	case opLayoutCount:
+		return apiLayoutCount(ctx, args, out, callerThread)
+	case opLayoutWidth:
+		return apiLayoutWidth(ctx, args, out, callerThread)
+	case opLayoutHeight:
+		return apiLayoutHeight(ctx, args, out, callerThread)
+	case opLayoutContentWidth:
+		return apiLayoutContentWidth(ctx, args, out, callerThread)
+	case opLayoutSetWidth:
+		return apiLayoutSetWidth(ctx, args, callerThread)
+	case opLayoutSetX:
+		return apiLayoutSetX(ctx, args, callerThread)
+	case opLayoutSetHeight:
+		return apiLayoutSetHeight(ctx, args, callerThread)
+	case opLayoutSetY:
+		return apiLayoutSetY(ctx, args, callerThread)
 	default:
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg

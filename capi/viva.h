@@ -40,6 +40,13 @@
  *     VIVA_ERR_WRONG_PHASE; a context used after its callback returns is
  *     stale (VIVA_ERR_STALE_CTX). Coordinates are element-local logical
  *     pixels; the host translates them into the element's place on the page.
+ *   - The layout callback registered with VIVA_OP_CUSTOM_LAYOUT runs while
+ *     the page lays the container out, in the four phases named by
+ *     VIVA_LAYOUT_PHASE_*, each with a layout context borrowed for that call
+ *     only. Layout operations are valid only during a layout callback (and
+ *     SetWidth, SetX, SetHeight, SetY only in the phases they name); any
+ *     other phase fails with VIVA_ERR_WRONG_PHASE and a context used after
+ *     its callback returns is stale (VIVA_ERR_STALE_CTX).
  *   - viva_request_redraw may be called from any thread. It never declares
  *     UI; it bumps the slot's revision so the host declares the slot again.
  *     Requests carrying a stale generation are rejected. A request accepted
@@ -366,6 +373,14 @@ typedef uint64_t VivaCtx; /* opaque context borrowed only during its callback */
 #define VIVA_PATH_FILL_EVENODD 1u
 /* dashed stroke */
 #define VIVA_PAINT_PATH_DASHED 1u
+/* measure the container's preferred width */
+#define VIVA_LAYOUT_PHASE_MEASURE_WIDTH 0u
+/* give the children their width and horizontal placement */
+#define VIVA_LAYOUT_PHASE_PLACE_WIDTH 1u
+/* measure the container's preferred height */
+#define VIVA_LAYOUT_PHASE_MEASURE_HEIGHT 2u
+/* give the children their height and vertical placement */
+#define VIVA_LAYOUT_PHASE_PLACE_HEIGHT 3u
 
 /* Operations of the single host call entry. */
 /* Declares a Column and runs its children callback synchronously when present. */
@@ -426,6 +441,24 @@ typedef uint64_t VivaCtx; /* opaque context borrowed only during its callback */
 #define VIVA_OP_PAINT_TEXT 196u
 /* Paints a registered image handle in the current element's local coordinates during its paint callback. */
 #define VIVA_OP_PAINT_IMAGE 197u
+/* Declares a container whose in-flow children are measured and placed by a plugin layout callback. */
+#define VIVA_OP_CUSTOM_LAYOUT 198u
+/* Writes the number of in-flow children of the custom layout container. */
+#define VIVA_OP_LAYOUT_COUNT 199u
+/* Writes the preferred width of child index before the container places it. */
+#define VIVA_OP_LAYOUT_WIDTH 200u
+/* Writes the preferred height of child index at the width given to it. */
+#define VIVA_OP_LAYOUT_HEIGHT 201u
+/* Writes the content width the container was given. */
+#define VIVA_OP_LAYOUT_CONTENT_WIDTH 202u
+/* Gives child index its width during PlaceWidth. */
+#define VIVA_OP_LAYOUT_SET_WIDTH 203u
+/* Places the left edge of child index during PlaceWidth or PlaceHeight. */
+#define VIVA_OP_LAYOUT_SET_X 204u
+/* Gives child index its height during PlaceHeight. */
+#define VIVA_OP_LAYOUT_SET_HEIGHT 205u
+/* Places the top edge of child index during PlaceHeight. */
+#define VIVA_OP_LAYOUT_SET_Y 206u
 
 /* The one host entry: every declaration goes through it.
    out is the operation's result, or NULL. */
@@ -440,6 +473,7 @@ typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
 typedef struct VivaKeyEvent VivaKeyEvent;
 typedef struct VivaFocusEvent VivaFocusEvent;
 typedef struct VivaPaintInfo VivaPaintInfo;
+typedef struct VivaLayoutInfo VivaLayoutInfo;
 typedef int32_t (VIVA_CALL *VivaKeyCallback)(uint64_t owner, uint64_t generation, const VivaKeyEvent *event, void *user);
 typedef void (VIVA_CALL *VivaFocusCallback)(uint64_t owner, uint64_t generation, const VivaFocusEvent *event, void *user);
 typedef void (VIVA_CALL *VivaDeferredCallback)(uint64_t owner, uint64_t generation, uint64_t token, void *user);
@@ -448,6 +482,13 @@ typedef void (VIVA_CALL *VivaDeferredCallback)(uint64_t owner, uint64_t generati
    paint operations reject it once it returns and reject any other phase. */
 typedef VivaStatus (VIVA_CALL *VivaPaintCallback)(VivaCtx ctx, uint64_t owner, uint64_t generation,
                                                    const VivaPaintInfo *info, void *user);
+
+/* Layout callbacks. ctx is a layout context valid only while the callback
+   runs; info is filled by the host for the phase it names and the callback
+   writes info->result in a measure phase. Returning a non-OK status makes the
+   host treat the phase as a no-op (measured size 0). */
+typedef VivaStatus (VIVA_CALL *VivaLayoutCallback)(VivaCtx ctx, uint64_t owner, uint64_t generation,
+                                                    VivaLayoutInfo *info, void *user);
 
 /* A borrowed UTF-8 span; len excludes any terminator. */
 typedef struct VivaStr {
@@ -776,6 +817,55 @@ typedef struct VivaPaintImageArgs {
     float height; /* image height */
 } VivaPaintImageArgs;
 
+/* Arguments of VIVA_OP_CUSTOM_LAYOUT.
+   The layout callback receives a borrowed layout context and is invoked on the UI thread
+   in the four layout phases. It is dropped when the slot is disabled or the generation moves. */
+typedef struct VivaCustomLayoutArgs {
+    uint32_t size; /* sizeof(VivaCustomLayoutArgs) */
+    uint32_t key; /* numeric sibling key */
+    VivaChildren children; /* children callback declaring the in-flow children */
+    void *children_user; /* opaque pointer passed to the children callback */
+    VivaLayoutCallback on_layout; /* layout callback called in each layout phase */
+    void *layout_user; /* opaque pointer passed to the layout callback */
+    uint64_t owner; /* owner token the callback was registered with */
+    uint64_t generation; /* lifecycle generation the callback was registered with */
+} VivaCustomLayoutArgs;
+
+/* Information about one layout phase, passed to a VivaLayoutCallback.
+   Bounds are the parent-space rectangle for PlaceWidth and PlaceHeight and zero for
+   the measure phases. Write result in a measure phase to return the measured size. */
+typedef struct VivaLayoutInfo {
+    uint32_t size; /* sizeof(VivaLayoutInfo) */
+    uint32_t phase; /* layout phase of this call */
+    uint32_t child_count; /* number of in-flow children */
+    uint32_t reserved; /* reserved */
+    float x; /* bounds left edge */
+    float y; /* bounds top edge */
+    float width; /* bounds width */
+    float height; /* bounds height */
+    float content_width; /* container content width */
+    float result; /* measured width or height returned in a measure phase */
+} VivaLayoutInfo;
+
+/* Arguments of VIVA_OP_LAYOUT_COUNT and VIVA_OP_LAYOUT_CONTENT_WIDTH. */
+typedef struct VivaLayoutQueryArgs {
+    uint32_t size; /* sizeof(VivaLayoutQueryArgs) */
+    uint32_t reserved; /* reserved */
+} VivaLayoutQueryArgs;
+
+/* Arguments of VIVA_OP_LAYOUT_WIDTH and VIVA_OP_LAYOUT_HEIGHT. */
+typedef struct VivaLayoutChildArgs {
+    uint32_t size; /* sizeof(VivaLayoutChildArgs) */
+    uint32_t index; /* child index */
+} VivaLayoutChildArgs;
+
+/* Arguments of VIVA_OP_LAYOUT_SET_WIDTH, SET_X, SET_HEIGHT and SET_Y. */
+typedef struct VivaLayoutSetArgs {
+    uint32_t size; /* sizeof(VivaLayoutSetArgs) */
+    uint32_t index; /* child index */
+    float value; /* new width, height, x or y */
+} VivaLayoutSetArgs;
+
 /* The plugin's single entry point. */
 typedef VivaStatus (VIVA_CALL *VivaPluginOpen)(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
@@ -926,6 +1016,50 @@ static inline VivaStatus viva_paint_text(VivaCall call, VivaCtx ctx, const VivaP
 
 static inline VivaStatus viva_paint_image(VivaCall call, VivaCtx ctx, const VivaPaintImageArgs *image) {
     return call(ctx, VIVA_OP_PAINT_IMAGE, image, NULL);
+}
+
+static inline VivaStatus viva_custom_layout(VivaCall call, VivaCtx ctx, const VivaCustomLayoutArgs *layout) {
+    return call(ctx, VIVA_OP_CUSTOM_LAYOUT, layout, NULL);
+}
+
+static inline VivaStatus viva_layout_count(VivaCall call, VivaCtx ctx, uint32_t *count) {
+    VivaLayoutQueryArgs args = {(uint32_t)sizeof(VivaLayoutQueryArgs), 0u};
+    return call(ctx, VIVA_OP_LAYOUT_COUNT, &args, count);
+}
+
+static inline VivaStatus viva_layout_width(VivaCall call, VivaCtx ctx, uint32_t index, float *width) {
+    VivaLayoutChildArgs args = {(uint32_t)sizeof(VivaLayoutChildArgs), index};
+    return call(ctx, VIVA_OP_LAYOUT_WIDTH, &args, width);
+}
+
+static inline VivaStatus viva_layout_height(VivaCall call, VivaCtx ctx, uint32_t index, float *height) {
+    VivaLayoutChildArgs args = {(uint32_t)sizeof(VivaLayoutChildArgs), index};
+    return call(ctx, VIVA_OP_LAYOUT_HEIGHT, &args, height);
+}
+
+static inline VivaStatus viva_layout_content_width(VivaCall call, VivaCtx ctx, float *width) {
+    VivaLayoutQueryArgs args = {(uint32_t)sizeof(VivaLayoutQueryArgs), 0u};
+    return call(ctx, VIVA_OP_LAYOUT_CONTENT_WIDTH, &args, width);
+}
+
+static inline VivaStatus viva_layout_set_width(VivaCall call, VivaCtx ctx, uint32_t index, float width) {
+    VivaLayoutSetArgs args = {(uint32_t)sizeof(VivaLayoutSetArgs), index, width};
+    return call(ctx, VIVA_OP_LAYOUT_SET_WIDTH, &args, NULL);
+}
+
+static inline VivaStatus viva_layout_set_x(VivaCall call, VivaCtx ctx, uint32_t index, float x) {
+    VivaLayoutSetArgs args = {(uint32_t)sizeof(VivaLayoutSetArgs), index, x};
+    return call(ctx, VIVA_OP_LAYOUT_SET_X, &args, NULL);
+}
+
+static inline VivaStatus viva_layout_set_height(VivaCall call, VivaCtx ctx, uint32_t index, float height) {
+    VivaLayoutSetArgs args = {(uint32_t)sizeof(VivaLayoutSetArgs), index, height};
+    return call(ctx, VIVA_OP_LAYOUT_SET_HEIGHT, &args, NULL);
+}
+
+static inline VivaStatus viva_layout_set_y(VivaCall call, VivaCtx ctx, uint32_t index, float y) {
+    VivaLayoutSetArgs args = {(uint32_t)sizeof(VivaLayoutSetArgs), index, y};
+    return call(ctx, VIVA_OP_LAYOUT_SET_Y, &args, NULL);
 }
 
 /* The ABI is checked at compile time: a plugin built against a different
@@ -1167,5 +1301,35 @@ VIVA_STATIC_ASSERT(offsetof(VivaPaintImageArgs, x) == 16, "VivaPaintImageArgs.x"
 VIVA_STATIC_ASSERT(offsetof(VivaPaintImageArgs, y) == 20, "VivaPaintImageArgs.y");
 VIVA_STATIC_ASSERT(offsetof(VivaPaintImageArgs, width) == 24, "VivaPaintImageArgs.width");
 VIVA_STATIC_ASSERT(offsetof(VivaPaintImageArgs, height) == 28, "VivaPaintImageArgs.height");
+VIVA_STATIC_ASSERT(sizeof(VivaCustomLayoutArgs) == 56, "VivaCustomLayoutArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaCustomLayoutArgs, size) == 0, "VivaCustomLayoutArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaCustomLayoutArgs, key) == 4, "VivaCustomLayoutArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaCustomLayoutArgs, children) == 8, "VivaCustomLayoutArgs.children");
+VIVA_STATIC_ASSERT(offsetof(VivaCustomLayoutArgs, children_user) == 16, "VivaCustomLayoutArgs.children_user");
+VIVA_STATIC_ASSERT(offsetof(VivaCustomLayoutArgs, on_layout) == 24, "VivaCustomLayoutArgs.on_layout");
+VIVA_STATIC_ASSERT(offsetof(VivaCustomLayoutArgs, layout_user) == 32, "VivaCustomLayoutArgs.layout_user");
+VIVA_STATIC_ASSERT(offsetof(VivaCustomLayoutArgs, owner) == 40, "VivaCustomLayoutArgs.owner");
+VIVA_STATIC_ASSERT(offsetof(VivaCustomLayoutArgs, generation) == 48, "VivaCustomLayoutArgs.generation");
+VIVA_STATIC_ASSERT(sizeof(VivaLayoutInfo) == 40, "VivaLayoutInfo size");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutInfo, size) == 0, "VivaLayoutInfo.size");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutInfo, phase) == 4, "VivaLayoutInfo.phase");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutInfo, child_count) == 8, "VivaLayoutInfo.child_count");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutInfo, reserved) == 12, "VivaLayoutInfo.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutInfo, x) == 16, "VivaLayoutInfo.x");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutInfo, y) == 20, "VivaLayoutInfo.y");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutInfo, width) == 24, "VivaLayoutInfo.width");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutInfo, height) == 28, "VivaLayoutInfo.height");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutInfo, content_width) == 32, "VivaLayoutInfo.content_width");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutInfo, result) == 36, "VivaLayoutInfo.result");
+VIVA_STATIC_ASSERT(sizeof(VivaLayoutQueryArgs) == 8, "VivaLayoutQueryArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutQueryArgs, size) == 0, "VivaLayoutQueryArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutQueryArgs, reserved) == 4, "VivaLayoutQueryArgs.reserved");
+VIVA_STATIC_ASSERT(sizeof(VivaLayoutChildArgs) == 8, "VivaLayoutChildArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutChildArgs, size) == 0, "VivaLayoutChildArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutChildArgs, index) == 4, "VivaLayoutChildArgs.index");
+VIVA_STATIC_ASSERT(sizeof(VivaLayoutSetArgs) == 12, "VivaLayoutSetArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutSetArgs, size) == 0, "VivaLayoutSetArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutSetArgs, index) == 4, "VivaLayoutSetArgs.index");
+VIVA_STATIC_ASSERT(offsetof(VivaLayoutSetArgs, value) == 8, "VivaLayoutSetArgs.value");
 
 #endif /* VIVA_H */

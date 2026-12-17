@@ -35,6 +35,7 @@ Darwin)
 	lib="$work/libviva_client.dylib"
 	interact_lib="$work/libviva_interact.dylib"
 	canvas_lib="$work/libviva_canvas.dylib"
+	layout_lib="$work/libviva_layout.dylib"
 	set -- -dynamiclib "$@"
 	;;
 MINGW*|MSYS*|CYGWIN*)
@@ -42,6 +43,7 @@ MINGW*|MSYS*|CYGWIN*)
 	lib="$work/libviva_client.dll"
 	interact_lib="$work/libviva_interact.dll"
 	canvas_lib="$work/libviva_canvas.dll"
+	layout_lib="$work/libviva_layout.dll"
 	set -- -shared "$@"
 	;;
 *)
@@ -49,15 +51,18 @@ MINGW*|MSYS*|CYGWIN*)
 	lib="$work/libviva_client.so"
 	interact_lib="$work/libviva_interact.so"
 	canvas_lib="$work/libviva_canvas.so"
+	layout_lib="$work/libviva_layout.so"
 	set -- -shared -fPIC "$@"
 	;;
 esac
 "$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_client.c")" "$@" -o "$(native_path "$lib")"
 "$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_interact_client.c")" "$@" -o "$(native_path "$interact_lib")"
 "$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_canvas_client.c")" "$@" -o "$(native_path "$canvas_lib")"
+"$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_layout_client.c")" "$@" -o "$(native_path "$layout_lib")"
 echo "client: $lib"
 echo "interact client: $interact_lib"
 echo "canvas client: $canvas_lib"
+echo "layout client: $layout_lib"
 sha256() {
 	if command -v sha256sum >/dev/null 2>&1; then
 		sha256sum "$1" | cut -d' ' -f1
@@ -70,6 +75,7 @@ echo "sha256: $(sha256 "$lib")"
 digest=$(sha256 "$lib")
 interact_digest=$(sha256 "$interact_lib")
 canvas_digest=$(sha256 "$canvas_lib")
+layout_digest=$(sha256 "$layout_lib")
 status=0
 
 echo "--- generated files ---"
@@ -80,10 +86,11 @@ run() {
 	name=$2
 	shift 2
 	echo "--- $name ---"
-	VIVA_CAPI_EXPECT_BACKEND="$expect" VIVA_CAPI_CLIENT_LIB="$(native_path "$lib")" VIVA_CAPI_INTERACT_LIB="$(native_path "$interact_lib")" VIVA_CAPI_CANVAS_LIB="$(native_path "$canvas_lib")" go test -timeout 90s -count=1 "$@" ./capi/ || status=1
+	VIVA_CAPI_EXPECT_BACKEND="$expect" VIVA_CAPI_CLIENT_LIB="$(native_path "$lib")" VIVA_CAPI_INTERACT_LIB="$(native_path "$interact_lib")" VIVA_CAPI_CANVAS_LIB="$(native_path "$canvas_lib")" VIVA_CAPI_LAYOUT_LIB="$(native_path "$layout_lib")" go test -timeout 90s -count=1 "$@" ./capi/ || status=1
 	test "$(sha256 "$lib")" = "$digest" || exit 1
 	test "$(sha256 "$interact_lib")" = "$interact_digest" || exit 1
 	test "$(sha256 "$canvas_lib")" = "$canvas_digest" || exit 1
+	test "$(sha256 "$layout_lib")" = "$layout_digest" || exit 1
 }
 
 if [ "$which" = both ] || [ "$which" = purego ]; then

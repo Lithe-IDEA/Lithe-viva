@@ -39,6 +39,7 @@ var (
 	clientPath         string
 	interactClientPath string
 	canvasClientPath   string
+	layoutClientPath   string
 	clientLib          library
 	clientSyms         = map[string]uintptr{}
 )
@@ -85,13 +86,16 @@ func buildClient() (path, dir string, err error) {
 	}
 	name, interactName := "libviva_client.so", "libviva_interact.so"
 	canvasName := "libviva_canvas.so"
+	layoutName := "libviva_layout.so"
 	switch runtime.GOOS {
 	case "darwin":
 		name, interactName = "libviva_client.dylib", "libviva_interact.dylib"
 		canvasName = "libviva_canvas.dylib"
+		layoutName = "libviva_layout.dylib"
 	case "windows":
 		name, interactName = "libviva_client.dll", "libviva_interact.dll"
 		canvasName = "libviva_canvas.dll"
+		layoutName = "libviva_layout.dll"
 	}
 	path, err = compileClient(root, dir, "viva_client.c", name)
 	if err != nil {
@@ -104,6 +108,11 @@ func buildClient() (path, dir string, err error) {
 		return "", "", err
 	}
 	canvasClientPath, err = compileClient(root, dir, "viva_canvas_client.c", canvasName)
+	if err != nil {
+		os.RemoveAll(dir)
+		return "", "", err
+	}
+	layoutClientPath, err = compileClient(root, dir, "viva_layout_client.c", layoutName)
 	if err != nil {
 		os.RemoveAll(dir)
 		return "", "", err
@@ -188,6 +197,33 @@ func runTests(m *testing.M) int {
 				name = "libviva_canvas.so"
 			}
 			canvasClientPath, err = compileClient(root, canvasDir, "viva_canvas_client.c", name)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+		}
+	}
+	layoutDir := ""
+	if layoutClientPath == "" {
+		if fromEnv := os.Getenv("VIVA_CAPI_LAYOUT_LIB"); fromEnv != "" {
+			layoutClientPath = fromEnv
+		} else {
+			root, err := filepath.Abs(".")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			layoutDir, err = os.MkdirTemp("", "viva-capi-layout-")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			defer os.RemoveAll(layoutDir)
+			name := "libviva_layout.dylib"
+			if runtime.GOOS != "darwin" {
+				name = "libviva_layout.so"
+			}
+			layoutClientPath, err = compileClient(root, layoutDir, "viva_layout_client.c", name)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				return 1
