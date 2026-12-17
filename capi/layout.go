@@ -54,6 +54,10 @@ func apiLayout(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	if code = s.check(callerThread); code != statusOK {
 		return code
 	}
+	if s.pendingTable != nil {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
 	layout, code := readLayoutArgs(argsPtr)
 	if code != statusOK {
 		stats.rejectedInvalid.Add(1)

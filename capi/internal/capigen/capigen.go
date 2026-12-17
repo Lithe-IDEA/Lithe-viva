@@ -362,11 +362,7 @@ func renderHeader(spec abi.Spec, structs []layoutStruct) []byte {
 
 #if defined(_WIN32)
 #  define VIVA_CALL __cdecl
-#  if defined(VIVA_BUILDING_HOST)
-#    define VIVA_API __declspec(dllexport)
-#  else
-#    define VIVA_API
-#  endif
+#  define VIVA_API __declspec(dllexport)
 #else
 #  define VIVA_CALL
 #  if defined(__GNUC__) || defined(__clang__)
@@ -561,6 +557,39 @@ static inline VivaStatus viva_after(VivaCall call, uint64_t owner, uint64_t gene
 static inline VivaStatus viva_cancel_after(VivaCall call, uint64_t owner, uint64_t generation, uint64_t token) {
     VivaCancelAfterArgs args = {(uint32_t)sizeof(VivaCancelAfterArgs), 0u, owner, generation, token};
     return call((VivaCtx)0, VIVA_OP_CANCEL_AFTER, &args, NULL);
+}
+
+static inline VivaStatus viva_table_begin(VivaCall call, VivaCtx ctx, const VivaTableArgs *table) {
+    return call(ctx, VIVA_OP_TABLE_BEGIN, table, NULL);
+}
+
+static inline VivaStatus viva_table_column(VivaCall call, VivaCtx ctx, const VivaTableColumnArgs *column) {
+    return call(ctx, VIVA_OP_TABLE_COLUMN, column, NULL);
+}
+
+static inline VivaStatus viva_table_row(VivaCall call, VivaCtx ctx, const VivaTableRowArgs *row) {
+    return call(ctx, VIVA_OP_TABLE_ROW, row, NULL);
+}
+
+static inline VivaStatus viva_table_end(VivaCall call, VivaCtx ctx, VivaTableOut *state) {
+    VivaTableEndArgs args = {(uint32_t)sizeof(VivaTableEndArgs), 0u};
+    return call(ctx, VIVA_OP_TABLE_END, &args, state);
+}
+
+static inline VivaStatus viva_table_select(VivaCall call, VivaCtx ctx, const VivaTableSelectArgs *select) {
+    return call(ctx, VIVA_OP_TABLE_SELECT, select, NULL);
+}
+
+static inline VivaStatus viva_table_sort(VivaCall call, VivaCtx ctx, const VivaTableSortArgs *sort) {
+    return call(ctx, VIVA_OP_TABLE_SORT, sort, NULL);
+}
+
+static inline VivaStatus viva_table_focus(VivaCall call, VivaCtx ctx, const VivaTableFocusArgs *focus) {
+    return call(ctx, VIVA_OP_TABLE_FOCUS, focus, NULL);
+}
+
+static inline VivaStatus viva_table_chosen(VivaCall call, VivaCtx ctx, const VivaTableChosenArgs *query, uint32_t *chosen) {
+    return call(ctx, VIVA_OP_TABLE_CHOSEN, query, chosen);
 }
 
 /* The ABI is checked at compile time: a plugin built against a different

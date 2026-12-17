@@ -48,6 +48,11 @@ type scope struct {
 	hasPendingKey bool
 	pendingFocus  focusValues
 	hasFocus      bool
+
+	// pendingTable is the table builder between VIVA_OP_TABLE_BEGIN and
+	// VIVA_OP_TABLE_END. tableKeys are the table keys committed in this draw.
+	pendingTable *tableBuilder
+	tableKeys    map[uint32]struct{}
 }
 
 var scopes struct {
@@ -79,6 +84,7 @@ func unregisterScope(s *scope) {
 	if s == nil {
 		return
 	}
+	s.abortTable()
 	if s.active.Swap(false) {
 		stats.activeScopes.Add(-1)
 	}
@@ -237,6 +243,10 @@ func (s *scope) rejectPendingFocus() bool {
 }
 
 func (s *scope) beginElement() int32 {
+	if s.pendingTable != nil {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
 	s.elements++
 	if s.elements > maxElementsPerFrame {
 		stats.rejectedLimit.Add(1)
@@ -293,7 +303,10 @@ func (s *scope) callChildren(children, user uintptr) (childStatus int32) {
 		defer guard(&childStatus, "children")
 		childStatus = callTwo(children, s.ctx, uint64(user))
 	}()
-	dangling := s.rejectPendingLayout()
+	dangling := s.rejectPendingTable()
+	if s.rejectPendingLayout() {
+		dangling = true
+	}
 	if s.rejectPendingStyle() {
 		dangling = true
 	}

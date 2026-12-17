@@ -74,6 +74,12 @@ type Instance struct {
 	// a draw and are cancelled when the slot drains.
 	deferredMu sync.Mutex
 	deferred   map[uint64]*deferredEntry
+
+	// tableMu guards the host-owned table states of this instance. A state
+	// keeps a stable *ui.TableState and row/column keys across paints; Disable
+	// releases every state after in-flight calls drain.
+	tableMu sync.Mutex
+	tables  map[uint32]*tableEntry
 }
 
 var (
@@ -311,6 +317,9 @@ func (i *Instance) draw() error {
 	defer unregisterScope(s)
 	stats.pluginDraw.Add(1)
 	status := callTwo(i.drawFn, ctx, uint64(i.inst))
+	if s.rejectPendingTable() {
+		return errors.New("capi: table was left pending when draw returned")
+	}
 	if s.rejectPendingLayout() {
 		return errors.New("capi: layout was left pending when draw returned")
 	}
@@ -326,6 +335,7 @@ func (i *Instance) draw() error {
 	if status != statusOK {
 		return fmt.Errorf("capi: plugin draw returned %s", Status(status))
 	}
+	i.pruneTables(s.tableKeys)
 	i.commitFocusDraw(lifecycle)
 	i.drainDeferred(lifecycle)
 	return nil
@@ -404,6 +414,7 @@ func (i *Instance) disableLocked() error {
 		time.Sleep(time.Millisecond)
 	}
 	releaseImageResources(i)
+	releaseTableStates(i)
 	var firstErr error
 	stats.pluginStop.Add(1)
 	if st := callTwo(i.stopFn, uint64(i.inst), 0); st != statusOK {

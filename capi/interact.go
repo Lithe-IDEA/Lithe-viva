@@ -65,6 +65,10 @@ func apiKey(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	if code = s.check(callerThread); code != statusOK {
 		return code
 	}
+	if s.pendingTable != nil {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
+	}
 	if argsPtr == nil {
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg
@@ -107,6 +111,10 @@ func apiFocus(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 	}
 	if code = s.check(callerThread); code != statusOK {
 		return code
+	}
+	if s.pendingTable != nil {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
 	}
 	if argsPtr == nil {
 		stats.rejectedInvalid.Add(1)
