@@ -8,13 +8,16 @@ import "unsafe"
 
 // Operation numbers of the single host call entry.
 const (
-	opColumn = uint32(1)
-	opRow    = uint32(2)
-	opText   = uint32(3)
-	opButton = uint32(4)
-	opRedraw = uint32(5)
-	opLayout = uint32(6)
-	opStyle  = uint32(7)
+	opColumn        = uint32(1)
+	opRow           = uint32(2)
+	opText          = uint32(3)
+	opButton        = uint32(4)
+	opRedraw        = uint32(5)
+	opLayout        = uint32(6)
+	opStyle         = uint32(7)
+	opParagraph     = uint32(32)
+	opIcon          = uint32(33)
+	opButtonVariant = uint32(34)
 )
 
 // dispatch is the one entry a plugin calls for everything it declares. Both
@@ -38,6 +41,12 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiLayout(ctx, args, callerThread)
 	case opStyle:
 		return apiStyle(ctx, args, callerThread)
+	case opParagraph:
+		return apiParagraph(ctx, args, callerThread)
+	case opIcon:
+		return apiIcon(ctx, args, callerThread)
+	case opButtonVariant:
+		return apiButtonVariant(ctx, args, out, callerThread)
 	default:
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg

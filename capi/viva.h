@@ -157,6 +157,58 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_STYLE_RADIUS 16u
 /* every style field */
 #define VIVA_STYLE_MASK_ALL 31u
+/* font size in logical pixels */
+#define VIVA_TEXT_FONT_SIZE 1u
+/* font weight */
+#define VIVA_TEXT_WEIGHT 2u
+/* text color */
+#define VIVA_TEXT_COLOR 4u
+/* wrap the text and cap it at max_lines lines */
+#define VIVA_TEXT_MAX_LINES 8u
+/* every paragraph field */
+#define VIVA_TEXT_MASK_ALL 15u
+/* move to (x, y) */
+#define VIVA_PATH_MOVE 1u
+/* line to (x, y) */
+#define VIVA_PATH_LINE 2u
+/* quadratic curve with control (c1x, c1y) to (x, y) */
+#define VIVA_PATH_QUAD 3u
+/* cubic curve with controls (c1x, c1y), (c2x, c2y) to (x, y) */
+#define VIVA_PATH_CUBIC 4u
+/* close the current contour */
+#define VIVA_PATH_CLOSE 5u
+/* butt stroke cap */
+#define VIVA_CAP_BUTT 0u
+/* round stroke cap */
+#define VIVA_CAP_ROUND 1u
+/* square stroke cap */
+#define VIVA_CAP_SQUARE 2u
+/* miter stroke join */
+#define VIVA_JOIN_MITER 0u
+/* round stroke join */
+#define VIVA_JOIN_ROUND 1u
+/* bevel stroke join */
+#define VIVA_JOIN_BEVEL 2u
+/* standard button */
+#define VIVA_BUTTON_DEFAULT 0u
+/* emphasized primary action */
+#define VIVA_BUTTON_PRIMARY 1u
+/* quiet secondary fill */
+#define VIVA_BUTTON_SECONDARY 2u
+/* destructive action */
+#define VIVA_BUTTON_DANGER 3u
+/* action needing attention */
+#define VIVA_BUTTON_WARNING 4u
+/* confirming action */
+#define VIVA_BUTTON_SUCCESS 5u
+/* informational action */
+#define VIVA_BUTTON_INFO 6u
+/* button without a rim or fill at rest */
+#define VIVA_BUTTON_GHOST 7u
+/* button drawn as a link */
+#define VIVA_BUTTON_LINK 8u
+/* highest button variant */
+#define VIVA_BUTTON_VARIANT_MAX 8u
 /* literal RGBA8 color in r/g/b/a */
 #define VIVA_COLOR_LITERAL 0u
 /* theme Background */
@@ -225,6 +277,12 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_OP_LAYOUT 6u
 /* Sets a grouped style for the next element declared in the current scope. */
 #define VIVA_OP_STYLE 7u
+/* Declares a Text or Paragraph with optional font size, weight, semantic color, wrapping and truncation. */
+#define VIVA_OP_PARAGRAPH 32u
+/* Declares an Icon from a borrowed array of compiled vector path commands. */
+#define VIVA_OP_ICON 33u
+/* Declares a Button with a theme variant and writes whether it was clicked in this frame. */
+#define VIVA_OP_BUTTON_VARIANT 34u
 
 /* The one host entry: every declaration goes through it.
    out is the operation's result, or NULL. */
@@ -316,6 +374,50 @@ typedef struct VivaStyleArgs {
     float radius; /* corner radius in logical pixels */
 } VivaStyleArgs;
 
+/* Arguments of VIVA_OP_PARAGRAPH. mask selects which fields are set; an unset field keeps the element's default, while a set field with 0 is an explicit zero. Without VIVA_TEXT_MAX_LINES the text is a single clipped line; with it the text wraps and is capped at max_lines lines, where 0 takes as many lines as the width needs and 1 is an ellipsis. */
+typedef struct VivaParagraphArgs {
+    uint32_t size; /* sizeof(VivaParagraphArgs) */
+    uint32_t mask; /* which paragraph fields are set */
+    uint32_t key; /* reserved and ignored; Paragraph has no identity in Viva */
+    int32_t max_lines; /* maximum wrapped lines; 0 takes as many as the width needs */
+    const VivaStr *text; /* borrowed UTF-8 span */
+    float font_size; /* font size in logical pixels; 0 keeps the theme's body size */
+    float weight; /* font weight (0 regular, 0.15 medium, 0.23 semibold, 0.40 bold) */
+    VivaColor color; /* text color */
+} VivaParagraphArgs;
+
+/* One vector path instruction in view-box coordinates, matching gfx.PathCommand. */
+typedef struct VivaPathCommand {
+    uint32_t kind; /* path command kind */
+    float x; /* endpoint x */
+    float y; /* endpoint y */
+    float c1x; /* first control point x */
+    float c1y; /* first control point y */
+    float c2x; /* second control point x */
+    float c2y; /* second control point y */
+} VivaPathCommand;
+
+/* Arguments of VIVA_OP_ICON. The path vocabulary and stroke metadata match gfx.Icon. */
+typedef struct VivaIconArgs {
+    uint32_t size; /* sizeof(VivaIconArgs) */
+    uint32_t key; /* reserved and ignored; Icon has no identity in Viva */
+    float view_box; /* source coordinate width */
+    float view_height; /* source coordinate height; 0 means square */
+    float stroke; /* source stroke width; 0 fills the path */
+    uint32_t cap; /* stroke cap */
+    uint32_t join; /* stroke join */
+    uint32_t command_count; /* number of path commands */
+    const VivaPathCommand *commands; /* borrowed path command array */
+} VivaIconArgs;
+
+/* Arguments of VIVA_OP_BUTTON_VARIANT. */
+typedef struct VivaButtonVariantArgs {
+    uint32_t size; /* sizeof(VivaButtonVariantArgs) */
+    uint32_t key; /* stable key among the parent scope's children */
+    uint32_t variant; /* button theme variant */
+    const VivaStr *label; /* borrowed UTF-8 span */
+} VivaButtonVariantArgs;
+
 /* What a plugin returns from viva_plugin_open. */
 typedef struct VivaPlugin {
     uint32_t major; /* ABI major */
@@ -372,6 +474,21 @@ static inline VivaStatus viva_layout(VivaCall call, VivaCtx ctx, const VivaLayou
 
 static inline VivaStatus viva_style(VivaCall call, VivaCtx ctx, const VivaStyleArgs *style) {
     return call(ctx, VIVA_OP_STYLE, style, NULL);
+}
+
+static inline VivaStatus viva_paragraph(VivaCall call, VivaCtx ctx, const VivaParagraphArgs *paragraph) {
+    return call(ctx, VIVA_OP_PARAGRAPH, paragraph, NULL);
+}
+
+static inline VivaStatus viva_icon(VivaCall call, VivaCtx ctx, const VivaIconArgs *icon) {
+    return call(ctx, VIVA_OP_ICON, icon, NULL);
+}
+
+static inline VivaStatus viva_button_variant(VivaCall call, VivaCtx ctx, uint32_t key, uint32_t variant,
+                                             const char *label, uint32_t len, uint32_t *clicked) {
+    VivaStr str = {label, len, 0u};
+    VivaButtonVariantArgs args = {(uint32_t)sizeof(VivaButtonVariantArgs), key, variant, &str};
+    return call(ctx, VIVA_OP_BUTTON_VARIANT, &args, clicked);
 }
 
 /* The ABI is checked at compile time: a plugin built against a different
@@ -443,6 +560,38 @@ VIVA_STATIC_ASSERT(offsetof(VivaStyleArgs, foreground) == 16, "VivaStyleArgs.for
 VIVA_STATIC_ASSERT(offsetof(VivaStyleArgs, border_color) == 24, "VivaStyleArgs.border_color");
 VIVA_STATIC_ASSERT(offsetof(VivaStyleArgs, border_width) == 32, "VivaStyleArgs.border_width");
 VIVA_STATIC_ASSERT(offsetof(VivaStyleArgs, radius) == 36, "VivaStyleArgs.radius");
+VIVA_STATIC_ASSERT(sizeof(VivaParagraphArgs) == 40, "VivaParagraphArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaParagraphArgs, size) == 0, "VivaParagraphArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaParagraphArgs, mask) == 4, "VivaParagraphArgs.mask");
+VIVA_STATIC_ASSERT(offsetof(VivaParagraphArgs, key) == 8, "VivaParagraphArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaParagraphArgs, max_lines) == 12, "VivaParagraphArgs.max_lines");
+VIVA_STATIC_ASSERT(offsetof(VivaParagraphArgs, text) == 16, "VivaParagraphArgs.text");
+VIVA_STATIC_ASSERT(offsetof(VivaParagraphArgs, font_size) == 24, "VivaParagraphArgs.font_size");
+VIVA_STATIC_ASSERT(offsetof(VivaParagraphArgs, weight) == 28, "VivaParagraphArgs.weight");
+VIVA_STATIC_ASSERT(offsetof(VivaParagraphArgs, color) == 32, "VivaParagraphArgs.color");
+VIVA_STATIC_ASSERT(sizeof(VivaPathCommand) == 28, "VivaPathCommand size");
+VIVA_STATIC_ASSERT(offsetof(VivaPathCommand, kind) == 0, "VivaPathCommand.kind");
+VIVA_STATIC_ASSERT(offsetof(VivaPathCommand, x) == 4, "VivaPathCommand.x");
+VIVA_STATIC_ASSERT(offsetof(VivaPathCommand, y) == 8, "VivaPathCommand.y");
+VIVA_STATIC_ASSERT(offsetof(VivaPathCommand, c1x) == 12, "VivaPathCommand.c1x");
+VIVA_STATIC_ASSERT(offsetof(VivaPathCommand, c1y) == 16, "VivaPathCommand.c1y");
+VIVA_STATIC_ASSERT(offsetof(VivaPathCommand, c2x) == 20, "VivaPathCommand.c2x");
+VIVA_STATIC_ASSERT(offsetof(VivaPathCommand, c2y) == 24, "VivaPathCommand.c2y");
+VIVA_STATIC_ASSERT(sizeof(VivaIconArgs) == 40, "VivaIconArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaIconArgs, size) == 0, "VivaIconArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaIconArgs, key) == 4, "VivaIconArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaIconArgs, view_box) == 8, "VivaIconArgs.view_box");
+VIVA_STATIC_ASSERT(offsetof(VivaIconArgs, view_height) == 12, "VivaIconArgs.view_height");
+VIVA_STATIC_ASSERT(offsetof(VivaIconArgs, stroke) == 16, "VivaIconArgs.stroke");
+VIVA_STATIC_ASSERT(offsetof(VivaIconArgs, cap) == 20, "VivaIconArgs.cap");
+VIVA_STATIC_ASSERT(offsetof(VivaIconArgs, join) == 24, "VivaIconArgs.join");
+VIVA_STATIC_ASSERT(offsetof(VivaIconArgs, command_count) == 28, "VivaIconArgs.command_count");
+VIVA_STATIC_ASSERT(offsetof(VivaIconArgs, commands) == 32, "VivaIconArgs.commands");
+VIVA_STATIC_ASSERT(sizeof(VivaButtonVariantArgs) == 24, "VivaButtonVariantArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaButtonVariantArgs, size) == 0, "VivaButtonVariantArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaButtonVariantArgs, key) == 4, "VivaButtonVariantArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaButtonVariantArgs, variant) == 8, "VivaButtonVariantArgs.variant");
+VIVA_STATIC_ASSERT(offsetof(VivaButtonVariantArgs, label) == 16, "VivaButtonVariantArgs.label");
 VIVA_STATIC_ASSERT(sizeof(VivaPlugin) == 48, "VivaPlugin size");
 VIVA_STATIC_ASSERT(offsetof(VivaPlugin, major) == 0, "VivaPlugin.major");
 VIVA_STATIC_ASSERT(offsetof(VivaPlugin, minor) == 4, "VivaPlugin.minor");

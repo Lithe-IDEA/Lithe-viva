@@ -27,9 +27,10 @@ type scope struct {
 	active atomic.Bool
 
 	// UI thread only, while active.
-	depth     int
-	textBytes int
-	elements  int
+	depth        int
+	textBytes    int
+	iconCommands int
+	elements     int
 
 	// pendingLayout is the grouped layout a plugin submitted for the next
 	// element declared in this scope. It is consumed by that declaration and

@@ -75,16 +75,7 @@ func readStyleArgs(ptr unsafe.Pointer) (styleValues, int32) {
 	}
 	st.mask = mask
 	readColor := func(base uint32) (colorValue, bool) {
-		var c colorValue
-		c.r = *(*uint8)(unsafe.Add(ptr, base+abiOffsetVivaColorR))
-		c.g = *(*uint8)(unsafe.Add(ptr, base+abiOffsetVivaColorG))
-		c.b = *(*uint8)(unsafe.Add(ptr, base+abiOffsetVivaColorB))
-		c.a = *(*uint8)(unsafe.Add(ptr, base+abiOffsetVivaColorA))
-		c.token = *(*uint32)(unsafe.Add(ptr, base+abiOffsetVivaColorToken))
-		if c.token > colorTokenMax {
-			return c, false
-		}
-		return c, true
+		return readColorAt(ptr, base)
 	}
 	var ok bool
 	if mask&styleMaskBackground != 0 {
@@ -173,14 +164,35 @@ func resolveColor(c colorValue, theme *ui.Theme) ui.Color {
 	return ui.RGBA(c.r, c.g, c.b, float32(c.a)/255)
 }
 
+// readColorAt reads a VivaColor at a byte offset inside an argument struct. A
+// semantic token past the highest one is rejected.
+func readColorAt(ptr unsafe.Pointer, base uint32) (colorValue, bool) {
+	var c colorValue
+	c.r = *(*uint8)(unsafe.Add(ptr, base+abiOffsetVivaColorR))
+	c.g = *(*uint8)(unsafe.Add(ptr, base+abiOffsetVivaColorG))
+	c.b = *(*uint8)(unsafe.Add(ptr, base+abiOffsetVivaColorB))
+	c.a = *(*uint8)(unsafe.Add(ptr, base+abiOffsetVivaColorA))
+	c.token = *(*uint32)(unsafe.Add(ptr, base+abiOffsetVivaColorToken))
+	if c.token > colorTokenMax {
+		return c, false
+	}
+	return c, true
+}
+
+// currentTheme is the page's current theme, falling back to the light theme
+// when no page is being declared.
+func currentTheme() *ui.Theme {
+	if theme := ui.PageTheme(); theme != nil {
+		return theme
+	}
+	light := ui.LightTheme()
+	return &light
+}
+
 // applyStyle applies the masked fields to one element using the page's current
 // theme, so semantic tokens follow light/dark and custom themes.
 func applyStyle(box ui.Box, st styleValues) ui.Box {
-	theme := ui.PageTheme()
-	if theme == nil {
-		light := ui.LightTheme()
-		theme = &light
-	}
+	theme := currentTheme()
 	if st.mask&styleMaskBackground != 0 {
 		box = box.Background(resolveColor(st.background, theme))
 	}

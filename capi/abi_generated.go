@@ -33,6 +33,12 @@ const (
 	styleMaskBorderColor = uint32(8)
 	styleMaskRadius      = uint32(16)
 	styleMaskAll         = uint32(31)
+	textMaskFontSize     = uint32(1)
+	textMaskWeight       = uint32(2)
+	textMaskColor        = uint32(4)
+	textMaskMaxLines     = uint32(8)
+	textMaskAll          = uint32(15)
+	buttonVariantMax     = uint32(8)
 	colorTokenMax        = uint32(24)
 )
 
@@ -113,6 +119,46 @@ type styleArgsC struct {
 	Radius      float32
 }
 
+type paragraphArgsC struct {
+	Size     uint32
+	Mask     uint32
+	Key      uint32
+	MaxLines int32
+	Text     uintptr
+	FontSize float32
+	Weight   float32
+	Color    colorC
+}
+
+type pathCommandC struct {
+	Kind uint32
+	X    float32
+	Y    float32
+	C1X  float32
+	C1Y  float32
+	C2X  float32
+	C2Y  float32
+}
+
+type iconArgsC struct {
+	Size         uint32
+	Key          uint32
+	ViewBox      float32
+	ViewHeight   float32
+	Stroke       float32
+	Cap          uint32
+	Join         uint32
+	CommandCount uint32
+	Commands     uintptr
+}
+
+type buttonVariantArgsC struct {
+	Size    uint32
+	Key     uint32
+	Variant uint32
+	Label   uintptr
+}
+
 type pluginTableC struct {
 	Major    uint32
 	Minor    uint32
@@ -125,74 +171,106 @@ type pluginTableC struct {
 }
 
 const (
-	abiSizeVivaStr                    = 16
-	abiOffsetVivaStrData              = 0
-	abiOffsetVivaStrLen               = 8
-	abiOffsetVivaStrReserved          = 12
-	abiSizeVivaBoxArgs                = 32
-	abiOffsetVivaBoxArgsSize          = 0
-	abiOffsetVivaBoxArgsKey           = 4
-	abiOffsetVivaBoxArgsGrow          = 8
-	abiOffsetVivaBoxArgsGap           = 12
-	abiOffsetVivaBoxArgsChildren      = 16
-	abiOffsetVivaBoxArgsUser          = 24
-	abiSizeVivaTextArgs               = 16
-	abiOffsetVivaTextArgsSize         = 0
-	abiOffsetVivaTextArgsKey          = 4
-	abiOffsetVivaTextArgsText         = 8
-	abiSizeVivaButtonArgs             = 16
-	abiOffsetVivaButtonArgsSize       = 0
-	abiOffsetVivaButtonArgsKey        = 4
-	abiOffsetVivaButtonArgsLabel      = 8
-	abiSizeVivaRedrawArgs             = 24
-	abiOffsetVivaRedrawArgsSize       = 0
-	abiOffsetVivaRedrawArgsReserved   = 4
-	abiOffsetVivaRedrawArgsOwner      = 8
-	abiOffsetVivaRedrawArgsGeneration = 16
-	abiSizeVivaLayoutArgs             = 80
-	abiOffsetVivaLayoutArgsSize       = 0
-	abiOffsetVivaLayoutArgsMask       = 4
-	abiOffsetVivaLayoutArgsWidth      = 8
-	abiOffsetVivaLayoutArgsHeight     = 12
-	abiOffsetVivaLayoutArgsMinWidth   = 16
-	abiOffsetVivaLayoutArgsMaxWidth   = 20
-	abiOffsetVivaLayoutArgsMinHeight  = 24
-	abiOffsetVivaLayoutArgsMaxHeight  = 28
-	abiOffsetVivaLayoutArgsBasis      = 32
-	abiOffsetVivaLayoutArgsGrow       = 36
-	abiOffsetVivaLayoutArgsShrink     = 40
-	abiOffsetVivaLayoutArgsGap        = 44
-	abiOffsetVivaLayoutArgsPadTop     = 48
-	abiOffsetVivaLayoutArgsPadRight   = 52
-	abiOffsetVivaLayoutArgsPadBottom  = 56
-	abiOffsetVivaLayoutArgsPadLeft    = 60
-	abiOffsetVivaLayoutArgsItems      = 64
-	abiOffsetVivaLayoutArgsJustify    = 68
-	abiOffsetVivaLayoutArgsSelf       = 72
-	abiOffsetVivaLayoutArgsClip       = 76
-	abiSizeVivaColor                  = 8
-	abiOffsetVivaColorR               = 0
-	abiOffsetVivaColorG               = 1
-	abiOffsetVivaColorB               = 2
-	abiOffsetVivaColorA               = 3
-	abiOffsetVivaColorToken           = 4
-	abiSizeVivaStyleArgs              = 40
-	abiOffsetVivaStyleArgsSize        = 0
-	abiOffsetVivaStyleArgsMask        = 4
-	abiOffsetVivaStyleArgsBackground  = 8
-	abiOffsetVivaStyleArgsForeground  = 16
-	abiOffsetVivaStyleArgsBorderColor = 24
-	abiOffsetVivaStyleArgsBorderWidth = 32
-	abiOffsetVivaStyleArgsRadius      = 36
-	abiSizeVivaPlugin                 = 48
-	abiOffsetVivaPluginMajor          = 0
-	abiOffsetVivaPluginMinor          = 4
-	abiOffsetVivaPluginSize           = 8
-	abiOffsetVivaPluginReserved       = 12
-	abiOffsetVivaPluginFeatures       = 16
-	abiOffsetVivaPluginDraw           = 24
-	abiOffsetVivaPluginStop           = 32
-	abiOffsetVivaPluginDestroy        = 40
+	abiSizeVivaStr                        = 16
+	abiOffsetVivaStrData                  = 0
+	abiOffsetVivaStrLen                   = 8
+	abiOffsetVivaStrReserved              = 12
+	abiSizeVivaBoxArgs                    = 32
+	abiOffsetVivaBoxArgsSize              = 0
+	abiOffsetVivaBoxArgsKey               = 4
+	abiOffsetVivaBoxArgsGrow              = 8
+	abiOffsetVivaBoxArgsGap               = 12
+	abiOffsetVivaBoxArgsChildren          = 16
+	abiOffsetVivaBoxArgsUser              = 24
+	abiSizeVivaTextArgs                   = 16
+	abiOffsetVivaTextArgsSize             = 0
+	abiOffsetVivaTextArgsKey              = 4
+	abiOffsetVivaTextArgsText             = 8
+	abiSizeVivaButtonArgs                 = 16
+	abiOffsetVivaButtonArgsSize           = 0
+	abiOffsetVivaButtonArgsKey            = 4
+	abiOffsetVivaButtonArgsLabel          = 8
+	abiSizeVivaRedrawArgs                 = 24
+	abiOffsetVivaRedrawArgsSize           = 0
+	abiOffsetVivaRedrawArgsReserved       = 4
+	abiOffsetVivaRedrawArgsOwner          = 8
+	abiOffsetVivaRedrawArgsGeneration     = 16
+	abiSizeVivaLayoutArgs                 = 80
+	abiOffsetVivaLayoutArgsSize           = 0
+	abiOffsetVivaLayoutArgsMask           = 4
+	abiOffsetVivaLayoutArgsWidth          = 8
+	abiOffsetVivaLayoutArgsHeight         = 12
+	abiOffsetVivaLayoutArgsMinWidth       = 16
+	abiOffsetVivaLayoutArgsMaxWidth       = 20
+	abiOffsetVivaLayoutArgsMinHeight      = 24
+	abiOffsetVivaLayoutArgsMaxHeight      = 28
+	abiOffsetVivaLayoutArgsBasis          = 32
+	abiOffsetVivaLayoutArgsGrow           = 36
+	abiOffsetVivaLayoutArgsShrink         = 40
+	abiOffsetVivaLayoutArgsGap            = 44
+	abiOffsetVivaLayoutArgsPadTop         = 48
+	abiOffsetVivaLayoutArgsPadRight       = 52
+	abiOffsetVivaLayoutArgsPadBottom      = 56
+	abiOffsetVivaLayoutArgsPadLeft        = 60
+	abiOffsetVivaLayoutArgsItems          = 64
+	abiOffsetVivaLayoutArgsJustify        = 68
+	abiOffsetVivaLayoutArgsSelf           = 72
+	abiOffsetVivaLayoutArgsClip           = 76
+	abiSizeVivaColor                      = 8
+	abiOffsetVivaColorR                   = 0
+	abiOffsetVivaColorG                   = 1
+	abiOffsetVivaColorB                   = 2
+	abiOffsetVivaColorA                   = 3
+	abiOffsetVivaColorToken               = 4
+	abiSizeVivaStyleArgs                  = 40
+	abiOffsetVivaStyleArgsSize            = 0
+	abiOffsetVivaStyleArgsMask            = 4
+	abiOffsetVivaStyleArgsBackground      = 8
+	abiOffsetVivaStyleArgsForeground      = 16
+	abiOffsetVivaStyleArgsBorderColor     = 24
+	abiOffsetVivaStyleArgsBorderWidth     = 32
+	abiOffsetVivaStyleArgsRadius          = 36
+	abiSizeVivaParagraphArgs              = 40
+	abiOffsetVivaParagraphArgsSize        = 0
+	abiOffsetVivaParagraphArgsMask        = 4
+	abiOffsetVivaParagraphArgsKey         = 8
+	abiOffsetVivaParagraphArgsMaxLines    = 12
+	abiOffsetVivaParagraphArgsText        = 16
+	abiOffsetVivaParagraphArgsFontSize    = 24
+	abiOffsetVivaParagraphArgsWeight      = 28
+	abiOffsetVivaParagraphArgsColor       = 32
+	abiSizeVivaPathCommand                = 28
+	abiOffsetVivaPathCommandKind          = 0
+	abiOffsetVivaPathCommandX             = 4
+	abiOffsetVivaPathCommandY             = 8
+	abiOffsetVivaPathCommandC1X           = 12
+	abiOffsetVivaPathCommandC1Y           = 16
+	abiOffsetVivaPathCommandC2X           = 20
+	abiOffsetVivaPathCommandC2Y           = 24
+	abiSizeVivaIconArgs                   = 40
+	abiOffsetVivaIconArgsSize             = 0
+	abiOffsetVivaIconArgsKey              = 4
+	abiOffsetVivaIconArgsViewBox          = 8
+	abiOffsetVivaIconArgsViewHeight       = 12
+	abiOffsetVivaIconArgsStroke           = 16
+	abiOffsetVivaIconArgsCap              = 20
+	abiOffsetVivaIconArgsJoin             = 24
+	abiOffsetVivaIconArgsCommandCount     = 28
+	abiOffsetVivaIconArgsCommands         = 32
+	abiSizeVivaButtonVariantArgs          = 24
+	abiOffsetVivaButtonVariantArgsSize    = 0
+	abiOffsetVivaButtonVariantArgsKey     = 4
+	abiOffsetVivaButtonVariantArgsVariant = 8
+	abiOffsetVivaButtonVariantArgsLabel   = 16
+	abiSizeVivaPlugin                     = 48
+	abiOffsetVivaPluginMajor              = 0
+	abiOffsetVivaPluginMinor              = 4
+	abiOffsetVivaPluginSize               = 8
+	abiOffsetVivaPluginReserved           = 12
+	abiOffsetVivaPluginFeatures           = 16
+	abiOffsetVivaPluginDraw               = 24
+	abiOffsetVivaPluginStop               = 32
+	abiOffsetVivaPluginDestroy            = 40
 )
 
 // Compile-time size and offset assertions. A negative array length fails to
@@ -316,6 +394,70 @@ var (
 	_ [int(unsafe.Offsetof(styleArgsC{}.BorderWidth)) - abiOffsetVivaStyleArgsBorderWidth]struct{}
 	_ [abiOffsetVivaStyleArgsRadius - int(unsafe.Offsetof(styleArgsC{}.Radius))]struct{}
 	_ [int(unsafe.Offsetof(styleArgsC{}.Radius)) - abiOffsetVivaStyleArgsRadius]struct{}
+	_ [abiSizeVivaParagraphArgs - int(unsafe.Sizeof(paragraphArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(paragraphArgsC{})) - abiSizeVivaParagraphArgs]struct{}
+	_ [abiOffsetVivaParagraphArgsSize - int(unsafe.Offsetof(paragraphArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(paragraphArgsC{}.Size)) - abiOffsetVivaParagraphArgsSize]struct{}
+	_ [abiOffsetVivaParagraphArgsMask - int(unsafe.Offsetof(paragraphArgsC{}.Mask))]struct{}
+	_ [int(unsafe.Offsetof(paragraphArgsC{}.Mask)) - abiOffsetVivaParagraphArgsMask]struct{}
+	_ [abiOffsetVivaParagraphArgsKey - int(unsafe.Offsetof(paragraphArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(paragraphArgsC{}.Key)) - abiOffsetVivaParagraphArgsKey]struct{}
+	_ [abiOffsetVivaParagraphArgsMaxLines - int(unsafe.Offsetof(paragraphArgsC{}.MaxLines))]struct{}
+	_ [int(unsafe.Offsetof(paragraphArgsC{}.MaxLines)) - abiOffsetVivaParagraphArgsMaxLines]struct{}
+	_ [abiOffsetVivaParagraphArgsText - int(unsafe.Offsetof(paragraphArgsC{}.Text))]struct{}
+	_ [int(unsafe.Offsetof(paragraphArgsC{}.Text)) - abiOffsetVivaParagraphArgsText]struct{}
+	_ [abiOffsetVivaParagraphArgsFontSize - int(unsafe.Offsetof(paragraphArgsC{}.FontSize))]struct{}
+	_ [int(unsafe.Offsetof(paragraphArgsC{}.FontSize)) - abiOffsetVivaParagraphArgsFontSize]struct{}
+	_ [abiOffsetVivaParagraphArgsWeight - int(unsafe.Offsetof(paragraphArgsC{}.Weight))]struct{}
+	_ [int(unsafe.Offsetof(paragraphArgsC{}.Weight)) - abiOffsetVivaParagraphArgsWeight]struct{}
+	_ [abiOffsetVivaParagraphArgsColor - int(unsafe.Offsetof(paragraphArgsC{}.Color))]struct{}
+	_ [int(unsafe.Offsetof(paragraphArgsC{}.Color)) - abiOffsetVivaParagraphArgsColor]struct{}
+	_ [abiSizeVivaPathCommand - int(unsafe.Sizeof(pathCommandC{}))]struct{}
+	_ [int(unsafe.Sizeof(pathCommandC{})) - abiSizeVivaPathCommand]struct{}
+	_ [abiOffsetVivaPathCommandKind - int(unsafe.Offsetof(pathCommandC{}.Kind))]struct{}
+	_ [int(unsafe.Offsetof(pathCommandC{}.Kind)) - abiOffsetVivaPathCommandKind]struct{}
+	_ [abiOffsetVivaPathCommandX - int(unsafe.Offsetof(pathCommandC{}.X))]struct{}
+	_ [int(unsafe.Offsetof(pathCommandC{}.X)) - abiOffsetVivaPathCommandX]struct{}
+	_ [abiOffsetVivaPathCommandY - int(unsafe.Offsetof(pathCommandC{}.Y))]struct{}
+	_ [int(unsafe.Offsetof(pathCommandC{}.Y)) - abiOffsetVivaPathCommandY]struct{}
+	_ [abiOffsetVivaPathCommandC1X - int(unsafe.Offsetof(pathCommandC{}.C1X))]struct{}
+	_ [int(unsafe.Offsetof(pathCommandC{}.C1X)) - abiOffsetVivaPathCommandC1X]struct{}
+	_ [abiOffsetVivaPathCommandC1Y - int(unsafe.Offsetof(pathCommandC{}.C1Y))]struct{}
+	_ [int(unsafe.Offsetof(pathCommandC{}.C1Y)) - abiOffsetVivaPathCommandC1Y]struct{}
+	_ [abiOffsetVivaPathCommandC2X - int(unsafe.Offsetof(pathCommandC{}.C2X))]struct{}
+	_ [int(unsafe.Offsetof(pathCommandC{}.C2X)) - abiOffsetVivaPathCommandC2X]struct{}
+	_ [abiOffsetVivaPathCommandC2Y - int(unsafe.Offsetof(pathCommandC{}.C2Y))]struct{}
+	_ [int(unsafe.Offsetof(pathCommandC{}.C2Y)) - abiOffsetVivaPathCommandC2Y]struct{}
+	_ [abiSizeVivaIconArgs - int(unsafe.Sizeof(iconArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(iconArgsC{})) - abiSizeVivaIconArgs]struct{}
+	_ [abiOffsetVivaIconArgsSize - int(unsafe.Offsetof(iconArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(iconArgsC{}.Size)) - abiOffsetVivaIconArgsSize]struct{}
+	_ [abiOffsetVivaIconArgsKey - int(unsafe.Offsetof(iconArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(iconArgsC{}.Key)) - abiOffsetVivaIconArgsKey]struct{}
+	_ [abiOffsetVivaIconArgsViewBox - int(unsafe.Offsetof(iconArgsC{}.ViewBox))]struct{}
+	_ [int(unsafe.Offsetof(iconArgsC{}.ViewBox)) - abiOffsetVivaIconArgsViewBox]struct{}
+	_ [abiOffsetVivaIconArgsViewHeight - int(unsafe.Offsetof(iconArgsC{}.ViewHeight))]struct{}
+	_ [int(unsafe.Offsetof(iconArgsC{}.ViewHeight)) - abiOffsetVivaIconArgsViewHeight]struct{}
+	_ [abiOffsetVivaIconArgsStroke - int(unsafe.Offsetof(iconArgsC{}.Stroke))]struct{}
+	_ [int(unsafe.Offsetof(iconArgsC{}.Stroke)) - abiOffsetVivaIconArgsStroke]struct{}
+	_ [abiOffsetVivaIconArgsCap - int(unsafe.Offsetof(iconArgsC{}.Cap))]struct{}
+	_ [int(unsafe.Offsetof(iconArgsC{}.Cap)) - abiOffsetVivaIconArgsCap]struct{}
+	_ [abiOffsetVivaIconArgsJoin - int(unsafe.Offsetof(iconArgsC{}.Join))]struct{}
+	_ [int(unsafe.Offsetof(iconArgsC{}.Join)) - abiOffsetVivaIconArgsJoin]struct{}
+	_ [abiOffsetVivaIconArgsCommandCount - int(unsafe.Offsetof(iconArgsC{}.CommandCount))]struct{}
+	_ [int(unsafe.Offsetof(iconArgsC{}.CommandCount)) - abiOffsetVivaIconArgsCommandCount]struct{}
+	_ [abiOffsetVivaIconArgsCommands - int(unsafe.Offsetof(iconArgsC{}.Commands))]struct{}
+	_ [int(unsafe.Offsetof(iconArgsC{}.Commands)) - abiOffsetVivaIconArgsCommands]struct{}
+	_ [abiSizeVivaButtonVariantArgs - int(unsafe.Sizeof(buttonVariantArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(buttonVariantArgsC{})) - abiSizeVivaButtonVariantArgs]struct{}
+	_ [abiOffsetVivaButtonVariantArgsSize - int(unsafe.Offsetof(buttonVariantArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(buttonVariantArgsC{}.Size)) - abiOffsetVivaButtonVariantArgsSize]struct{}
+	_ [abiOffsetVivaButtonVariantArgsKey - int(unsafe.Offsetof(buttonVariantArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(buttonVariantArgsC{}.Key)) - abiOffsetVivaButtonVariantArgsKey]struct{}
+	_ [abiOffsetVivaButtonVariantArgsVariant - int(unsafe.Offsetof(buttonVariantArgsC{}.Variant))]struct{}
+	_ [int(unsafe.Offsetof(buttonVariantArgsC{}.Variant)) - abiOffsetVivaButtonVariantArgsVariant]struct{}
+	_ [abiOffsetVivaButtonVariantArgsLabel - int(unsafe.Offsetof(buttonVariantArgsC{}.Label))]struct{}
+	_ [int(unsafe.Offsetof(buttonVariantArgsC{}.Label)) - abiOffsetVivaButtonVariantArgsLabel]struct{}
 	_ [abiSizeVivaPlugin - int(unsafe.Sizeof(pluginTableC{}))]struct{}
 	_ [int(unsafe.Sizeof(pluginTableC{})) - abiSizeVivaPlugin]struct{}
 	_ [abiOffsetVivaPluginMajor - int(unsafe.Offsetof(pluginTableC{}.Major))]struct{}

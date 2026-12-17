@@ -472,6 +472,21 @@ static inline VivaStatus viva_style(VivaCall call, VivaCtx ctx, const VivaStyleA
     return call(ctx, VIVA_OP_STYLE, style, NULL);
 }
 
+static inline VivaStatus viva_paragraph(VivaCall call, VivaCtx ctx, const VivaParagraphArgs *paragraph) {
+    return call(ctx, VIVA_OP_PARAGRAPH, paragraph, NULL);
+}
+
+static inline VivaStatus viva_icon(VivaCall call, VivaCtx ctx, const VivaIconArgs *icon) {
+    return call(ctx, VIVA_OP_ICON, icon, NULL);
+}
+
+static inline VivaStatus viva_button_variant(VivaCall call, VivaCtx ctx, uint32_t key, uint32_t variant,
+                                             const char *label, uint32_t len, uint32_t *clicked) {
+    VivaStr str = {label, len, 0u};
+    VivaButtonVariantArgs args = {(uint32_t)sizeof(VivaButtonVariantArgs), key, variant, &str};
+    return call(ctx, VIVA_OP_BUTTON_VARIANT, &args, clicked);
+}
+
 /* The ABI is checked at compile time: a plugin built against a different
    layout of these structs does not compile. */
 #if defined(__cplusplus)

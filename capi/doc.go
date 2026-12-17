@@ -7,10 +7,12 @@
 //
 // The contract is the single header viva.h next to this file. A plugin exports
 // viva_plugin_open and is handed one function pointer, through which every
-// declaration it makes goes: Column, Row, Text and Button, Layout for a
-// grouped set of layout properties and Style for grouped colors, border and
-// radius on the next element, plus a redraw request it may raise from any
-// thread. Semantic colors follow the page's current light/dark theme. Nothing in C builds a tree, keeps a window or
+// declaration it makes goes: Column, Row, Text and Button, Paragraph for styled
+// wrapped or truncated text, Icon for compiled vector paths, ButtonVariant for
+// themed buttons, Layout for a grouped set of layout properties and Style for
+// grouped colors, border and radius on the next element, plus a redraw request
+// it may raise from any thread. Semantic colors follow the page's current
+// light/dark theme. Nothing in C builds a tree, keeps a window or
 // starts a Go runtime; what the plugin declares is declared by the page that
 // mounts it, in that page's own layout and paint.
 //
