@@ -33,8 +33,27 @@ func openFormsLibrary(t *testing.T) library {
 	return lib
 }
 
+// formsSymbolGrowthHook, when set by a test, runs a controlled stack growth
+// before the symbol pointer is returned. It reproduces the case where a bridge
+// captured a Go address before dlsym's call frame grew the stack.
+var formsSymbolGrowthHook func()
+
+//go:noinline
+func formsGrowStack(depth int) {
+	var pad [16 * 1024]byte
+	pad[0] = byte(depth)
+	pad[len(pad)-1] = byte(depth ^ 0x5a)
+	if depth > 0 {
+		formsGrowStack(depth - 1)
+	}
+	runtime.KeepAlive(pad[:])
+}
+
 func formsSym(t *testing.T, lib library, name string) uintptr {
 	t.Helper()
+	if formsSymbolGrowthHook != nil {
+		formsSymbolGrowthHook()
+	}
 	sym, err := lib.symbol(name)
 	if err != nil {
 		t.Fatalf("forms client symbol %s: %v", name, err)
@@ -77,12 +96,22 @@ type formsTextDesc struct {
 
 func formsText(t *testing.T, lib library, instance uintptr, slot uint32) string {
 	t.Helper()
+	fn := formsSym(t, lib, "viva_forms_text")
 	buf := make([]byte, 512)
-	desc := formsTextDesc{Slot: slot, Cap: uint32(len(buf)), Buf: uintptr(unsafe.Pointer(&buf[0]))}
-	if got := callPlugin(formsSym(t, lib, "viva_forms_text"), instance, uint64(uintptr(unsafe.Pointer(&desc))), 0); got < 0 {
+	desc := formsTextDesc{Slot: slot, Cap: uint32(len(buf))}
+	var pins runtime.Pinner
+	pins.Pin(&buf[0])
+	pins.Pin(&desc)
+	defer pins.Unpin()
+	desc.Buf = uintptr(unsafe.Pointer(&buf[0]))
+	if got := callPlugin(fn, instance, uint64(uintptr(unsafe.Pointer(&desc))), 0); got < 0 {
 		t.Fatalf("forms_text slot %d: %d", slot, got)
 	}
 	runtime.KeepAlive(buf)
+	runtime.KeepAlive(desc)
+	if desc.Len > uint32(len(buf)) {
+		t.Fatalf("forms_text slot %d: length %d exceeds buffer %d", slot, desc.Len, len(buf))
+	}
 	return string(buf[:desc.Len])
 }
 
@@ -475,5 +504,35 @@ const choiceChanged = uint32(1 << 1)
 func newFormsColumn(slot *capi.Instance) func() {
 	return func() {
 		ui.Column().Fill().Pad(16).Gap(8).Children(func() { slot.View() })
+	}
+}
+
+func TestFormsBridgesSurviveControlledSymbolStackGrowth(t *testing.T) {
+	lib := openFormsLibrary(t)
+	slot := formsMount(t, lib)
+	instance := slot.InstancePointer()
+	driver := openFormsDriver(t, newFormsColumn(slot))
+	driver.SetClipboard("host 剪贴板")
+
+	formsSymbolGrowthHook = func() { formsGrowStack(32) }
+	defer func() { formsSymbolGrowthHook = nil }()
+
+	if got := formsText(t, lib, instance, 0); got != "Ada" {
+		t.Fatalf("text slot 0 after symbol stack growth = %q, want Ada", got)
+	}
+	if got := formsText(t, lib, instance, 1); got != "Hello" {
+		t.Fatalf("text slot 1 after symbol stack growth = %q, want Hello", got)
+	}
+	status, got := formsClipboardRun(t, lib, slot, driver, 2, "")
+	if status != 0 || got != "host 剪贴板" {
+		t.Fatalf("clipboard get after symbol stack growth = status %s text %q", capi.Status(status), got)
+	}
+	status, _ = formsClipboardRun(t, lib, slot, driver, 1, "插件 copy")
+	if status != 0 || driver.Clipboard() != "插件 copy" {
+		t.Fatalf("clipboard set after symbol stack growth = status %s clipboard %q", capi.Status(status), driver.Clipboard())
+	}
+	status, got = formsClipboardRun(t, lib, slot, driver, 2, "")
+	if status != 0 || got != "插件 copy" {
+		t.Fatalf("clipboard get after set and symbol stack growth = status %s text %q", capi.Status(status), got)
 	}
 }
