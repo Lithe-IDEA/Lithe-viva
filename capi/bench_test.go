@@ -313,3 +313,128 @@ func BenchmarkFrame(b *testing.B) {
 		}
 	}
 }
+
+// BenchmarkListFrame measures one painted frame of a virtualized List with a
+// fixed 520x420 viewport: Go's ui.List and the same List declared by the C
+// list client, at 1,000 and 1,000,000 rows. The plugin is drawn every frame
+// (slot.Draw, no Memo wrapper) so each frame pays for declaring the visible
+// rows and prefetch rows the host asks for; the host retains the ListState.
+//
+//   go test -run '^$' -bench '^BenchmarkListFrame$' -benchmem ./capi/
+//   go test -run '^$' -bench '^BenchmarkListFrame$' -benchmem -tags capi_cgo ./capi/
+
+const benchListHeight = 32
+
+type benchListRunner struct {
+	kind     string
+	rows     int
+	slot     *capi.Instance
+	instance uintptr
+	driver   *app.Driver
+	state    ui.ListState
+	lib      library
+	frame    int
+}
+
+func newBenchListRunner(tb testing.TB, kind string, rows int) *benchListRunner {
+	tb.Helper()
+	r := &benchListRunner{kind: kind, rows: rows}
+	if kind != "go" {
+		r.lib = openListLibrary(tb)
+		r.slot = listMount(tb, r.lib)
+		r.instance = r.slot.InstancePointer()
+		listConfigure(tb, r.lib, r.instance, uint32(rows), benchListHeight, listNoFail, 0)
+	}
+	view := func() {
+		ui.Column().Fill().Pad(16).Gap(8).Children(func() {
+			ui.Text(fmt.Sprintf("Go tick: %d", r.frame))
+			if r.kind == "go" {
+				ui.List(&r.state, rows, func(row ui.ListRow) {
+					row.Element.MinHeight(benchListHeight)
+					ui.Button(fmt.Sprintf("Row %d", row.Index)).Width(320).Height(benchListHeight)
+				}).Grow(1)
+				return
+			}
+			r.slot.Draw()
+		})
+	}
+	page := ui.NewPage(ui.PageConfig{View: view})
+	driver, err := app.NewDriver(desktop.Configure(page, app.Config{Width: 520, Height: 420, Invalidator: new(app.Invalidator)}), nil)
+	if err != nil {
+		tb.Fatalf("NewDriver: %v", err)
+	}
+	r.driver = driver
+	tb.Cleanup(driver.Close)
+	return r
+}
+
+func (r *benchListRunner) paint() error {
+	if err := r.driver.Paint(); err != nil {
+		return err
+	}
+	r.frame++
+	return nil
+}
+
+func benchListLabels(snap app.Snapshot) []string {
+	var out []string
+	for _, h := range snap.Hits {
+		if strings.HasPrefix(h.Label, "Row ") {
+			out = append(out, h.Label)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// TestBenchListParity checks Go and C List declarations paint the same visible
+// row labels, so BenchmarkListFrame compares declarations of one scene.
+func TestBenchListParity(t *testing.T) {
+	backend := capi.BackendName()
+	goRunner := newBenchListRunner(t, "go", 1_000_000)
+	hostRunner := newBenchListRunner(t, backend, 1_000_000)
+	if err := goRunner.paint(); err != nil {
+		t.Fatal(err)
+	}
+	if err := hostRunner.paint(); err != nil {
+		t.Fatal(err)
+	}
+	gotGo, gotHost := benchListLabels(goRunner.driver.Snapshot()), benchListLabels(hostRunner.driver.Snapshot())
+	if len(gotGo) == 0 || len(gotHost) == 0 {
+		t.Fatalf("empty list labels: go=%d host=%d", len(gotGo), len(gotHost))
+	}
+	if strings.Join(gotGo, "\x00") != strings.Join(gotHost, "\x00") {
+		t.Fatalf("list scene mismatch between go and %s:\n%v\n%v", backend, gotGo, gotHost)
+	}
+}
+
+func BenchmarkListFrame(b *testing.B) {
+	backend := capi.BackendName()
+	for _, rows := range []int{1000, 1000000} {
+		for _, kind := range []string{"go", backend} {
+			b.Run(fmt.Sprintf("rows=%d/%s", rows, kind), func(b *testing.B) {
+				r := newBenchListRunner(b, kind, rows)
+				for i := 0; i < 3; i++ {
+					if err := r.paint(); err != nil {
+						b.Fatal(err)
+					}
+				}
+				if kind != "go" {
+					if !r.slot.Active() {
+						b.Fatal("list slot disabled during warmup")
+					}
+					if r.instance == 0 {
+						b.Fatal("list instance is null")
+					}
+				}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for b.Loop() {
+					if err := r.paint(); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+		}
+	}
+}
