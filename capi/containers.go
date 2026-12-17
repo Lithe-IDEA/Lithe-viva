@@ -62,6 +62,7 @@ func apiContainer(ctx uint64, kind containerKind, argsPtr unsafe.Pointer, caller
 	case containerStack:
 		box = ui.Stack()
 	}
+	s.noteTarget(box)
 	box = box.Grow(args.grow).Gap(args.gap)
 	if hasLayout {
 		box = applyLayout(box, layout)

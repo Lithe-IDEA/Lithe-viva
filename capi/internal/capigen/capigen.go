@@ -417,6 +417,11 @@ typedef VivaStatus (VIVA_CALL *VivaCall)(VivaCtx ctx, uint32_t op, const void *a
 /* A plugin callback the host calls while a container is declared. */
 typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
 
+/* A plugin callback the host calls synchronously only while a virtualized
+   List is declared: row is the zero-based index and key is the host's stable
+   row key. Never retained, never called after VIVA_OP_LIST returns. */
+typedef VivaStatus (VIVA_CALL *VivaListRowCallback)(VivaCtx ctx, void *user, uint32_t row, uint32_t key);
+
 /* Interaction callbacks. Every callback carries the owner and generation it
    was registered with; the host drops stale generations and never calls an
    unloaded plugin.
@@ -562,6 +567,23 @@ static inline VivaStatus viva_focus(VivaCall call, VivaCtx ctx, const VivaFocusA
 
 static inline VivaStatus viva_control(VivaCall call, VivaCtx ctx, const VivaControlArgs *control, uint32_t *state) {
     return call(ctx, VIVA_OP_CONTROL, control, state);
+}
+
+static inline VivaStatus viva_scroll(VivaCall call, VivaCtx ctx, const VivaScrollArgs *scroll, VivaScrollState *state) {
+    return call(ctx, VIVA_OP_SCROLL, scroll, state);
+}
+
+static inline VivaStatus viva_scroll_to(VivaCall call, VivaCtx ctx, const VivaScrollToArgs *scroll_to) {
+    return call(ctx, VIVA_OP_SCROLL_TO, scroll_to, NULL);
+}
+
+static inline VivaStatus viva_scroll_to_key(VivaCall call, VivaCtx ctx, const VivaScrollToKeyArgs *scroll_to_key,
+                                            uint32_t *accepted) {
+    return call(ctx, VIVA_OP_SCROLL_TO_KEY, scroll_to_key, accepted);
+}
+
+static inline VivaStatus viva_list(VivaCall call, VivaCtx ctx, const VivaListArgs *list) {
+    return call(ctx, VIVA_OP_LIST, list, NULL);
 }
 
 static inline VivaStatus viva_after(VivaCall call, uint64_t owner, uint64_t generation,

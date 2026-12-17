@@ -212,6 +212,12 @@ type Counters struct {
 	CallsAfterStop      int64
 	ViewCalls           int64
 	MemoRuns            int64
+	Scroll              int64
+	ScrollTo            int64
+	ScrollToKey         int64
+	ScrollRestores      int64
+	List                int64
+	ListRows            int64
 }
 
 type counters struct {
@@ -263,6 +269,12 @@ type counters struct {
 	callsAfterStop      atomic.Int64
 	viewCalls           atomic.Int64
 	memoRuns            atomic.Int64
+	scroll              atomic.Int64
+	scrollTo            atomic.Int64
+	scrollToKey         atomic.Int64
+	scrollRestores      atomic.Int64
+	list                atomic.Int64
+	listRows            atomic.Int64
 }
 
 var stats counters
@@ -318,5 +330,11 @@ func Stats() Counters {
 		CallsAfterStop:      stats.callsAfterStop.Load(),
 		ViewCalls:           stats.viewCalls.Load(),
 		MemoRuns:            stats.memoRuns.Load(),
+		Scroll:              stats.scroll.Load(),
+		ScrollTo:            stats.scrollTo.Load(),
+		ScrollToKey:         stats.scrollToKey.Load(),
+		ScrollRestores:      stats.scrollRestores.Load(),
+		List:                stats.list.Load(),
+		ListRows:            stats.listRows.Load(),
 	}
 }
