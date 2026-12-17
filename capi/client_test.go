@@ -1,4 +1,4 @@
-//go:build darwin || linux
+//go:build darwin || linux || windows
 
 package capi_test
 
@@ -44,7 +44,7 @@ var (
 // buildClient compiles testdata/viva_client.c into a shared library. The same
 // binary is handed to both backends.
 func buildClient() (path, dir string, err error) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" && runtime.GOOS != "windows" {
 		return "", "", fmt.Errorf("no shared library form implemented for %s", runtime.GOOS)
 	}
 	root, err := filepath.Abs(".")
@@ -57,13 +57,21 @@ func buildClient() (path, dir string, err error) {
 	}
 	cc := os.Getenv("CC")
 	if cc == "" {
-		cc = "cc"
+		if runtime.GOOS == "windows" {
+			cc = "gcc"
+		} else {
+			cc = "cc"
+		}
 	}
 	args := []string{"-O2", "-Wall", "-Wextra", "-Werror", "-std=c11", "-I", root}
 	name := "libviva_client.dylib"
-	if runtime.GOOS == "darwin" {
+	switch runtime.GOOS {
+	case "darwin":
 		args = append(args, "-dynamiclib")
-	} else {
+	case "windows":
+		args = append(args, "-shared")
+		name = "libviva_client.dll"
+	default:
 		args = append(args, "-shared", "-fPIC")
 		name = "libviva_client.so"
 	}
@@ -90,7 +98,7 @@ func TestMain(m *testing.M) {
 }
 
 func runTests(m *testing.M) int {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" && runtime.GOOS != "windows" {
 		fmt.Fprintf(os.Stderr, "capi: no C client build for %s; nothing to run\n", runtime.GOOS)
 		return 0
 	}
@@ -1015,7 +1023,11 @@ func TestRepeatedDisableEnableLifecycle(t *testing.T) {
 func TestHeaderCompilesAsCAndCPlusPlus(t *testing.T) {
 	cc := os.Getenv("CC")
 	if cc == "" {
-		cc = "cc"
+		if runtime.GOOS == "windows" {
+			cc = "gcc"
+		} else {
+			cc = "cc"
+		}
 	}
 	dir := t.TempDir()
 	source := "#include \"viva.h\"\nint main(void) { VivaBoxArgs a = {(uint32_t)sizeof a, 1u, 0.f, 0.f, 0, 0}; (void)a; return 0; }\n"
