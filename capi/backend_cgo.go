@@ -26,4 +26,7 @@ func (cgoBackend) CallbackCount() int64 { return 0 }
 func init() {
 	cgoabi.Dispatch = dispatch
 	active = cgoBackend{}
+	callPointerFn = cgoBackend{}.CallPointer
+	callTwoFn = cgoBackend{}.CallTwo
+	callSixFn = cgoBackend{}.CallSix
 }

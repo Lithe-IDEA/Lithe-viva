@@ -49,4 +49,9 @@ func (puregoBackend) CallbackCount() int64 {
 	return pure.count.Load()
 }
 
-func init() { active = puregoBackend{} }
+func init() {
+	active = puregoBackend{}
+	callPointerFn = puregoBackend{}.CallPointer
+	callTwoFn = puregoBackend{}.CallTwo
+	callSixFn = puregoBackend{}.CallSix
+}

@@ -29,12 +29,20 @@ type backend interface {
 
 var active backend
 
-func callPointer() uintptr { return active.CallPointer() }
+// The call entry points are bound once by the backend's init, so the hot path
+// does not go through the backend interface on every declaration or callback.
+var (
+	callPointerFn func() uintptr
+	callTwoFn     func(fn uintptr, a, b uint64) int32
+	callSixFn     func(fn uintptr, a, b, c, d, e, f uint64) int32
+)
 
-func callTwo(fn uintptr, a, b uint64) int32 { return active.CallTwo(fn, a, b) }
+func callPointer() uintptr { return callPointerFn() }
+
+func callTwo(fn uintptr, a, b uint64) int32 { return callTwoFn(fn, a, b) }
 
 func callSix(fn uintptr, a, b, c, d, e, f uint64) int32 {
-	return active.CallSix(fn, a, b, c, d, e, f)
+	return callSixFn(fn, a, b, c, d, e, f)
 }
 
 // BackendName reports the call path this build uses: "purego" by default,

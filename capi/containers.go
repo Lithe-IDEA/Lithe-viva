@@ -50,7 +50,7 @@ func apiContainer(ctx uint64, kind containerKind, argsPtr unsafe.Pointer, caller
 	case containerStack:
 		stats.stack.Add(1)
 	}
-	ui.Key(s.elementKey(args.key))
+	s.setKey(args.key)
 	var box ui.Box
 	switch kind {
 	case containerColumn:

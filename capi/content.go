@@ -298,7 +298,7 @@ func apiButtonVariant(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int6
 	if code != statusOK {
 		return code
 	}
-	ui.Key(s.elementKey(key))
+	s.setKey(key)
 	button := ui.Button(label).Variant(ui.ButtonVariant(variant))
 	if hasLayout {
 		button = applyLayout(button, layout)
