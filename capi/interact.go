@@ -219,6 +219,7 @@ func apiControl(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int
 	}
 	layout, hasLayout := s.takeLayout()
 	style, hasStyle := s.takeStyle()
+	tip, hasTip := s.takeTooltip()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -285,6 +286,9 @@ func apiControl(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int
 	if hasStyle {
 		box = applyStyle(box, style)
 	}
+	if box, code = s.applyTooltip(box, tip, hasTip); code != statusOK {
+		return code
+	}
 	if flags&controlRequestFocus != 0 {
 		box.RequestFocus()
 	}
@@ -294,6 +298,7 @@ func apiControl(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int
 	if code = s.applyFocus(box, key); code != statusOK {
 		return code
 	}
+	s.recordAnchor(key, box)
 	state := box.State()
 	var bits uint32
 	if state.Hovered {

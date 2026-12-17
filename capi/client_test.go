@@ -38,6 +38,8 @@ var (
 
 	clientPath         string
 	interactClientPath string
+	overlayClientPath  string
+	actionsClientPath  string
 	clientLib          library
 	clientSyms         = map[string]uintptr{}
 )
@@ -82,12 +84,12 @@ func buildClient() (path, dir string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	name, interactName := "libviva_client.so", "libviva_interact.so"
+	name, interactName, overlayName, actionsName := "libviva_client.so", "libviva_interact.so", "libviva_overlay.so", "libviva_actions.so"
 	switch runtime.GOOS {
 	case "darwin":
-		name, interactName = "libviva_client.dylib", "libviva_interact.dylib"
+		name, interactName, overlayName, actionsName = "libviva_client.dylib", "libviva_interact.dylib", "libviva_overlay.dylib", "libviva_actions.dylib"
 	case "windows":
-		name, interactName = "libviva_client.dll", "libviva_interact.dll"
+		name, interactName, overlayName, actionsName = "libviva_client.dll", "libviva_interact.dll", "libviva_overlay.dll", "libviva_actions.dll"
 	}
 	path, err = compileClient(root, dir, "viva_client.c", name)
 	if err != nil {
@@ -95,6 +97,16 @@ func buildClient() (path, dir string, err error) {
 		return "", "", err
 	}
 	interactClientPath, err = compileClient(root, dir, "viva_interact_client.c", interactName)
+	if err != nil {
+		os.RemoveAll(dir)
+		return "", "", err
+	}
+	overlayClientPath, err = compileClient(root, dir, "viva_overlay_client.c", overlayName)
+	if err != nil {
+		os.RemoveAll(dir)
+		return "", "", err
+	}
+	actionsClientPath, err = compileClient(root, dir, "viva_actions_client.c", actionsName)
 	if err != nil {
 		os.RemoveAll(dir)
 		return "", "", err
@@ -152,6 +164,66 @@ func runTests(m *testing.M) int {
 				name = "libviva_interact.so"
 			}
 			interactClientPath, err = compileClient(root, interactDir, "viva_interact_client.c", name)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+		}
+	}
+
+	overlayDir := ""
+	if overlayClientPath == "" {
+		if fromEnv := os.Getenv("VIVA_CAPI_OVERLAY_LIB"); fromEnv != "" {
+			overlayClientPath = fromEnv
+		} else {
+			root, err := filepath.Abs(".")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			overlayDir, err = os.MkdirTemp("", "viva-capi-overlay-")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			defer os.RemoveAll(overlayDir)
+			name := "libviva_overlay.dylib"
+			if runtime.GOOS == "linux" {
+				name = "libviva_overlay.so"
+			} else if runtime.GOOS == "windows" {
+				name = "libviva_overlay.dll"
+			}
+			overlayClientPath, err = compileClient(root, overlayDir, "viva_overlay_client.c", name)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+		}
+	}
+
+	actionsDir := ""
+	if actionsClientPath == "" {
+		if fromEnv := os.Getenv("VIVA_CAPI_ACTIONS_LIB"); fromEnv != "" {
+			actionsClientPath = fromEnv
+		} else {
+			root, err := filepath.Abs(".")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			actionsDir, err = os.MkdirTemp("", "viva-capi-actions-")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			defer os.RemoveAll(actionsDir)
+			name := "libviva_actions.dylib"
+			if runtime.GOOS == "linux" {
+				name = "libviva_actions.so"
+			} else if runtime.GOOS == "windows" {
+				name = "libviva_actions.dll"
+			}
+			actionsClientPath, err = compileClient(root, actionsDir, "viva_actions_client.c", name)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				return 1

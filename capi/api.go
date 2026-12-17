@@ -73,6 +73,7 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	}
 	layout, hasLayout := s.takeLayout()
 	style, hasStyle := s.takeStyle()
+	tip, hasTip := s.takeTooltip()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -99,9 +100,13 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	if hasStyle {
 		button = applyStyle(button, style)
 	}
+	if button, code = s.applyTooltip(button, tip, hasTip); code != statusOK {
+		return code
+	}
 	if code = s.applyFocus(button, key); code != statusOK {
 		return code
 	}
+	s.recordAnchor(key, button)
 	if button.Clicked() {
 		clicked = 1
 	}

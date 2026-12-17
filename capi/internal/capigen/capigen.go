@@ -419,12 +419,17 @@ typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
 
 /* Interaction callbacks. Every callback carries the owner and generation it
    was registered with; the host drops stale generations and never calls an
-   unloaded plugin. */
+   unloaded plugin. Drag callbacks receive a borrowed VivaDragEvent: the event
+   and its data bytes remain valid only until the callback returns and must be
+   copied to be retained. */
 typedef struct VivaKeyEvent VivaKeyEvent;
 typedef struct VivaFocusEvent VivaFocusEvent;
+typedef struct VivaDragEvent VivaDragEvent;
 typedef int32_t (VIVA_CALL *VivaKeyCallback)(uint64_t owner, uint64_t generation, const VivaKeyEvent *event, void *user);
 typedef void (VIVA_CALL *VivaFocusCallback)(uint64_t owner, uint64_t generation, const VivaFocusEvent *event, void *user);
 typedef void (VIVA_CALL *VivaDeferredCallback)(uint64_t owner, uint64_t generation, uint64_t token, void *user);
+typedef int32_t (VIVA_CALL *VivaDragAcceptCallback)(uint64_t owner, uint64_t generation, const VivaDragEvent *event, void *user);
+typedef void (VIVA_CALL *VivaDragDropCallback)(uint64_t owner, uint64_t generation, const VivaDragEvent *event, void *user);
 
 `)
 	for _, s := range structs {
@@ -561,6 +566,44 @@ static inline VivaStatus viva_after(VivaCall call, uint64_t owner, uint64_t gene
 static inline VivaStatus viva_cancel_after(VivaCall call, uint64_t owner, uint64_t generation, uint64_t token) {
     VivaCancelAfterArgs args = {(uint32_t)sizeof(VivaCancelAfterArgs), 0u, owner, generation, token};
     return call((VivaCtx)0, VIVA_OP_CANCEL_AFTER, &args, NULL);
+}
+
+static inline VivaStatus viva_tooltip(VivaCall call, VivaCtx ctx, uint32_t side, const char *text, uint32_t len) {
+    VivaStr str = {text, len, 0u};
+    VivaTooltipArgs args = {(uint32_t)sizeof(VivaTooltipArgs), side, &str};
+    return call(ctx, VIVA_OP_TOOLTIP, &args, NULL);
+}
+
+static inline VivaStatus viva_menu(VivaCall call, VivaCtx ctx, const VivaMenuArgs *args, uint32_t *state) {
+    return call(ctx, VIVA_OP_MENU, args, state);
+}
+
+static inline VivaStatus viva_context_menu(VivaCall call, VivaCtx ctx, const VivaContextMenuArgs *args) {
+    return call(ctx, VIVA_OP_CONTEXT_MENU, args, NULL);
+}
+
+static inline VivaStatus viva_menu_row(VivaCall call, VivaCtx ctx, const VivaMenuRowArgs *args, uint32_t *clicked) {
+    return call(ctx, VIVA_OP_MENU_ROW, args, clicked);
+}
+
+static inline VivaStatus viva_popover(VivaCall call, VivaCtx ctx, const VivaPopoverArgs *args, uint32_t *state) {
+    return call(ctx, VIVA_OP_POPOVER, args, state);
+}
+
+static inline VivaStatus viva_dialog(VivaCall call, VivaCtx ctx, const VivaDialogArgs *args, uint32_t *state) {
+    return call(ctx, VIVA_OP_DIALOG, args, state);
+}
+
+static inline VivaStatus viva_shortcut(VivaCall call, VivaCtx ctx, const VivaShortcutArgs *args, uint32_t *triggered) {
+    return call(ctx, VIVA_OP_SHORTCUT, args, triggered);
+}
+
+static inline VivaStatus viva_drag_source(VivaCall call, VivaCtx ctx, const VivaDragSourceArgs *args) {
+    return call(ctx, VIVA_OP_DRAG_SOURCE, args, NULL);
+}
+
+static inline VivaStatus viva_drag_target(VivaCall call, VivaCtx ctx, const VivaDragTargetArgs *args) {
+    return call(ctx, VIVA_OP_DROP_TARGET, args, NULL);
 }
 
 /* The ABI is checked at compile time: a plugin built against a different

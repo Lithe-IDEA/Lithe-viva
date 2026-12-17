@@ -32,6 +32,7 @@ func apiContainer(ctx uint64, kind containerKind, argsPtr unsafe.Pointer, caller
 	}
 	layout, hasLayout := s.takeLayout()
 	style, hasStyle := s.takeStyle()
+	_, hasTip := s.takeTooltip()
 	if code = s.beginElement(); code != statusOK {
 		return code
 	}
@@ -39,6 +40,10 @@ func apiContainer(ctx uint64, kind containerKind, argsPtr unsafe.Pointer, caller
 	if code != statusOK {
 		stats.rejectedInvalid.Add(1)
 		return code
+	}
+	if hasTip {
+		stats.rejectedInvalid.Add(1)
+		return statusInvalidArg
 	}
 	switch kind {
 	case containerColumn:
@@ -72,6 +77,7 @@ func apiContainer(ctx uint64, kind containerKind, argsPtr unsafe.Pointer, caller
 	if code = s.applyFocus(box, args.key); code != statusOK {
 		return code
 	}
+	s.recordAnchor(args.key, box)
 	if args.children == 0 {
 		return statusOK
 	}
