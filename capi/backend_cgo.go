@@ -1,4 +1,4 @@
-//go:build capi_cgo
+//go:build capi_cgo && (darwin || linux || windows)
 
 package capi
 

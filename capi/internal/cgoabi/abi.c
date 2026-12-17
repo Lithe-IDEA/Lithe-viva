@@ -1,3 +1,5 @@
+//go:build capi_cgo && (darwin || linux || windows)
+
 // The cgo side of the host's call entry. It compiles into the package: no
 // shared library is built, loaded or shipped.
 #include "abi.h"
