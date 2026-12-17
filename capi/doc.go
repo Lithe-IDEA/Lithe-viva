@@ -8,8 +8,9 @@
 // The contract is the single header viva.h next to this file. A plugin exports
 // viva_plugin_open and is handed one function pointer, through which every
 // declaration it makes goes: Column, Row, Text and Button, Layout for a
-// grouped set of layout properties on the next element, plus a redraw request
-// it may raise from any thread. Nothing in C builds a tree, keeps a window or
+// grouped set of layout properties and Style for grouped colors, border and
+// radius on the next element, plus a redraw request it may raise from any
+// thread. Semantic colors follow the page's current light/dark theme. Nothing in C builds a tree, keeps a window or
 // starts a Go runtime; what the plugin declares is declared by the page that
 // mounts it, in that page's own layout and paint.
 //
@@ -61,9 +62,10 @@
 //	                        draw
 //	VIVA_ERR_NOT_ACTIVE     a declaration from a slot that was disabled, or
 //	                        after a disable/enable moved its generation
-//	VIVA_ERR_INVALID_ARG    a null or truncated argument, an illegal layout
-//	                        mask, a non-finite or out-of-range layout value,
-//	                        a pending layout left by a callback, invalid UTF-8
+//	VIVA_ERR_INVALID_ARG    a null or truncated argument, an illegal layout or
+//	                        style mask, an invalid color token, a non-finite or
+//	                        out-of-range layout or style value, a pending
+//	                        layout or style left by a callback, invalid UTF-8
 //	VIVA_ERR_LIMIT          past the per-string, per-frame text, element or
 //	                        nesting budget
 //	VIVA_ERR_CALLBACK       the plugin's own callback returned an error, or

@@ -293,6 +293,9 @@ func (i *Instance) draw() error {
 	if s.rejectPendingLayout() {
 		return errors.New("capi: layout was left pending when draw returned")
 	}
+	if s.rejectPendingStyle() {
+		return errors.New("capi: style was left pending when draw returned")
+	}
 	if status != statusOK {
 		return fmt.Errorf("capi: plugin draw returned %s", Status(status))
 	}

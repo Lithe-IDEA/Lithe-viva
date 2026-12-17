@@ -8,25 +8,32 @@ import "unsafe"
 
 // Named constants from the whitelist.
 const (
-	layoutMaskWidth     = uint32(1)
-	layoutMaskHeight    = uint32(2)
-	layoutMaskMinWidth  = uint32(4)
-	layoutMaskMaxWidth  = uint32(8)
-	layoutMaskMinHeight = uint32(16)
-	layoutMaskMaxHeight = uint32(32)
-	layoutMaskBasis     = uint32(64)
-	layoutMaskGrow      = uint32(128)
-	layoutMaskShrink    = uint32(256)
-	layoutMaskGap       = uint32(512)
-	layoutMaskPadTop    = uint32(1024)
-	layoutMaskPadRight  = uint32(2048)
-	layoutMaskPadBottom = uint32(4096)
-	layoutMaskPadLeft   = uint32(8192)
-	layoutMaskItems     = uint32(16384)
-	layoutMaskJustify   = uint32(32768)
-	layoutMaskSelf      = uint32(65536)
-	layoutMaskClip      = uint32(131072)
-	layoutMaskAll       = uint32(262143)
+	layoutMaskWidth      = uint32(1)
+	layoutMaskHeight     = uint32(2)
+	layoutMaskMinWidth   = uint32(4)
+	layoutMaskMaxWidth   = uint32(8)
+	layoutMaskMinHeight  = uint32(16)
+	layoutMaskMaxHeight  = uint32(32)
+	layoutMaskBasis      = uint32(64)
+	layoutMaskGrow       = uint32(128)
+	layoutMaskShrink     = uint32(256)
+	layoutMaskGap        = uint32(512)
+	layoutMaskPadTop     = uint32(1024)
+	layoutMaskPadRight   = uint32(2048)
+	layoutMaskPadBottom  = uint32(4096)
+	layoutMaskPadLeft    = uint32(8192)
+	layoutMaskItems      = uint32(16384)
+	layoutMaskJustify    = uint32(32768)
+	layoutMaskSelf       = uint32(65536)
+	layoutMaskClip       = uint32(131072)
+	layoutMaskAll        = uint32(262143)
+	styleMaskBackground  = uint32(1)
+	styleMaskForeground  = uint32(2)
+	styleMaskBorderWidth = uint32(4)
+	styleMaskBorderColor = uint32(8)
+	styleMaskRadius      = uint32(16)
+	styleMaskAll         = uint32(31)
+	colorTokenMax        = uint32(24)
 )
 
 // Go mirrors of the ABI structs. The header asserts the C layout and the
@@ -88,6 +95,24 @@ type layoutArgsC struct {
 	Clip      uint32
 }
 
+type colorC struct {
+	R     uint8
+	G     uint8
+	B     uint8
+	A     uint8
+	Token uint32
+}
+
+type styleArgsC struct {
+	Size        uint32
+	Mask        uint32
+	Background  colorC
+	Foreground  colorC
+	BorderColor colorC
+	BorderWidth float32
+	Radius      float32
+}
+
 type pluginTableC struct {
 	Major    uint32
 	Minor    uint32
@@ -145,6 +170,20 @@ const (
 	abiOffsetVivaLayoutArgsJustify    = 68
 	abiOffsetVivaLayoutArgsSelf       = 72
 	abiOffsetVivaLayoutArgsClip       = 76
+	abiSizeVivaColor                  = 8
+	abiOffsetVivaColorR               = 0
+	abiOffsetVivaColorG               = 1
+	abiOffsetVivaColorB               = 2
+	abiOffsetVivaColorA               = 3
+	abiOffsetVivaColorToken           = 4
+	abiSizeVivaStyleArgs              = 40
+	abiOffsetVivaStyleArgsSize        = 0
+	abiOffsetVivaStyleArgsMask        = 4
+	abiOffsetVivaStyleArgsBackground  = 8
+	abiOffsetVivaStyleArgsForeground  = 16
+	abiOffsetVivaStyleArgsBorderColor = 24
+	abiOffsetVivaStyleArgsBorderWidth = 32
+	abiOffsetVivaStyleArgsRadius      = 36
 	abiSizeVivaPlugin                 = 48
 	abiOffsetVivaPluginMajor          = 0
 	abiOffsetVivaPluginMinor          = 4
@@ -249,6 +288,34 @@ var (
 	_ [int(unsafe.Offsetof(layoutArgsC{}.Self)) - abiOffsetVivaLayoutArgsSelf]struct{}
 	_ [abiOffsetVivaLayoutArgsClip - int(unsafe.Offsetof(layoutArgsC{}.Clip))]struct{}
 	_ [int(unsafe.Offsetof(layoutArgsC{}.Clip)) - abiOffsetVivaLayoutArgsClip]struct{}
+	_ [abiSizeVivaColor - int(unsafe.Sizeof(colorC{}))]struct{}
+	_ [int(unsafe.Sizeof(colorC{})) - abiSizeVivaColor]struct{}
+	_ [abiOffsetVivaColorR - int(unsafe.Offsetof(colorC{}.R))]struct{}
+	_ [int(unsafe.Offsetof(colorC{}.R)) - abiOffsetVivaColorR]struct{}
+	_ [abiOffsetVivaColorG - int(unsafe.Offsetof(colorC{}.G))]struct{}
+	_ [int(unsafe.Offsetof(colorC{}.G)) - abiOffsetVivaColorG]struct{}
+	_ [abiOffsetVivaColorB - int(unsafe.Offsetof(colorC{}.B))]struct{}
+	_ [int(unsafe.Offsetof(colorC{}.B)) - abiOffsetVivaColorB]struct{}
+	_ [abiOffsetVivaColorA - int(unsafe.Offsetof(colorC{}.A))]struct{}
+	_ [int(unsafe.Offsetof(colorC{}.A)) - abiOffsetVivaColorA]struct{}
+	_ [abiOffsetVivaColorToken - int(unsafe.Offsetof(colorC{}.Token))]struct{}
+	_ [int(unsafe.Offsetof(colorC{}.Token)) - abiOffsetVivaColorToken]struct{}
+	_ [abiSizeVivaStyleArgs - int(unsafe.Sizeof(styleArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(styleArgsC{})) - abiSizeVivaStyleArgs]struct{}
+	_ [abiOffsetVivaStyleArgsSize - int(unsafe.Offsetof(styleArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(styleArgsC{}.Size)) - abiOffsetVivaStyleArgsSize]struct{}
+	_ [abiOffsetVivaStyleArgsMask - int(unsafe.Offsetof(styleArgsC{}.Mask))]struct{}
+	_ [int(unsafe.Offsetof(styleArgsC{}.Mask)) - abiOffsetVivaStyleArgsMask]struct{}
+	_ [abiOffsetVivaStyleArgsBackground - int(unsafe.Offsetof(styleArgsC{}.Background))]struct{}
+	_ [int(unsafe.Offsetof(styleArgsC{}.Background)) - abiOffsetVivaStyleArgsBackground]struct{}
+	_ [abiOffsetVivaStyleArgsForeground - int(unsafe.Offsetof(styleArgsC{}.Foreground))]struct{}
+	_ [int(unsafe.Offsetof(styleArgsC{}.Foreground)) - abiOffsetVivaStyleArgsForeground]struct{}
+	_ [abiOffsetVivaStyleArgsBorderColor - int(unsafe.Offsetof(styleArgsC{}.BorderColor))]struct{}
+	_ [int(unsafe.Offsetof(styleArgsC{}.BorderColor)) - abiOffsetVivaStyleArgsBorderColor]struct{}
+	_ [abiOffsetVivaStyleArgsBorderWidth - int(unsafe.Offsetof(styleArgsC{}.BorderWidth))]struct{}
+	_ [int(unsafe.Offsetof(styleArgsC{}.BorderWidth)) - abiOffsetVivaStyleArgsBorderWidth]struct{}
+	_ [abiOffsetVivaStyleArgsRadius - int(unsafe.Offsetof(styleArgsC{}.Radius))]struct{}
+	_ [int(unsafe.Offsetof(styleArgsC{}.Radius)) - abiOffsetVivaStyleArgsRadius]struct{}
 	_ [abiSizeVivaPlugin - int(unsafe.Sizeof(pluginTableC{}))]struct{}
 	_ [int(unsafe.Sizeof(pluginTableC{})) - abiSizeVivaPlugin]struct{}
 	_ [abiOffsetVivaPluginMajor - int(unsafe.Offsetof(pluginTableC{}.Major))]struct{}

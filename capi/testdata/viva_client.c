@@ -60,9 +60,11 @@ typedef struct Client {
     int probe_truncated;
     VivaStatus truncated_status[4]; /* box, text, button, redraw */
 
-    uint32_t scene;          /* 0 = task list, 1 = layout, 2 = explicit zero */
+    uint32_t scene;          /* 0 = task list, 1 = layout, 2 = explicit zero, 3 = style */
     int probe_layout;        /* 0 = off, 1 = status probes, 2 = dangling layout */
     VivaStatus layout_status[16];
+    int probe_style;         /* 0 = off, 1 = status probes, 2 = dangling style */
+    VivaStatus style_status[14];
 
     VivaCtx last_ctx; /* kept only to prove the host refuses it afterwards */
 
@@ -360,6 +362,255 @@ static VivaStatus VIVA_CALL layout_zero_children(VivaCtx ctx, void *user) {
     return viva_row(c->call, ctx, 6, 0.0f, 0.0f, layout_zero_row_children, c);
 }
 
+/* ---- grouped style scenes ----------------------------------------------- */
+
+static VivaColor literal_color(uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+    VivaColor c;
+    c.r = r;
+    c.g = g;
+    c.b = b;
+    c.a = a;
+    c.token = VIVA_COLOR_LITERAL;
+    return c;
+}
+
+static VivaColor token_color(uint32_t token) {
+    VivaColor c;
+    memset(&c, 0, sizeof c);
+    c.token = token;
+    return c;
+}
+
+static VivaStyleArgs new_style(uint32_t mask) {
+    VivaStyleArgs s;
+    memset(&s, 0, sizeof s);
+    s.size = (uint32_t)sizeof s;
+    s.mask = mask;
+    return s;
+}
+
+static VivaStatus VIVA_CALL style_semantic_children(VivaCtx ctx, void *user) {
+    Client *c = (Client *)user;
+    VivaLayoutArgs l = new_layout(VIVA_LAYOUT_WIDTH | VIVA_LAYOUT_HEIGHT);
+    VivaStyleArgs s = new_style(VIVA_STYLE_FOREGROUND);
+    VivaStatus st;
+    l.width = 184.0f;
+    l.height = 20.0f;
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    s.foreground = token_color(VIVA_COLOR_PRIMARY_FOREGROUND);
+    if ((st = viva_style(c->call, ctx, &s)) != VIVA_OK) {
+        return st;
+    }
+    return viva_text(c->call, ctx, 1, CLIENT_SPAN("S: semantic"));
+}
+
+static VivaStatus VIVA_CALL style_row_children(VivaCtx ctx, void *user) {
+    Client *c = (Client *)user;
+    VivaLayoutArgs l = new_layout(VIVA_LAYOUT_WIDTH | VIVA_LAYOUT_HEIGHT);
+    VivaStyleArgs s = new_style(VIVA_STYLE_FOREGROUND);
+    VivaStatus st;
+    l.width = 80.0f;
+    l.height = 20.0f;
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    s.foreground = token_color(VIVA_COLOR_MUTED_FOREGROUND);
+    if ((st = viva_style(c->call, ctx, &s)) != VIVA_OK) {
+        return st;
+    }
+    return viva_text(c->call, ctx, 1, CLIENT_SPAN("S: muted"));
+}
+
+static VivaStatus VIVA_CALL style_root_children(VivaCtx ctx, void *user) {
+    Client *c = (Client *)user;
+    VivaLayoutArgs l;
+    VivaStyleArgs s;
+    VivaStatus st;
+
+    l = new_layout(VIVA_LAYOUT_WIDTH | VIVA_LAYOUT_HEIGHT);
+    l.width = 200.0f;
+    l.height = 32.0f;
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    s = new_style(VIVA_STYLE_BACKGROUND | VIVA_STYLE_FOREGROUND | VIVA_STYLE_BORDER_WIDTH |
+                  VIVA_STYLE_BORDER_COLOR | VIVA_STYLE_RADIUS);
+    s.background = literal_color(200, 30, 40, 255);
+    s.foreground = literal_color(255, 255, 255, 255);
+    s.border_width = 2.0f;
+    s.border_color = literal_color(10, 20, 30, 255);
+    s.radius = 8.0f;
+    if ((st = viva_style(c->call, ctx, &s)) != VIVA_OK) {
+        return st;
+    }
+    if ((st = viva_text(c->call, ctx, 1, CLIENT_SPAN("S: literal"))) != VIVA_OK) {
+        return st;
+    }
+
+    l = new_layout(VIVA_LAYOUT_WIDTH | VIVA_LAYOUT_HEIGHT | VIVA_LAYOUT_PAD_TOP |
+                   VIVA_LAYOUT_PAD_RIGHT | VIVA_LAYOUT_PAD_BOTTOM | VIVA_LAYOUT_PAD_LEFT);
+    l.width = 200.0f;
+    l.height = 48.0f;
+    l.pad_top = 8.0f;
+    l.pad_right = 8.0f;
+    l.pad_bottom = 8.0f;
+    l.pad_left = 8.0f;
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    s = new_style(VIVA_STYLE_BACKGROUND | VIVA_STYLE_BORDER_WIDTH | VIVA_STYLE_BORDER_COLOR | VIVA_STYLE_RADIUS);
+    s.background = token_color(VIVA_COLOR_PRIMARY);
+    s.border_width = 1.0f;
+    s.border_color = token_color(VIVA_COLOR_BORDER);
+    s.radius = 6.0f;
+    if ((st = viva_style(c->call, ctx, &s)) != VIVA_OK) {
+        return st;
+    }
+    if ((st = viva_column(c->call, ctx, 2, 0.0f, 0.0f, style_semantic_children, c)) != VIVA_OK) {
+        return st;
+    }
+
+    l = new_layout(VIVA_LAYOUT_WIDTH | VIVA_LAYOUT_HEIGHT | VIVA_LAYOUT_GAP | VIVA_LAYOUT_ITEMS |
+                   VIVA_LAYOUT_PAD_TOP | VIVA_LAYOUT_PAD_RIGHT | VIVA_LAYOUT_PAD_BOTTOM |
+                   VIVA_LAYOUT_PAD_LEFT);
+    l.width = 200.0f;
+    l.height = 36.0f;
+    l.gap = 6.0f;
+    l.items = VIVA_ALIGN_CENTER;
+    l.pad_top = 4.0f;
+    l.pad_right = 4.0f;
+    l.pad_bottom = 4.0f;
+    l.pad_left = 4.0f;
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    s = new_style(VIVA_STYLE_BACKGROUND | VIVA_STYLE_BORDER_WIDTH | VIVA_STYLE_BORDER_COLOR | VIVA_STYLE_RADIUS);
+    s.background = token_color(VIVA_COLOR_MUTED);
+    s.border_width = 1.0f;
+    s.border_color = token_color(VIVA_COLOR_BORDER);
+    s.radius = 4.0f;
+    if ((st = viva_style(c->call, ctx, &s)) != VIVA_OK) {
+        return st;
+    }
+    if ((st = viva_row(c->call, ctx, 3, 0.0f, 0.0f, style_row_children, c)) != VIVA_OK) {
+        return st;
+    }
+
+    l = new_layout(VIVA_LAYOUT_WIDTH | VIVA_LAYOUT_HEIGHT);
+    l.width = 120.0f;
+    l.height = 24.0f;
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    s = new_style(VIVA_STYLE_BORDER_WIDTH | VIVA_STYLE_RADIUS);
+    s.border_width = 0.0f;
+    s.radius = 0.0f;
+    if ((st = viva_style(c->call, ctx, &s)) != VIVA_OK) {
+        return st;
+    }
+    return viva_text(c->call, ctx, 4, CLIENT_SPAN("S: zero"));
+}
+
+static VivaStatus draw_style_scene(Client *c, VivaCtx ctx) {
+    VivaLayoutArgs l = new_layout(VIVA_LAYOUT_WIDTH | VIVA_LAYOUT_HEIGHT | VIVA_LAYOUT_GAP |
+                                  VIVA_LAYOUT_PAD_TOP | VIVA_LAYOUT_PAD_RIGHT |
+                                  VIVA_LAYOUT_PAD_BOTTOM | VIVA_LAYOUT_PAD_LEFT);
+    VivaStyleArgs s = new_style(VIVA_STYLE_BACKGROUND | VIVA_STYLE_BORDER_WIDTH |
+                                VIVA_STYLE_BORDER_COLOR | VIVA_STYLE_RADIUS);
+    VivaStatus st;
+    l.width = 240.0f;
+    l.height = 200.0f;
+    l.gap = 8.0f;
+    l.pad_top = 10.0f;
+    l.pad_right = 10.0f;
+    l.pad_bottom = 10.0f;
+    l.pad_left = 10.0f;
+    if ((st = viva_layout(c->call, ctx, &l)) != VIVA_OK) {
+        return st;
+    }
+    s.background = token_color(VIVA_COLOR_CARD);
+    s.border_width = 1.0f;
+    s.border_color = token_color(VIVA_COLOR_BORDER);
+    s.radius = 10.0f;
+    if ((st = viva_style(c->call, ctx, &s)) != VIVA_OK) {
+        return st;
+    }
+    return viva_column(c->call, ctx, 1, 0.0f, 0.0f, style_root_children, c);
+}
+
+static VivaStatus VIVA_CALL style_dangling_children(VivaCtx ctx, void *user) {
+    Client *c = (Client *)user;
+    VivaStyleArgs s = new_style(VIVA_STYLE_RADIUS);
+    s.radius = 4.0f;
+    if (viva_style(c->call, ctx, &s) != VIVA_OK) {
+        return VIVA_ERR_INTERNAL;
+    }
+    return VIVA_OK;
+}
+
+static void run_style_probe(Client *c, VivaCtx ctx) {
+    VivaStyleArgs s;
+    VivaLayoutArgs l;
+
+    c->style_status[0] = viva_style(c->call, ctx, NULL);
+
+    memset(&s, 0, sizeof s);
+    s.size = (uint32_t)(sizeof s - 4);
+    c->style_status[1] = viva_style(c->call, ctx, &s);
+
+    s = new_style(1u << 31);
+    c->style_status[2] = viva_style(c->call, ctx, &s);
+
+    s = new_style(VIVA_STYLE_BACKGROUND);
+    s.background = token_color(99u);
+    c->style_status[3] = viva_style(c->call, ctx, &s);
+
+    s = new_style(VIVA_STYLE_BACKGROUND);
+    s.background = token_color(VIVA_COLOR_TOKEN_MAX + 1u);
+    c->style_status[4] = viva_style(c->call, ctx, &s);
+
+    s = new_style(VIVA_STYLE_BORDER_WIDTH);
+    s.border_width = -1.0f;
+    c->style_status[5] = viva_style(c->call, ctx, &s);
+
+    s = new_style(VIVA_STYLE_RADIUS);
+    s.radius = (float)NAN;
+    c->style_status[6] = viva_style(c->call, ctx, &s);
+
+    s = new_style(VIVA_STYLE_RADIUS);
+    s.radius = (float)INFINITY;
+    c->style_status[7] = viva_style(c->call, ctx, &s);
+
+    s = new_style(VIVA_STYLE_BACKGROUND);
+    s.background = literal_color(1, 2, 3, 255);
+    c->style_status[8] = viva_style(c->call, ctx, &s);
+    s = new_style(VIVA_STYLE_RADIUS);
+    s.radius = 2.0f;
+    c->style_status[8] = viva_style(c->call, ctx, &s);
+    c->style_status[9] = viva_text(c->call, ctx, 93, CLIENT_SPAN("S: probe pending"));
+
+    s = new_style(0u);
+    c->style_status[10] = viva_style(c->call, ctx, &s);
+
+    l = new_layout(VIVA_LAYOUT_WIDTH);
+    l.width = 10.0f;
+    if (viva_layout(c->call, ctx, &l) == VIVA_OK) {
+        c->style_status[11] = viva_row(c->call, ctx, 94, 0.0f, 0.0f, style_dangling_children, c);
+    } else {
+        c->style_status[11] = VIVA_ERR_INTERNAL;
+    }
+
+    s = new_style(VIVA_STYLE_BACKGROUND);
+    s.background = literal_color(4, 5, 6, 255);
+    s.foreground = token_color(99u);
+    s.border_width = (float)NAN;
+    s.radius = -1.0f;
+    c->style_status[12] = viva_style(c->call, ctx, &s);
+    c->style_status[13] = viva_text(c->call, ctx, 95, CLIENT_SPAN("S: probe garbage"));
+}
+
 static VivaStatus draw_layout_scene(Client *c, VivaCtx ctx) {
     VivaLayoutArgs l;
     VivaStatus st;
@@ -485,7 +736,15 @@ static VivaStatus VIVA_CALL client_draw(VivaCtx ctx, void *instance) {
     if (c->probe_layout == 1) {
         run_layout_probe(c, ctx);
     }
-    if (c->scene != 0) {
+    if (c->probe_style == 1) {
+        run_style_probe(c, ctx);
+    }
+    if (c->scene == 3) {
+        st = draw_style_scene(c, ctx);
+        if (st != VIVA_OK) {
+            return st;
+        }
+    } else if (c->scene != 0) {
         st = draw_layout_scene(c, ctx);
         if (st != VIVA_OK) {
             return st;
@@ -500,6 +759,11 @@ static VivaStatus VIVA_CALL client_draw(VivaCtx ctx, void *instance) {
         VivaLayoutArgs dangling = new_layout(VIVA_LAYOUT_WIDTH);
         dangling.width = 10.0f;
         (void)viva_layout(c->call, ctx, &dangling);
+    }
+    if (c->probe_style == 2) {
+        VivaStyleArgs dangling = new_style(VIVA_STYLE_RADIUS);
+        dangling.radius = 4.0f;
+        (void)viva_style(c->call, ctx, &dangling);
     }
 
     if (c->probe_truncated) {
@@ -720,7 +984,7 @@ VIVA_API int32_t VIVA_CALL viva_client_truncated_status(void *instance, uint32_t
 
 VIVA_API VivaStatus VIVA_CALL viva_client_set_scene(void *instance, uint32_t scene) {
     Client *c = (Client *)instance;
-    if (c == NULL || scene > 2u) {
+    if (c == NULL || scene > 3u) {
         return VIVA_ERR_INVALID_ARG;
     }
     c->scene = scene;
@@ -742,4 +1006,21 @@ VIVA_API int32_t VIVA_CALL viva_client_layout_status(void *instance, uint32_t wh
         return -1;
     }
     return (int32_t)c->layout_status[which];
+}
+
+VIVA_API VivaStatus VIVA_CALL viva_client_set_style_probe(void *instance, int32_t mode) {
+    Client *c = (Client *)instance;
+    if (c == NULL || mode < 0 || mode > 2) {
+        return VIVA_ERR_INVALID_ARG;
+    }
+    c->probe_style = mode;
+    return VIVA_OK;
+}
+
+VIVA_API int32_t VIVA_CALL viva_client_style_status(void *instance, uint32_t which) {
+    Client *c = (Client *)instance;
+    if (c == NULL || which >= 14u) {
+        return -1;
+    }
+    return (int32_t)c->style_status[which];
 }

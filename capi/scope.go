@@ -36,6 +36,8 @@ type scope struct {
 	// must never leak out of a children callback.
 	pendingLayout    layoutValues
 	hasPendingLayout bool
+	pendingStyle     styleValues
+	hasPendingStyle  bool
 }
 
 var scopes struct {
@@ -155,6 +157,26 @@ func (s *scope) rejectPendingLayout() bool {
 	return true
 }
 
+func (s *scope) takeStyle() (styleValues, bool) {
+	if !s.hasPendingStyle {
+		return styleValues{}, false
+	}
+	st := s.pendingStyle
+	s.pendingStyle = styleValues{}
+	s.hasPendingStyle = false
+	return st, true
+}
+
+func (s *scope) rejectPendingStyle() bool {
+	if !s.hasPendingStyle {
+		return false
+	}
+	s.pendingStyle = styleValues{}
+	s.hasPendingStyle = false
+	stats.rejectedInvalid.Add(1)
+	return true
+}
+
 func (s *scope) beginElement() int32 {
 	s.elements++
 	if s.elements > maxElementsPerFrame {
@@ -201,7 +223,11 @@ func (s *scope) callChildren(children, user uintptr) (childStatus int32) {
 		defer guard(&childStatus, "children")
 		childStatus = callTwo(children, s.ctx, uint64(user))
 	}()
-	if s.rejectPendingLayout() && childStatus == statusOK {
+	dangling := s.rejectPendingLayout()
+	if s.rejectPendingStyle() {
+		dangling = true
+	}
+	if dangling && childStatus == statusOK {
 		childStatus = statusInvalidArg
 	}
 	s.depth--

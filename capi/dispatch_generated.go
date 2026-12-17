@@ -14,6 +14,7 @@ const (
 	opButton = uint32(4)
 	opRedraw = uint32(5)
 	opLayout = uint32(6)
+	opStyle  = uint32(7)
 )
 
 // dispatch is the one entry a plugin calls for everything it declares. Both
@@ -35,6 +36,8 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiRedraw(args)
 	case opLayout:
 		return apiLayout(ctx, args, callerThread)
+	case opStyle:
+		return apiStyle(ctx, args, callerThread)
 	default:
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg

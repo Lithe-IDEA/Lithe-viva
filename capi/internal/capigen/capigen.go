@@ -468,6 +468,10 @@ static inline VivaStatus viva_layout(VivaCall call, VivaCtx ctx, const VivaLayou
     return call(ctx, VIVA_OP_LAYOUT, layout, NULL);
 }
 
+static inline VivaStatus viva_style(VivaCall call, VivaCtx ctx, const VivaStyleArgs *style) {
+    return call(ctx, VIVA_OP_STYLE, style, NULL);
+}
+
 /* The ABI is checked at compile time: a plugin built against a different
    layout of these structs does not compile. */
 #if defined(__cplusplus)

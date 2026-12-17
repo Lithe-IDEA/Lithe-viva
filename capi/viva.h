@@ -145,6 +145,70 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_ALIGN_STRETCH 5u
 /* space between children */
 #define VIVA_ALIGN_BETWEEN 6u
+/* background color */
+#define VIVA_STYLE_BACKGROUND 1u
+/* foreground text color */
+#define VIVA_STYLE_FOREGROUND 2u
+/* border width */
+#define VIVA_STYLE_BORDER_WIDTH 4u
+/* border color */
+#define VIVA_STYLE_BORDER_COLOR 8u
+/* corner radius */
+#define VIVA_STYLE_RADIUS 16u
+/* every style field */
+#define VIVA_STYLE_MASK_ALL 31u
+/* literal RGBA8 color in r/g/b/a */
+#define VIVA_COLOR_LITERAL 0u
+/* theme Background */
+#define VIVA_COLOR_BACKGROUND 1u
+/* theme Foreground */
+#define VIVA_COLOR_FOREGROUND 2u
+/* theme Card */
+#define VIVA_COLOR_CARD 3u
+/* theme CardForeground */
+#define VIVA_COLOR_CARD_FOREGROUND 4u
+/* theme CardElevated */
+#define VIVA_COLOR_CARD_ELEVATED 5u
+/* theme Popover */
+#define VIVA_COLOR_POPOVER 6u
+/* theme PopoverForeground */
+#define VIVA_COLOR_POPOVER_FOREGROUND 7u
+/* theme Muted */
+#define VIVA_COLOR_MUTED 8u
+/* theme MutedForeground */
+#define VIVA_COLOR_MUTED_FOREGROUND 9u
+/* theme Border */
+#define VIVA_COLOR_BORDER 10u
+/* theme Hover */
+#define VIVA_COLOR_HOVER 11u
+/* theme Input */
+#define VIVA_COLOR_INPUT 12u
+/* theme Primary */
+#define VIVA_COLOR_PRIMARY 13u
+/* theme PrimaryForeground */
+#define VIVA_COLOR_PRIMARY_FOREGROUND 14u
+/* theme Secondary */
+#define VIVA_COLOR_SECONDARY 15u
+/* theme SecondaryForeground */
+#define VIVA_COLOR_SECONDARY_FOREGROUND 16u
+/* theme Accent */
+#define VIVA_COLOR_ACCENT 17u
+/* theme AccentForeground */
+#define VIVA_COLOR_ACCENT_FOREGROUND 18u
+/* theme Ring */
+#define VIVA_COLOR_RING 19u
+/* theme Success */
+#define VIVA_COLOR_SUCCESS 20u
+/* theme Danger */
+#define VIVA_COLOR_DANGER 21u
+/* theme DangerForeground */
+#define VIVA_COLOR_DANGER_FOREGROUND 22u
+/* theme Warning */
+#define VIVA_COLOR_WARNING 23u
+/* theme Info */
+#define VIVA_COLOR_INFO 24u
+/* highest semantic color token */
+#define VIVA_COLOR_TOKEN_MAX 24u
 
 /* Operations of the single host call entry. */
 /* Declares a Column and runs its children callback synchronously when present. */
@@ -159,6 +223,8 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_OP_REDRAW 5u
 /* Sets a grouped layout for the next element declared in the current scope. */
 #define VIVA_OP_LAYOUT 6u
+/* Sets a grouped style for the next element declared in the current scope. */
+#define VIVA_OP_STYLE 7u
 
 /* The one host entry: every declaration goes through it.
    out is the operation's result, or NULL. */
@@ -230,6 +296,26 @@ typedef struct VivaLayoutArgs {
     uint32_t clip; /* nonzero clips painted content to the element rectangle */
 } VivaLayoutArgs;
 
+/* A color in VivaStyleArgs: literal RGBA8 when token is VIVA_COLOR_LITERAL, or a semantic theme token when token is nonzero. */
+typedef struct VivaColor {
+    uint8_t r; /* red channel */
+    uint8_t g; /* green channel */
+    uint8_t b; /* blue channel */
+    uint8_t a; /* alpha channel */
+    uint32_t token; /* semantic theme token, or VIVA_COLOR_LITERAL */
+} VivaColor;
+
+/* Arguments of VIVA_OP_STYLE. mask selects which fields are set; an unset field keeps the element's default, while a set field with 0 is an explicit zero. */
+typedef struct VivaStyleArgs {
+    uint32_t size; /* sizeof(VivaStyleArgs) */
+    uint32_t mask; /* which style fields are set */
+    VivaColor background; /* background color */
+    VivaColor foreground; /* foreground text color */
+    VivaColor border_color; /* border color */
+    float border_width; /* border width in logical pixels */
+    float radius; /* corner radius in logical pixels */
+} VivaStyleArgs;
+
 /* What a plugin returns from viva_plugin_open. */
 typedef struct VivaPlugin {
     uint32_t major; /* ABI major */
@@ -282,6 +368,10 @@ static inline VivaStatus viva_request_redraw(VivaCall call, uint64_t owner, uint
 
 static inline VivaStatus viva_layout(VivaCall call, VivaCtx ctx, const VivaLayoutArgs *layout) {
     return call(ctx, VIVA_OP_LAYOUT, layout, NULL);
+}
+
+static inline VivaStatus viva_style(VivaCall call, VivaCtx ctx, const VivaStyleArgs *style) {
+    return call(ctx, VIVA_OP_STYLE, style, NULL);
 }
 
 /* The ABI is checked at compile time: a plugin built against a different
@@ -339,6 +429,20 @@ VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, items) == 64, "VivaLayoutArgs.items"
 VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, justify) == 68, "VivaLayoutArgs.justify");
 VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, self) == 72, "VivaLayoutArgs.self");
 VIVA_STATIC_ASSERT(offsetof(VivaLayoutArgs, clip) == 76, "VivaLayoutArgs.clip");
+VIVA_STATIC_ASSERT(sizeof(VivaColor) == 8, "VivaColor size");
+VIVA_STATIC_ASSERT(offsetof(VivaColor, r) == 0, "VivaColor.r");
+VIVA_STATIC_ASSERT(offsetof(VivaColor, g) == 1, "VivaColor.g");
+VIVA_STATIC_ASSERT(offsetof(VivaColor, b) == 2, "VivaColor.b");
+VIVA_STATIC_ASSERT(offsetof(VivaColor, a) == 3, "VivaColor.a");
+VIVA_STATIC_ASSERT(offsetof(VivaColor, token) == 4, "VivaColor.token");
+VIVA_STATIC_ASSERT(sizeof(VivaStyleArgs) == 40, "VivaStyleArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaStyleArgs, size) == 0, "VivaStyleArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaStyleArgs, mask) == 4, "VivaStyleArgs.mask");
+VIVA_STATIC_ASSERT(offsetof(VivaStyleArgs, background) == 8, "VivaStyleArgs.background");
+VIVA_STATIC_ASSERT(offsetof(VivaStyleArgs, foreground) == 16, "VivaStyleArgs.foreground");
+VIVA_STATIC_ASSERT(offsetof(VivaStyleArgs, border_color) == 24, "VivaStyleArgs.border_color");
+VIVA_STATIC_ASSERT(offsetof(VivaStyleArgs, border_width) == 32, "VivaStyleArgs.border_width");
+VIVA_STATIC_ASSERT(offsetof(VivaStyleArgs, radius) == 36, "VivaStyleArgs.radius");
 VIVA_STATIC_ASSERT(sizeof(VivaPlugin) == 48, "VivaPlugin size");
 VIVA_STATIC_ASSERT(offsetof(VivaPlugin, major) == 0, "VivaPlugin.major");
 VIVA_STATIC_ASSERT(offsetof(VivaPlugin, minor) == 4, "VivaPlugin.minor");
