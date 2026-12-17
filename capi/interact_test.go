@@ -71,17 +71,6 @@ func openInteractDriver(t *testing.T, view func()) (*app.Driver, *ui.Page) {
 	return driver, page
 }
 
-func accessNodeByLabel(t *testing.T, nodes []app.AccessNode, label string) app.AccessNode {
-	t.Helper()
-	for _, node := range nodes {
-		if node.Label == label {
-			return node
-		}
-	}
-	t.Fatalf("accessibility node %q missing; nodes: %+v", label, nodes)
-	return app.AccessNode{}
-}
-
 func TestInteractKeyFocusKeyboardStateAndRole(t *testing.T) {
 	lib := openInteractLibrary(t)
 	slot := interactMount(t, lib)
