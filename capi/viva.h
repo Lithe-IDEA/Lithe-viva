@@ -487,9 +487,9 @@ typedef uint64_t VivaCtx; /* opaque, borrowed only during draw */
 #define VIVA_OP_DIALOG 165u
 /* Declares a page-wide shortcut (ui.Shortcut). Registered while declared and revoked when no longer declared, disabled, unloaded or closed. If two plugins declare the same chord, the first active declaration keeps it and the later one returns VIVA_ERR_LIMIT without registering; against a host page shortcut Viva's own rule applies (first declared in the page order acts). While an overlay is open the shortcut does not act. */
 #define VIVA_OP_SHORTCUT 166u
-/* Marks an element declared earlier in the same scope as a drag source (ui.Box.DragSource). The payload is copied by the host into its own storage for the drag gesture and handed to drop target callbacks as a borrowed VivaBytes copy; it may be text or arbitrary bytes. */
+/* Marks an element declared earlier in the same scope as a drag source (ui.Box.DragSource). The payload is copied by the host into its own storage for the drag gesture and handed to drop target callbacks as a borrowed VivaBytes copy valid only during the callback; copy bytes to retain them. A NULL or zero-length payload is allowed and reported with data.len == 0 (data.data may be NULL); payloads may be text or arbitrary bytes. */
 #define VIVA_OP_DRAG_SOURCE 167u
-/* Marks an element declared earlier in the same scope as a drop target (ui.Box.DropTarget). Its on_accept and on_drop callbacks receive the source id, target id and a borrowed host-owned copy of the source payload; callbacks are never called after the slot stops, drains, disables or closes. */
+/* Marks an element declared earlier in the same scope as a drop target (ui.Box.DropTarget). Its on_accept and on_drop callbacks receive the source id, target id and a borrowed host-owned copy of the source payload valid only during the callback; copy bytes to retain them. A zero-length payload has data.len == 0 and data.data may be NULL. Callbacks are never called after the slot stops, drains, disables or closes. */
 #define VIVA_OP_DROP_TARGET 168u
 
 /* The one host entry: every declaration goes through it.
@@ -501,7 +501,9 @@ typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
 
 /* Interaction callbacks. Every callback carries the owner and generation it
    was registered with; the host drops stale generations and never calls an
-   unloaded plugin. */
+   unloaded plugin. Drag callbacks receive a borrowed VivaDragEvent: the event
+   and its data bytes remain valid only until the callback returns and must be
+   copied to be retained. */
 typedef struct VivaKeyEvent VivaKeyEvent;
 typedef struct VivaFocusEvent VivaFocusEvent;
 typedef struct VivaDragEvent VivaDragEvent;
@@ -518,9 +520,9 @@ typedef struct VivaStr {
     uint32_t reserved; /* reserved for future use */
 } VivaStr;
 
-/* A borrowed byte span: text or arbitrary bytes; len excludes any terminator. */
+/* A borrowed byte span: text or arbitrary bytes; len excludes any terminator; len == 0 is valid and data may be NULL. */
 typedef struct VivaBytes {
-    const char *data; /* bytes owned by the plugin */
+    const char *data; /* bytes; lifetime follows the containing struct */
     uint32_t len; /* byte length, excluding any terminator */
     uint32_t reserved; /* reserved for future use */
 } VivaBytes;
@@ -867,7 +869,7 @@ typedef struct VivaDragTargetArgs {
     void *user; /* opaque pointer passed to callbacks */
 } VivaDragTargetArgs;
 
-/* A drag accept or drop event passed to a drag callback. */
+/* A drag accept or drop event passed to a drag callback. The event and its data bytes are borrowed from the host only for the duration of the callback; copy anything you retain. A zero-length payload has data.len == 0 and data.data may be NULL. */
 typedef struct VivaDragEvent {
     uint32_t size; /* sizeof(VivaDragEvent) */
     uint32_t source_id; /* dragged source id */

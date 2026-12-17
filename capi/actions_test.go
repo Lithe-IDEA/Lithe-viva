@@ -14,8 +14,10 @@ import (
 var actionsPayload = []byte{'a', 'l', 'p', 'h', 'a', 0, 0xff, 'b', 'y', 't', 'e', 's', 0x80}
 
 const (
-	actionsFlagNoShortcut = 1
-	actionsFlagRejectDrop = 2
+	actionsFlagNoShortcut   = 1
+	actionsFlagRejectDrop   = 2
+	actionsFlagEmptyPayload = 4
+	actionsFlagNullPayload  = 8
 )
 
 func openActionsLibrary(t *testing.T) library {
@@ -361,6 +363,122 @@ func TestActionsDragSourceAndDropTargetHostPayload(t *testing.T) {
 	}
 	if got := actionsGlobal(t, lib, 2); got != baseGlobalDrop {
 		t.Fatalf("drop callback after disable: %d -> %d", baseGlobalDrop, got)
+	}
+}
+
+func TestActionsEmptyDragPayloadAndDisabledCallbacks(t *testing.T) {
+	lib := openActionsLibrary(t)
+	slot := actionsMount(t, lib)
+	driver, _ := openOverlayDriver(t, func() {
+		ui.Column().Pad(16).Gap(8).Children(func() { slot.View() })
+	})
+	if err := driver.Paint(); err != nil {
+		t.Fatalf("initial Paint: %v", err)
+	}
+	instance := slot.InstancePointer()
+
+	drag := func() {
+		t.Helper()
+		snap := driver.Snapshot()
+		src := centered(hitOf(t, snap, "Drag source"))
+		dst := centered(hitOf(t, snap, "Drop target"))
+		if err := driver.Press(src.X, src.Y, gfx.PointerButtonPrimary); err != nil {
+			t.Fatalf("Press source: %v", err)
+		}
+		if err := driver.Move(src.X+8, src.Y+2); err != nil {
+			t.Fatalf("Move to start drag: %v", err)
+		}
+		if err := driver.Move(dst.X, dst.Y); err != nil {
+			t.Fatalf("Move over target: %v", err)
+		}
+		if err := driver.Release(dst.X, dst.Y, gfx.PointerButtonPrimary); err != nil {
+			t.Fatalf("Release target: %v", err)
+		}
+		if err := driver.Paint(); err != nil {
+			t.Fatalf("Paint after drag: %v", err)
+		}
+	}
+
+	// An empty payload is valid both as a VivaBytes with len 0 and as a NULL
+	// VivaBytes pointer. Callbacks still run, observe len 0 and a NULL data
+	// pointer, and must not dereference the payload.
+	for _, tc := range []struct {
+		name string
+		flag int
+	}{
+		{name: "zero-length span", flag: actionsFlagEmptyPayload},
+		{name: "NULL payload", flag: actionsFlagNullPayload},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setActionsScene(t, lib, instance, 0, uint32(tc.flag))
+			slot.Invalidate()
+			if err := driver.Paint(); err != nil {
+				t.Fatalf("Paint with %s payload: %v", tc.name, err)
+			}
+			if got := actionsStat(t, lib, instance, 8); got != int(capi.StatusOK) {
+				t.Fatalf("drag source declaration = %s, want OK", capi.Status(got))
+			}
+			baseAccept := actionsStat(t, lib, instance, 2)
+			baseDrop := actionsStat(t, lib, instance, 3)
+			drag()
+			if got := actionsStat(t, lib, instance, 2); got <= baseAccept {
+				t.Fatalf("accept calls = %d, want > %d", got, baseAccept)
+			}
+			if got := actionsStat(t, lib, instance, 3); got != baseDrop+1 {
+				t.Fatalf("drop calls = %d, want %d", got, baseDrop+1)
+			}
+			if got := actionsStat(t, lib, instance, 4); got != 101 {
+				t.Fatalf("drop source id = %d, want 101", got)
+			}
+			if got := actionsStat(t, lib, instance, 5); got != 201 {
+				t.Fatalf("drop target id = %d, want 201", got)
+			}
+			if got := actionsStat(t, lib, instance, 6); got != 0 {
+				t.Fatalf("drop data len = %d, want 0", got)
+			}
+			for _, which := range []uint32{11, 12, 13} {
+				if got := actionsStat(t, lib, instance, which); got != 0 {
+					t.Fatalf("callback error counter %d = %d, want 0", which, got)
+				}
+			}
+		})
+	}
+
+	// Disabling the slot mid-drag with an empty payload must also stop every
+	// later accept/drop callback, with no late callback from the background.
+	setActionsScene(t, lib, instance, 0, actionsFlagEmptyPayload)
+	slot.Invalidate()
+	if err := driver.Paint(); err != nil {
+		t.Fatalf("Paint before disabled empty drag: %v", err)
+	}
+	snap := driver.Snapshot()
+	src := centered(hitOf(t, snap, "Drag source"))
+	dst := centered(hitOf(t, snap, "Drop target"))
+	if err := driver.Press(src.X, src.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatalf("Press source before disable: %v", err)
+	}
+	if err := driver.Move(src.X+8, src.Y+2); err != nil {
+		t.Fatalf("Move before disable: %v", err)
+	}
+	if err := driver.Move(dst.X, dst.Y); err != nil {
+		t.Fatalf("Move over target before disable: %v", err)
+	}
+	if err := slot.Disable(); err != nil {
+		t.Fatalf("Disable mid-drag: %v", err)
+	}
+	baseAccept := actionsGlobal(t, lib, 1)
+	baseDrop := actionsGlobal(t, lib, 2)
+	if err := driver.Release(dst.X, dst.Y, gfx.PointerButtonPrimary); err != nil {
+		t.Fatalf("Release after disable: %v", err)
+	}
+	if err := driver.Paint(); err != nil {
+		t.Fatalf("Paint after disabled empty drag: %v", err)
+	}
+	if got := actionsGlobal(t, lib, 1); got != baseAccept {
+		t.Fatalf("accept callback after disable: %d -> %d", baseAccept, got)
+	}
+	if got := actionsGlobal(t, lib, 2); got != baseDrop {
+		t.Fatalf("drop callback after disable: %d -> %d", baseDrop, got)
 	}
 }
 

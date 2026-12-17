@@ -559,9 +559,9 @@ var Whitelist = Spec{
 			Code:      167,
 			Args:      "VivaDragSourceArgs",
 			Ownership: "args and data span are borrowed for the call only; the host copies the data bytes and keeps them for the drag gesture and its drop callback",
-			Callback:  "the element named by anchor_key becomes a drag source for this slot's DragState; drop and accept callbacks receive a host-owned copy of the bytes",
+			Callback:  "the element named by anchor_key becomes a drag source for this slot's DragState; drop and accept callbacks receive a host-owned copy of the bytes, borrowed by the callback only",
 			Dispatch:  "apiDragSource(ctx, args, callerThread)",
-			Doc:       "Marks an element declared earlier in the same scope as a drag source (ui.Box.DragSource). The payload is copied by the host into its own storage for the drag gesture and handed to drop target callbacks as a borrowed VivaBytes copy; it may be text or arbitrary bytes.",
+			Doc:       "Marks an element declared earlier in the same scope as a drag source (ui.Box.DragSource). The payload is copied by the host into its own storage for the drag gesture and handed to drop target callbacks as a borrowed VivaBytes copy valid only during the callback; copy bytes to retain them. A NULL or zero-length payload is allowed and reported with data.len == 0 (data.data may be NULL); payloads may be text or arbitrary bytes.",
 			Targets: []Target{
 				{Package: "github.com/vivaui/viva/base", Symbol: "Box", Method: "DragSource", Params: []string{"*github.com/vivaui/viva/base.DragState"}, Results: []string{"github.com/vivaui/viva/base.Box"}},
 			},
@@ -572,9 +572,9 @@ var Whitelist = Spec{
 			Code:      168,
 			Args:      "VivaDragTargetArgs",
 			Ownership: "args, callbacks and user are borrowed for the call only; callbacks carry owner and generation and are never called after the slot is disabled or unloaded",
-			Callback:  "on_accept is asked with the source and target ids and host-copied bytes (nonzero accepts); on_drop runs on release over an accepted target; both run on the UI thread",
+			Callback:  "on_accept is asked with the source and target ids and host-copied bytes (nonzero accepts); on_drop runs on release over an accepted target; both run synchronously on the UI thread with borrowed event and data bytes valid only until the callback returns",
 			Dispatch:  "apiDropTarget(ctx, args, callerThread)",
-			Doc:       "Marks an element declared earlier in the same scope as a drop target (ui.Box.DropTarget). Its on_accept and on_drop callbacks receive the source id, target id and a borrowed host-owned copy of the source payload; callbacks are never called after the slot stops, drains, disables or closes.",
+			Doc:       "Marks an element declared earlier in the same scope as a drop target (ui.Box.DropTarget). Its on_accept and on_drop callbacks receive the source id, target id and a borrowed host-owned copy of the source payload valid only during the callback; copy bytes to retain them. A zero-length payload has data.len == 0 and data.data may be NULL. Callbacks are never called after the slot stops, drains, disables or closes.",
 			Targets: []Target{
 				{Package: "github.com/vivaui/viva/base", Symbol: "Box", Method: "DropTarget", Params: []string{"*github.com/vivaui/viva/base.DragState", "func(source github.com/vivaui/viva/gfx.ID, target github.com/vivaui/viva/gfx.ID) bool", "func(source github.com/vivaui/viva/gfx.ID, target github.com/vivaui/viva/gfx.ID)"}, Results: []string{"github.com/vivaui/viva/base.Box"}},
 			},
@@ -623,8 +623,8 @@ var Whitelist = Spec{
 		{
 			Name:      "VivaBytes",
 			GoName:    "bytesC",
-			Ownership: "data is borrowed for the call only; the host copies the bytes it keeps",
-			Doc:       "A borrowed byte span: text or arbitrary bytes; len excludes any terminator.",
+			Ownership: "lifetime depends on the containing struct; when passed in arguments the data is borrowed for the call only and the host copies the bytes it keeps; in VivaDragEvent it is borrowed for the callback only",
+			Doc:       "A borrowed byte span: text or arbitrary bytes; len excludes any terminator; len == 0 is valid and data may be NULL.",
 			Size:      16,
 			Fields: []Field{
 				{
@@ -634,8 +634,8 @@ var Whitelist = Spec{
 					GoType:    "uintptr",
 					Size:      8,
 					Align:     8,
-					Ownership: "borrowed for the call only",
-					Doc:       "bytes owned by the plugin",
+					Ownership: "borrowed for the lifetime stated by the containing struct; may be NULL when len is 0",
+					Doc:       "bytes; lifetime follows the containing struct",
 				},
 				{
 					Name:      "len",
@@ -1560,15 +1560,15 @@ var Whitelist = Spec{
 		{
 			Name:      "VivaDragEvent",
 			GoName:    "dragEventC",
-			Ownership: "value; data is borrowed from the host's copy for the callback only and is never valid after it returns",
-			Doc:       "A drag accept or drop event passed to a drag callback.",
+			Ownership: "borrowed for the callback only: the event itself and its data bytes are valid until the callback returns and must be copied to be retained",
+			Doc:       "A drag accept or drop event passed to a drag callback. The event and its data bytes are borrowed from the host only for the duration of the callback; copy anything you retain. A zero-length payload has data.len == 0 and data.data may be NULL.",
 			Size:      32,
 			Fields: []Field{
 				{Name: "size", CDecl: "uint32_t size", GoName: "Size", GoType: "uint32", Size: 4, Align: 4, Ownership: "host sets sizeof(VivaDragEvent)", Doc: "sizeof(VivaDragEvent)"},
 				{Name: "source_id", CDecl: "uint32_t source_id", GoName: "SourceID", GoType: "uint32", Size: 4, Align: 4, Ownership: "value; the source's plugin id, 0 for a foreign source", Doc: "dragged source id"},
 				{Name: "target_id", CDecl: "uint32_t target_id", GoName: "TargetID", GoType: "uint32", Size: 4, Align: 4, Ownership: "value; the target's plugin id", Doc: "drop target id"},
 				{Name: "reserved", CDecl: "uint32_t reserved", GoName: "Reserved", GoType: "uint32", Size: 4, Align: 4, Ownership: "must be zero", Doc: "reserved"},
-				{Name: "data", CDecl: "VivaBytes data", GoName: "Data", GoType: "bytesC", Size: 16, Align: 8, Ownership: "borrowed for the callback only; host copy of the source bytes", Doc: "source payload bytes"},
+				{Name: "data", CDecl: "VivaBytes data", GoName: "Data", GoType: "bytesC", Size: 16, Align: 8, Ownership: "borrowed for the callback only; valid until the callback returns; copy to retain; may be NULL when len is 0", Doc: "source payload bytes"},
 			},
 		},
 	},

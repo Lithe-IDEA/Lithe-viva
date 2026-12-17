@@ -419,7 +419,9 @@ typedef VivaStatus (VIVA_CALL *VivaChildren)(VivaCtx ctx, void *user);
 
 /* Interaction callbacks. Every callback carries the owner and generation it
    was registered with; the host drops stale generations and never calls an
-   unloaded plugin. */
+   unloaded plugin. Drag callbacks receive a borrowed VivaDragEvent: the event
+   and its data bytes remain valid only until the callback returns and must be
+   copied to be retained. */
 typedef struct VivaKeyEvent VivaKeyEvent;
 typedef struct VivaFocusEvent VivaFocusEvent;
 typedef struct VivaDragEvent VivaDragEvent;

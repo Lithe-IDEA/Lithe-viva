@@ -250,13 +250,20 @@ func (i *Instance) dragCallAllowed(meta dragCallback) bool {
 	return i.isActive() && i.owner == meta.owner && i.lifecycleGen.Load() == meta.generation
 }
 
-func newDragEvent(sourceID, targetID uint32, data []byte) *dragEventC {
+// newDragEvent builds the borrowed callback event and pins both the event and,
+// when present, the backing bytes of its payload until pins.Unpin runs. C
+// callbacks receive raw pointers to this Go memory, so neither may move or be
+// freed for the duration of the call.
+func newDragEvent(sourceID, targetID uint32, data []byte, pins *runtime.Pinner) *dragEventC {
 	ev := new(dragEventC)
 	ev.Size = abiSizeVivaDragEvent
 	ev.SourceID = sourceID
 	ev.TargetID = targetID
+	pins.Pin(ev)
 	if len(data) > 0 {
-		ev.Data.Data = uintptr(unsafe.Pointer(unsafe.SliceData(data)))
+		dataPtr := unsafe.SliceData(data)
+		pins.Pin(dataPtr)
+		ev.Data.Data = uintptr(unsafe.Pointer(dataPtr))
 		ev.Data.Len = uint32(len(data))
 	}
 	return ev
@@ -276,12 +283,11 @@ func (i *Instance) invokeDragAccept(meta dragCallback, source gfx.ID) bool {
 		return false
 	}
 	sourceID, data := i.dragSourceFor(source)
-	ev := newDragEvent(sourceID, meta.targetID, data)
 	var pins runtime.Pinner
-	pins.Pin(ev)
+	defer pins.Unpin()
+	ev := newDragEvent(sourceID, meta.targetID, data, &pins)
 	stats.dragAccept.Add(1)
 	result := callFour(meta.onAccept, meta.owner, meta.generation, uint64(uintptr(unsafe.Pointer(ev))), uint64(meta.user))
-	pins.Unpin()
 	runtime.KeepAlive(data)
 	return result != 0
 }
@@ -299,12 +305,11 @@ func (i *Instance) invokeDragDrop(meta dragCallback, source gfx.ID) {
 		return
 	}
 	sourceID, data := i.dragSourceFor(source)
-	ev := newDragEvent(sourceID, meta.targetID, data)
 	var pins runtime.Pinner
-	pins.Pin(ev)
+	defer pins.Unpin()
+	ev := newDragEvent(sourceID, meta.targetID, data, &pins)
 	stats.dragDrop.Add(1)
 	_ = callFour(meta.onDrop, meta.owner, meta.generation, uint64(uintptr(unsafe.Pointer(ev))), uint64(meta.user))
-	pins.Unpin()
 	runtime.KeepAlive(data)
 }
 

@@ -2,7 +2,9 @@
  * The actions acceptance client of viva.h: page shortcuts declared by a plugin,
  * and drag gestures where a plugin element is both the drag source and the drop
  * target. The host owns the payload copy; the plugin only hands borrowed bytes
- * at declaration and reads a borrowed host copy in the callbacks.
+ * at declaration and reads a borrowed host copy in the callbacks. Callback
+ * events and their data bytes are borrowed only for the duration of the
+ * callback; this client copies what it keeps before returning.
  *
  * Like the other clients it includes viva.h and nothing from Viva, links no
  * Viva code and goes through the single VivaCall entry. The exported
@@ -19,6 +21,9 @@
 
 #define FLAG_NO_SHORTCUT 1u
 #define FLAG_REJECT_DROP 2u
+#define FLAG_EMPTY_PAYLOAD 4u /* VivaBytes{data=NULL, len=0} */
+#define FLAG_NULL_PAYLOAD 8u  /* args->data == NULL */
+#define FLAG_ANY_EMPTY (FLAG_EMPTY_PAYLOAD | FLAG_NULL_PAYLOAD)
 
 /* A payload that is deliberately not valid UTF-8 and contains a NUL byte, so
    the test proves the host copies bytes rather than a C string or text. */
@@ -64,9 +69,14 @@ typedef struct Client {
     uint32_t probe_status[32];
 } Client;
 
+static uint32_t expected_payload_len(const Client *c) {
+    return (c->flags & FLAG_ANY_EMPTY) != 0u ? 0u : PAYLOAD_LEN;
+}
+
 static int32_t VIVA_CALL target_accept(uint64_t owner, uint64_t generation, const VivaDragEvent *event, void *user) {
     Client *c = (Client *)user;
     uint32_t i;
+    uint32_t want_len;
 
     g_accept_calls++;
     if (c == NULL) {
@@ -77,12 +87,14 @@ static int32_t VIVA_CALL target_accept(uint64_t owner, uint64_t generation, cons
         c->accept_bad++;
         return 0;
     }
+    want_len = expected_payload_len(c);
     if (event == NULL || event->size != (uint32_t)sizeof(VivaDragEvent) || event->source_id != 101u ||
-        event->target_id != 201u || event->data.len != PAYLOAD_LEN || event->data.data == NULL) {
+        event->target_id != 201u || event->data.len != want_len ||
+        (want_len > 0u ? event->data.data == NULL : event->data.data != NULL)) {
         c->accept_bad++;
         return 0;
     }
-    for (i = 0u; i < PAYLOAD_LEN; i++) {
+    for (i = 0u; i < want_len; i++) {
         if ((unsigned char)event->data.data[i] != kPayload[i]) {
             c->accept_bad++;
             return 0;
@@ -98,6 +110,7 @@ static int32_t VIVA_CALL target_accept(uint64_t owner, uint64_t generation, cons
 static void VIVA_CALL target_drop(uint64_t owner, uint64_t generation, const VivaDragEvent *event, void *user) {
     Client *c = (Client *)user;
     uint32_t i;
+    uint32_t want_len;
 
     g_drop_calls++;
     if (c == NULL) {
@@ -108,15 +121,18 @@ static void VIVA_CALL target_drop(uint64_t owner, uint64_t generation, const Viv
         c->drop_bad++;
         return;
     }
+    want_len = expected_payload_len(c);
     if (event == NULL || event->size != (uint32_t)sizeof(VivaDragEvent) || event->source_id != 101u ||
-        event->target_id != 201u || event->data.len != PAYLOAD_LEN || event->data.data == NULL) {
+        event->target_id != 201u || event->data.len != want_len ||
+        (want_len > 0u ? event->data.data == NULL : event->data.data != NULL)) {
         c->drop_bad++;
         return;
     }
     c->last_source_id = event->source_id;
     c->last_target_id = event->target_id;
     c->last_len = event->data.len;
-    for (i = 0u; i < PAYLOAD_LEN; i++) {
+    memset(c->last_data, 0, sizeof c->last_data);
+    for (i = 0u; i < want_len; i++) {
         c->last_data[i] = (unsigned char)event->data.data[i];
         if (c->last_data[i] != kPayload[i]) {
             c->drop_mismatch++;
@@ -137,17 +153,19 @@ static void target_args(Client *c, VivaDragTargetArgs *a) {
 }
 
 static VivaStatus source_args(Client *c, VivaDragSourceArgs *a, VivaBytes *bytes, uint32_t anchor_key) {
-    memcpy(c->payload_buf, kPayload, PAYLOAD_LEN);
     memset(bytes, 0, sizeof *bytes);
-    bytes->data = (const char *)c->payload_buf;
-    bytes->len = PAYLOAD_LEN;
+    if ((c->flags & FLAG_ANY_EMPTY) == 0u) {
+        memcpy(c->payload_buf, kPayload, PAYLOAD_LEN);
+        bytes->data = (const char *)c->payload_buf;
+        bytes->len = PAYLOAD_LEN;
+    }
     memset(a, 0, sizeof *a);
     a->size = (uint32_t)sizeof *a;
     a->id = 101u;
     a->anchor_key = anchor_key;
     a->owner = c->owner;
     a->generation = c->generation;
-    a->data = bytes;
+    a->data = (c->flags & FLAG_NULL_PAYLOAD) != 0u ? NULL : bytes;
     return VIVA_OK;
 }
 
