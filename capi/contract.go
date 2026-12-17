@@ -186,6 +186,16 @@ type Counters struct {
 	Layout              int64
 	Style               int64
 	Control             int64
+	TreeCreate          int64
+	TreeRelease         int64
+	TreeSetNodes        int64
+	TreeUpdateNode      int64
+	TreeSetExpanded     int64
+	TreeSelect          int64
+	TreeFocus           int64
+	TreeScroll          int64
+	TreeDeclare         int64
+	TreeState           int64
 	Key                 int64
 	Focus               int64
 	ChildCallbacks      int64
@@ -237,6 +247,16 @@ type counters struct {
 	layout              atomic.Int64
 	style               atomic.Int64
 	control             atomic.Int64
+	treeCreate          atomic.Int64
+	treeRelease         atomic.Int64
+	treeSetNodes        atomic.Int64
+	treeUpdateNode      atomic.Int64
+	treeSetExpanded     atomic.Int64
+	treeSelect          atomic.Int64
+	treeFocus           atomic.Int64
+	treeScroll          atomic.Int64
+	treeDeclare         atomic.Int64
+	treeState           atomic.Int64
 	key                 atomic.Int64
 	focus               atomic.Int64
 	childCallbacks      atomic.Int64
@@ -292,6 +312,16 @@ func Stats() Counters {
 		Layout:              stats.layout.Load(),
 		Style:               stats.style.Load(),
 		Control:             stats.control.Load(),
+		TreeCreate:          stats.treeCreate.Load(),
+		TreeRelease:         stats.treeRelease.Load(),
+		TreeSetNodes:        stats.treeSetNodes.Load(),
+		TreeUpdateNode:      stats.treeUpdateNode.Load(),
+		TreeSetExpanded:     stats.treeSetExpanded.Load(),
+		TreeSelect:          stats.treeSelect.Load(),
+		TreeFocus:           stats.treeFocus.Load(),
+		TreeScroll:          stats.treeScroll.Load(),
+		TreeDeclare:         stats.treeDeclare.Load(),
+		TreeState:           stats.treeState.Load(),
 		Key:                 stats.key.Load(),
 		Focus:               stats.focus.Load(),
 		ChildCallbacks:      stats.childCallbacks.Load(),

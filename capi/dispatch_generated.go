@@ -8,29 +8,39 @@ import "unsafe"
 
 // Operation numbers of the single host call entry.
 const (
-	opColumn        = uint32(1)
-	opRow           = uint32(2)
-	opText          = uint32(3)
-	opButton        = uint32(4)
-	opRedraw        = uint32(5)
-	opLayout        = uint32(6)
-	opStyle         = uint32(7)
-	opParagraph     = uint32(32)
-	opIcon          = uint32(33)
-	opButtonVariant = uint32(34)
-	opImageRegister = uint32(35)
-	opImage         = uint32(36)
-	opImageRelease  = uint32(37)
-	opSpacer        = uint32(38)
-	opDivider       = uint32(39)
-	opFlow          = uint32(40)
-	opStack         = uint32(41)
-	opSlot          = uint32(42)
-	opKey           = uint32(64)
-	opFocus         = uint32(65)
-	opControl       = uint32(66)
-	opAfter         = uint32(67)
-	opCancelAfter   = uint32(68)
+	opColumn          = uint32(1)
+	opRow             = uint32(2)
+	opText            = uint32(3)
+	opButton          = uint32(4)
+	opRedraw          = uint32(5)
+	opLayout          = uint32(6)
+	opStyle           = uint32(7)
+	opParagraph       = uint32(32)
+	opIcon            = uint32(33)
+	opButtonVariant   = uint32(34)
+	opImageRegister   = uint32(35)
+	opImage           = uint32(36)
+	opImageRelease    = uint32(37)
+	opSpacer          = uint32(38)
+	opDivider         = uint32(39)
+	opFlow            = uint32(40)
+	opStack           = uint32(41)
+	opSlot            = uint32(42)
+	opKey             = uint32(64)
+	opFocus           = uint32(65)
+	opControl         = uint32(66)
+	opAfter           = uint32(67)
+	opCancelAfter     = uint32(68)
+	opTreeCreate      = uint32(256)
+	opTreeRelease     = uint32(257)
+	opTreeSetNodes    = uint32(258)
+	opTreeUpdateNode  = uint32(259)
+	opTreeSetExpanded = uint32(260)
+	opTreeSelect      = uint32(261)
+	opTreeFocus       = uint32(262)
+	opTreeScrollTo    = uint32(263)
+	opTreeDeclare     = uint32(264)
+	opTreeState       = uint32(265)
 )
 
 // dispatch is the one entry a plugin calls for everything it declares. Both
@@ -86,6 +96,26 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiAfter(args, out)
 	case opCancelAfter:
 		return apiCancelAfter(args)
+	case opTreeCreate:
+		return apiTreeCreate(ctx, args, out, callerThread)
+	case opTreeRelease:
+		return apiTreeRelease(ctx, args, callerThread)
+	case opTreeSetNodes:
+		return apiTreeSetNodes(ctx, args, callerThread)
+	case opTreeUpdateNode:
+		return apiTreeUpdateNode(ctx, args, callerThread)
+	case opTreeSetExpanded:
+		return apiTreeSetExpanded(ctx, args, callerThread)
+	case opTreeSelect:
+		return apiTreeSelect(ctx, args, callerThread)
+	case opTreeFocus:
+		return apiTreeFocus(ctx, args, callerThread)
+	case opTreeScrollTo:
+		return apiTreeScrollTo(ctx, args, callerThread)
+	case opTreeDeclare:
+		return apiTreeDeclare(ctx, args, out, callerThread)
+	case opTreeState:
+		return apiTreeState(ctx, args, out, callerThread)
 	default:
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg
