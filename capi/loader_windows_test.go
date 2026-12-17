@@ -41,6 +41,9 @@ func init() {
 	}
 	callPluginString = func(fn, instance uintptr, text string, a uint64) int32 {
 		buf := append([]byte(text), 0)
+		var pins runtime.Pinner
+		pins.Pin(&buf[0])
+		defer pins.Unpin()
 		r1, _, _ := purego.SyscallN(fn, instance, uintptr(unsafe.Pointer(&buf[0])), uintptr(a))
 		runtime.KeepAlive(buf)
 		return int32(r1)

@@ -10,10 +10,17 @@ import (
 )
 
 func pinnedBytes(snapshot *borrowedSnapshot) string {
-	if snapshot == nil || snapshot.length() == 0 {
+	if snapshot == nil {
 		return ""
 	}
-	return string(unsafe.Slice((*byte)(unsafe.Pointer(snapshot.ptr())), int(snapshot.length())))
+	return string(snapshot.data)
+}
+
+func snapshotTypedAddress(snapshot *borrowedSnapshot) uintptr {
+	if snapshot == nil || len(snapshot.data) == 0 {
+		return 0
+	}
+	return uintptr(unsafe.Pointer(&snapshot.data[0]))
 }
 
 func TestBorrowArenaSnapshotSurvivesGCAndReleases(t *testing.T) {
@@ -27,6 +34,10 @@ func TestBorrowArenaSnapshotSurvivesGCAndReleases(t *testing.T) {
 		t.Fatalf("first snapshot = %v, %s", first, Status(code))
 	}
 	firstPtr := first.ptr()
+	firstTyped := snapshotTypedAddress(first)
+	if firstPtr != firstTyped {
+		t.Fatalf("first ABI address = %#x, typed slice address = %#x", firstPtr, firstTyped)
+	}
 	if first.length() != uint32(len(value)) || pinnedBytes(first) != value {
 		t.Fatalf("first snapshot = len %d %q, want %q", first.length(), pinnedBytes(first), value)
 	}
@@ -35,8 +46,9 @@ func TestBorrowArenaSnapshotSurvivesGCAndReleases(t *testing.T) {
 	}
 	for i := 0; i < 16; i++ {
 		runtime.GC()
-		if first.ptr() != firstPtr {
-			t.Fatalf("first snapshot moved after GC %d: %#x -> %#x", i, firstPtr, first.ptr())
+		if first.ptr() != firstPtr || snapshotTypedAddress(first) != firstTyped {
+			t.Fatalf("first snapshot moved after GC %d: ABI %#x -> %#x, typed %#x -> %#x",
+				i, firstPtr, first.ptr(), firstTyped, snapshotTypedAddress(first))
 		}
 		if got := pinnedBytes(first); got != value {
 			t.Fatalf("first snapshot after GC %d = %q, want %q", i, got, value)
@@ -48,8 +60,10 @@ func TestBorrowArenaSnapshotSurvivesGCAndReleases(t *testing.T) {
 	if code != statusOK || second == nil {
 		t.Fatalf("second snapshot = %v, %s", second, Status(code))
 	}
-	if second.ptr() == 0 || second.ptr() == firstPtr {
-		t.Fatalf("repeated read did not get an independent snapshot: first=%#x second=%#x", firstPtr, second.ptr())
+	secondTyped := snapshotTypedAddress(second)
+	if second.ptr() == 0 || second.ptr() != secondTyped || second.ptr() == firstPtr || secondTyped == firstTyped {
+		t.Fatalf("repeated read did not get an independent snapshot: first=%#x/%#x second=%#x/%#x",
+			firstPtr, firstTyped, second.ptr(), secondTyped)
 	}
 	runtime.GC()
 	if got := pinnedBytes(first); got != value {
@@ -64,9 +78,10 @@ func TestBorrowArenaSnapshotSurvivesGCAndReleases(t *testing.T) {
 
 	arena.release()
 	arena.release()
-	if first.ptr() != 0 || first.length() != 0 || second.ptr() != 0 || second.length() != 0 {
-		t.Fatalf("released snapshots still expose data: first=%#x/%d second=%#x/%d",
-			first.ptr(), first.length(), second.ptr(), second.length())
+	if first.ptr() != 0 || first.length() != 0 || first.data != nil ||
+		second.ptr() != 0 || second.length() != 0 || second.data != nil {
+		t.Fatalf("released snapshots still expose data: first=%#x/%d/%v second=%#x/%d/%v",
+			first.ptr(), first.length(), first.data != nil, second.ptr(), second.length(), second.data != nil)
 	}
 	if len(arena.spans) != 0 || arena.total != 0 {
 		t.Fatalf("released arena retained spans=%d total=%d", len(arena.spans), arena.total)
@@ -134,8 +149,9 @@ func TestBorrowArenaSnapshotCountLimit(t *testing.T) {
 		t.Fatalf("live pins after rejection = %d, want %d", got, base+maxBorrowSpans)
 	}
 	for i, snapshot := range snapshots {
-		if snapshot.ptr() == 0 || pinnedBytes(snapshot) != "x" {
-			t.Fatalf("snapshot %d corrupted at cap: ptr=%#x value=%q", i+1, snapshot.ptr(), pinnedBytes(snapshot))
+		if snapshot.ptr() == 0 || snapshot.ptr() != snapshotTypedAddress(snapshot) || pinnedBytes(snapshot) != "x" {
+			t.Fatalf("snapshot %d corrupted at cap: ptr=%#x typed=%#x value=%q",
+				i+1, snapshot.ptr(), snapshotTypedAddress(snapshot), pinnedBytes(snapshot))
 		}
 	}
 
@@ -145,8 +161,9 @@ func TestBorrowArenaSnapshotCountLimit(t *testing.T) {
 		t.Fatalf("live pins after releasing %d snapshots = %d, want %d", maxBorrowSpans, got, base)
 	}
 	for i, snapshot := range snapshots {
-		if snapshot.ptr() != 0 || snapshot.length() != 0 {
-			t.Fatalf("released snapshot %d still exposes data: ptr=%#x len=%d", i+1, snapshot.ptr(), snapshot.length())
+		if snapshot.ptr() != 0 || snapshot.length() != 0 || snapshot.data != nil {
+			t.Fatalf("released snapshot %d still exposes data: ptr=%#x len=%d data=%v",
+				i+1, snapshot.ptr(), snapshot.length(), snapshot.data != nil)
 		}
 	}
 }
@@ -207,8 +224,15 @@ func TestPinnedEditEventPinsAndReleases(t *testing.T) {
 	if pinned.ev == nil || pinned.ev.Size != abiSizeVivaEditEvent || pinned.ev.Key != 17 || pinned.ev.Action != editSubmit {
 		t.Fatalf("edit event header = %+v", pinned.ev)
 	}
-	if pinned.ev.Value.Len != uint32(len(value)) || pinned.ev.Value.Data == 0 {
-		t.Fatalf("edit event value span = %#x/%d, want %d bytes", pinned.ev.Value.Data, pinned.ev.Value.Len, len(value))
+	if pinned.value == nil {
+		t.Fatal("edit event value snapshot is nil")
+	}
+	valueSnapshot := pinned.value
+	valueTyped := snapshotTypedAddress(valueSnapshot)
+	if pinned.ev.Value.Len != uint32(len(value)) || pinned.ev.Value.Len != uint32(len(valueSnapshot.data)) ||
+		pinned.ev.Value.Data == 0 || pinned.ev.Value.Data != valueTyped {
+		t.Fatalf("edit event value span = ABI %#x/%d typed %#x/%d, want %d bytes",
+			pinned.ev.Value.Data, pinned.ev.Value.Len, valueTyped, len(valueSnapshot.data), len(value))
 	}
 	evPtr := uintptr(unsafe.Pointer(pinned.ev))
 	valuePtr := pinned.ev.Value.Data
@@ -217,20 +241,27 @@ func TestPinnedEditEventPinsAndReleases(t *testing.T) {
 	}
 	for i := 0; i < 16; i++ {
 		runtime.GC()
-		if uintptr(unsafe.Pointer(pinned.ev)) != evPtr || pinned.ev.Value.Data != valuePtr {
-			t.Fatalf("edit event moved after GC %d: event %#x->%#x value %#x->%#x",
-				i, evPtr, uintptr(unsafe.Pointer(pinned.ev)), valuePtr, pinned.ev.Value.Data)
+		if uintptr(unsafe.Pointer(pinned.ev)) != evPtr || pinned.ev.Value.Data != valuePtr ||
+			snapshotTypedAddress(pinned.value) != valueTyped {
+			t.Fatalf("edit event moved after GC %d: event %#x->%#x value %#x->%#x typed %#x->%#x",
+				i, evPtr, uintptr(unsafe.Pointer(pinned.ev)), valuePtr, pinned.ev.Value.Data,
+				valueTyped, snapshotTypedAddress(pinned.value))
 		}
-		got := string(unsafe.Slice((*byte)(unsafe.Pointer(pinned.ev.Value.Data)), int(pinned.ev.Value.Len)))
+		got := pinnedBytes(pinned.value)
 		if got != value {
 			t.Fatalf("edit event value after GC %d = %q, want %q", i, got, value)
+		}
+		if pinned.ev.Value.Len != uint32(len(pinned.value.data)) {
+			t.Fatalf("edit event value length after GC %d = %d, typed len = %d",
+				i, pinned.ev.Value.Len, len(pinned.value.data))
 		}
 		runtime.KeepAlive(pinned)
 	}
 	pinned.release()
 	pinned.release()
-	if pinned.ev != nil || pinned.value != nil {
-		t.Fatalf("released edit event retained references: ev=%v value=%v", pinned.ev, pinned.value)
+	if pinned.ev != nil || pinned.value != nil || valueSnapshot.data != nil || valueSnapshot.ptr() != 0 {
+		t.Fatalf("released edit event retained references: ev=%v value=%v data=%v ptr=%#x",
+			pinned.ev, pinned.value, valueSnapshot.data != nil, valueSnapshot.ptr())
 	}
 	if got := liveBorrowPins.Load(); got != base {
 		t.Fatalf("live pins after edit event release = %d, want %d", got, base)

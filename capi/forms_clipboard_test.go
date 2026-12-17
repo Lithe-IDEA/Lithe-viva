@@ -3,6 +3,7 @@
 package capi_test
 
 import (
+	"runtime"
 	"testing"
 	"unsafe"
 
@@ -18,15 +19,21 @@ type formsClipDesc struct {
 
 func formsClipboardRun(t *testing.T, lib library, slot *capi.Instance, driver formsClipDriver, action uint32, text string) (int, string) {
 	t.Helper()
+	requestSymbol := formsSym(t, lib, "viva_forms_clipboard_request")
+	resultSymbol := formsSym(t, lib, "viva_forms_clipboard_result")
 	instance := slot.InstancePointer()
 	var buf []byte
 	desc := formsClipDesc{}
+	var pins runtime.Pinner
+	pins.Pin(&desc)
+	defer pins.Unpin()
 	if action == 1 {
 		buf = append([]byte(text), 0)
+		pins.Pin(&buf[0])
 		desc.Len = uint32(len(text))
 		desc.Buf = uintptr(unsafe.Pointer(&buf[0]))
 	}
-	if got := formsCall(t, lib, "viva_forms_clipboard_request", instance, uint64(action), uint64(uintptr(unsafe.Pointer(&desc)))); got != 0 {
+	if got := callPlugin(requestSymbol, instance, uint64(action), uint64(uintptr(unsafe.Pointer(&desc)))); got != 0 {
 		t.Fatalf("clipboard request %d: %s", action, capi.Status(got))
 	}
 	slot.Invalidate()
@@ -34,12 +41,19 @@ func formsClipboardRun(t *testing.T, lib library, slot *capi.Instance, driver fo
 		t.Fatalf("Paint after clipboard request: %v", err)
 	}
 	out := make([]byte, 512)
-	res := formsClipDesc{Cap: uint32(len(out)), Buf: uintptr(unsafe.Pointer(&out[0]))}
-	status := formsCall(t, lib, "viva_forms_clipboard_result", instance, uint64(uintptr(unsafe.Pointer(&res))), 0)
+	res := formsClipDesc{Cap: uint32(len(out))}
+	pins.Pin(&out[0])
+	pins.Pin(&res)
+	res.Buf = uintptr(unsafe.Pointer(&out[0]))
+	status := callPlugin(resultSymbol, instance, uint64(uintptr(unsafe.Pointer(&res))), 0)
+	runtime.KeepAlive(buf)
+	runtime.KeepAlive(desc)
+	runtime.KeepAlive(out)
+	runtime.KeepAlive(res)
 	if res.Len > uint32(len(out)-1) {
 		t.Fatalf("clipboard result length %d exceeds test buffer", res.Len)
 	}
-	return int(status), string(out[:min(int(res.Len), len(out)-1)])
+	return int(status), string(out[:res.Len])
 }
 
 type formsClipDriver interface {

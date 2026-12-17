@@ -129,7 +129,7 @@ func TestFormsSettingsPageParity(t *testing.T) {
 			t.Fatalf("display: C=%q Go=%q", got, display.Text())
 		}
 		if got := formsText(t, lib, instance, 1); got != bio.Text() {
-			t.Fatalf("bio: C=%q Go=%q", got, bio.Text())
+			t.Fatalf("bio: C=%q (C len=%d) Go=%q", got, formsField(t, lib, instance, 1, 6), bio.Text())
 		}
 		if got := formsChoice(t, lib, instance, 0, 1); (got != 0) != enabled {
 			t.Fatalf("checkbox: C=%d Go=%v", got, enabled)

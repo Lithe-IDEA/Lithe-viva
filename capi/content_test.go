@@ -383,6 +383,9 @@ func writeContentImage(t *testing.T, data []byte) string {
 
 func callContentString(fn, instance uintptr, text string) uintptr {
 	buf := append([]byte(text), 0)
+	var pins runtime.Pinner
+	pins.Pin(&buf[0])
+	defer pins.Unpin()
 	ret := callContent(fn, instance, uintptr(unsafe.Pointer(&buf[0])))
 	runtime.KeepAlive(buf)
 	return ret
