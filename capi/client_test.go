@@ -34,6 +34,7 @@ type library struct {
 var (
 	openLibrary      func(path string) (library, error)
 	callPlugin       func(fn, instance uintptr, a, b uint64) int32
+	callPlugin64     func(fn, instance uintptr, a, b uint64) uint64
 	callPluginString func(fn, instance uintptr, text string, a uint64) int32
 
 	clientPath             string
@@ -46,6 +47,7 @@ var (
 	formsClientPath        string
 	scrollClientPath       string
 	listClientPath         string
+	animationClientPath    string
 	clientLib              library
 	clientSyms             = map[string]uintptr{}
 )
@@ -100,6 +102,13 @@ func buildClient() (path, dir string, err error) {
 		name, interactName, identityName, invalidationName, overlayName, actionsName, canvasName = "libviva_client.dll", "libviva_interact.dll", "libviva_identity.dll", "libviva_invalidation.dll", "libviva_overlay.dll", "libviva_actions.dll", "libviva_canvas.dll"
 		scrollName, listName = "libviva_scroll.dll", "libviva_list.dll"
 	}
+	animationName := "libviva_animation.so"
+	switch runtime.GOOS {
+	case "darwin":
+		animationName = "libviva_animation.dylib"
+	case "windows":
+		animationName = "libviva_animation.dll"
+	}
 	path, err = compileClient(root, dir, "viva_client.c", name)
 	if err != nil {
 		os.RemoveAll(dir)
@@ -153,6 +162,11 @@ func buildClient() (path, dir string, err error) {
 		return "", "", err
 	}
 	listClientPath, err = compileClient(root, dir, "viva_list_client.c", listName)
+	if err != nil {
+		os.RemoveAll(dir)
+		return "", "", err
+	}
+	animationClientPath, err = compileClient(root, dir, "viva_animation_client.c", animationName)
 	if err != nil {
 		os.RemoveAll(dir)
 		return "", "", err
@@ -453,6 +467,37 @@ func runTests(m *testing.M) int {
 				name = "libviva_list.dll"
 			}
 			listClientPath, err = compileClient(root, listDir, "viva_list_client.c", name)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+		}
+	}
+
+	animationDir := ""
+	if animationClientPath == "" {
+		if fromEnv := os.Getenv("VIVA_CAPI_ANIMATION_LIB"); fromEnv != "" {
+			animationClientPath = fromEnv
+		} else {
+			root, err := filepath.Abs(".")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			animationDir, err = os.MkdirTemp("", "viva-capi-animation-")
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			defer os.RemoveAll(animationDir)
+			name := "libviva_animation.so"
+			switch runtime.GOOS {
+			case "darwin":
+				name = "libviva_animation.dylib"
+			case "windows":
+				name = "libviva_animation.dll"
+			}
+			animationClientPath, err = compileClient(root, animationDir, "viva_animation_client.c", name)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, err)
 				return 1

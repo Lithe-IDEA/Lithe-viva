@@ -50,6 +50,9 @@ const (
 	controlAutoFocus               = uint32(2)
 	controlDisabled                = uint32(4)
 	controlMaskAll                 = uint32(7)
+	animateNextFrame               = uint32(0)
+	animateDuration                = uint32(1)
+	animationLimit                 = uint32(256)
 	stateHovered                   = uint32(1)
 	statePressed                   = uint32(2)
 	stateFocused                   = uint32(4)
@@ -674,6 +677,17 @@ type listArgsC struct {
 	User        uintptr
 }
 
+type animateArgsC struct {
+	Size       uint32
+	Key        uint32
+	Mode       uint32
+	Reserved   uint32
+	Version    uint64
+	DurationNS uint64
+	Callback   uintptr
+	User       uintptr
+}
+
 const (
 	abiSizeVivaStr                           = 16
 	abiOffsetVivaStrData                     = 0
@@ -1110,6 +1124,15 @@ const (
 	abiOffsetVivaListArgsReserved            = 24
 	abiOffsetVivaListArgsRowCallback         = 32
 	abiOffsetVivaListArgsUser                = 40
+	abiSizeVivaAnimateArgs                   = 48
+	abiOffsetVivaAnimateArgsSize             = 0
+	abiOffsetVivaAnimateArgsKey              = 4
+	abiOffsetVivaAnimateArgsMode             = 8
+	abiOffsetVivaAnimateArgsReserved         = 12
+	abiOffsetVivaAnimateArgsVersion          = 16
+	abiOffsetVivaAnimateArgsDurationNS       = 24
+	abiOffsetVivaAnimateArgsCallback         = 32
+	abiOffsetVivaAnimateArgsUser             = 40
 )
 
 // Compile-time size and offset assertions. A negative array length fails to
@@ -1985,4 +2008,22 @@ var (
 	_ [int(unsafe.Offsetof(listArgsC{}.RowCallback)) - abiOffsetVivaListArgsRowCallback]struct{}
 	_ [abiOffsetVivaListArgsUser - int(unsafe.Offsetof(listArgsC{}.User))]struct{}
 	_ [int(unsafe.Offsetof(listArgsC{}.User)) - abiOffsetVivaListArgsUser]struct{}
+	_ [abiSizeVivaAnimateArgs - int(unsafe.Sizeof(animateArgsC{}))]struct{}
+	_ [int(unsafe.Sizeof(animateArgsC{})) - abiSizeVivaAnimateArgs]struct{}
+	_ [abiOffsetVivaAnimateArgsSize - int(unsafe.Offsetof(animateArgsC{}.Size))]struct{}
+	_ [int(unsafe.Offsetof(animateArgsC{}.Size)) - abiOffsetVivaAnimateArgsSize]struct{}
+	_ [abiOffsetVivaAnimateArgsKey - int(unsafe.Offsetof(animateArgsC{}.Key))]struct{}
+	_ [int(unsafe.Offsetof(animateArgsC{}.Key)) - abiOffsetVivaAnimateArgsKey]struct{}
+	_ [abiOffsetVivaAnimateArgsMode - int(unsafe.Offsetof(animateArgsC{}.Mode))]struct{}
+	_ [int(unsafe.Offsetof(animateArgsC{}.Mode)) - abiOffsetVivaAnimateArgsMode]struct{}
+	_ [abiOffsetVivaAnimateArgsReserved - int(unsafe.Offsetof(animateArgsC{}.Reserved))]struct{}
+	_ [int(unsafe.Offsetof(animateArgsC{}.Reserved)) - abiOffsetVivaAnimateArgsReserved]struct{}
+	_ [abiOffsetVivaAnimateArgsVersion - int(unsafe.Offsetof(animateArgsC{}.Version))]struct{}
+	_ [int(unsafe.Offsetof(animateArgsC{}.Version)) - abiOffsetVivaAnimateArgsVersion]struct{}
+	_ [abiOffsetVivaAnimateArgsDurationNS - int(unsafe.Offsetof(animateArgsC{}.DurationNS))]struct{}
+	_ [int(unsafe.Offsetof(animateArgsC{}.DurationNS)) - abiOffsetVivaAnimateArgsDurationNS]struct{}
+	_ [abiOffsetVivaAnimateArgsCallback - int(unsafe.Offsetof(animateArgsC{}.Callback))]struct{}
+	_ [int(unsafe.Offsetof(animateArgsC{}.Callback)) - abiOffsetVivaAnimateArgsCallback]struct{}
+	_ [abiOffsetVivaAnimateArgsUser - int(unsafe.Offsetof(animateArgsC{}.User))]struct{}
+	_ [int(unsafe.Offsetof(animateArgsC{}.User)) - abiOffsetVivaAnimateArgsUser]struct{}
 )

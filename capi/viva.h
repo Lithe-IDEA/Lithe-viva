@@ -292,6 +292,12 @@ typedef uint64_t VivaCtx; /* opaque context borrowed only during its callback */
 #define VIVA_CONTROL_DISABLED 4u
 /* every control flag */
 #define VIVA_CONTROL_MASK_ALL 7u
+/* one callback on the next painted frame */
+#define VIVA_ANIMATE_NEXT_FRAME 0u
+/* callback on every painted frame until duration_ns elapses */
+#define VIVA_ANIMATE_DURATION 1u
+/* most animation keys retained per slot */
+#define VIVA_ANIMATION_LIMIT 256u
 /* pointer is over the control */
 #define VIVA_STATE_HOVERED 1u
 /* control is held down */
@@ -624,6 +630,8 @@ typedef uint64_t VivaCtx; /* opaque context borrowed only during its callback */
 #define VIVA_OP_SCROLL_TO_KEY 98u
 /* Declares a virtualized List: the plugin gives total row_count and row_height estimate, the host keeps visible identity/selection/scroll state (including the scroll offset across redraws and disable/enable) and calls row_callback only for the visible range plus prefetch rows; a row callback error stops further rows for that declaration. */
 #define VIVA_OP_LIST 99u
+/* Registers a frame callback for the next painted frame or a duration-based animation driven by the host frame loop; omitting it from a later draw cancels it, and hidden, inactive and disabled slots are never woken. */
+#define VIVA_OP_ANIMATE 225u
 
 /* The one host entry: every declaration goes through it.
    out is the operation's result, or NULL. */
@@ -663,6 +671,7 @@ typedef int32_t (VIVA_CALL *VivaKeyCallback)(uint64_t owner, uint64_t generation
 typedef void (VIVA_CALL *VivaFocusCallback)(uint64_t owner, uint64_t generation, const VivaFocusEvent *event, void *user);
 typedef void (VIVA_CALL *VivaEditCallback)(uint64_t owner, uint64_t generation, const VivaEditEvent *event, void *user);
 typedef void (VIVA_CALL *VivaDeferredCallback)(uint64_t owner, uint64_t generation, uint64_t token, void *user);
+typedef void (VIVA_CALL *VivaAnimateCallback)(uint64_t owner, uint64_t generation, uint64_t elapsed_ns, uint64_t duration_ns, void *user);
 typedef int32_t (VIVA_CALL *VivaDragAcceptCallback)(uint64_t owner, uint64_t generation, const VivaDragEvent *event, void *user);
 typedef void (VIVA_CALL *VivaDragDropCallback)(uint64_t owner, uint64_t generation, const VivaDragEvent *event, void *user);
 
@@ -1276,6 +1285,18 @@ typedef struct VivaListArgs {
     void *user; /* opaque pointer passed to row_callback */
 } VivaListArgs;
 
+/* Arguments of VIVA_OP_ANIMATE. mode selects a next-frame callback or a duration animation; version identifies the animation instance. The host keeps callback and user while the animation is active, never after it finishes, its version changes, the slot stops declaring it, or the slot is disabled. */
+typedef struct VivaAnimateArgs {
+    uint32_t size; /* sizeof(VivaAnimateArgs) */
+    uint32_t key; /* animation slot key; the same key resumes one animation */
+    uint32_t mode; /* VIVA_ANIMATE_NEXT_FRAME fires once on the next painted frame; VIVA_ANIMATE_DURATION fires on each painted frame until duration_ns */
+    uint32_t reserved; /* reserved; must be zero */
+    uint64_t version; /* animation version; the same version keeps its progress, a different version restarts it */
+    uint64_t duration_ns; /* duration in nanoseconds for VIVA_ANIMATE_DURATION */
+    VivaAnimateCallback callback; /* frame/animation callback; NULL is rejected */
+    void *user; /* opaque pointer passed to callback */
+} VivaAnimateArgs;
+
 /* The plugin's single entry point. */
 typedef VivaStatus (VIVA_CALL *VivaPluginOpen)(VivaCall call, uint64_t host_abi, uint64_t owner,
                                                uint64_t generation, const VivaPlugin **out_plugin,
@@ -1499,6 +1520,13 @@ static inline VivaStatus viva_memo(VivaCall call, VivaCtx ctx, uint32_t key, flo
                                    uint64_t version, VivaChildren children, void *user) {
     VivaMemoArgs args = {(uint32_t)sizeof(VivaMemoArgs), key, grow, gap, version, children, user};
     return call(ctx, VIVA_OP_MEMO, &args, NULL);
+}
+
+static inline VivaStatus viva_animate(VivaCall call, VivaCtx ctx, uint32_t key, uint32_t mode,
+                                      uint64_t version, uint64_t duration_ns,
+                                      VivaAnimateCallback callback, void *user) {
+    VivaAnimateArgs args = {(uint32_t)sizeof(VivaAnimateArgs), key, mode, 0u, version, duration_ns, callback, user};
+    return call(ctx, VIVA_OP_ANIMATE, &args, NULL);
 }
 
 static inline VivaStatus viva_draw(VivaCall call, VivaCtx ctx, const VivaDrawArgs *draw) {
@@ -1970,5 +1998,14 @@ VIVA_STATIC_ASSERT(offsetof(VivaListArgs, row_height) == 20, "VivaListArgs.row_h
 VIVA_STATIC_ASSERT(offsetof(VivaListArgs, reserved) == 24, "VivaListArgs.reserved");
 VIVA_STATIC_ASSERT(offsetof(VivaListArgs, row_callback) == 32, "VivaListArgs.row_callback");
 VIVA_STATIC_ASSERT(offsetof(VivaListArgs, user) == 40, "VivaListArgs.user");
+VIVA_STATIC_ASSERT(sizeof(VivaAnimateArgs) == 48, "VivaAnimateArgs size");
+VIVA_STATIC_ASSERT(offsetof(VivaAnimateArgs, size) == 0, "VivaAnimateArgs.size");
+VIVA_STATIC_ASSERT(offsetof(VivaAnimateArgs, key) == 4, "VivaAnimateArgs.key");
+VIVA_STATIC_ASSERT(offsetof(VivaAnimateArgs, mode) == 8, "VivaAnimateArgs.mode");
+VIVA_STATIC_ASSERT(offsetof(VivaAnimateArgs, reserved) == 12, "VivaAnimateArgs.reserved");
+VIVA_STATIC_ASSERT(offsetof(VivaAnimateArgs, version) == 16, "VivaAnimateArgs.version");
+VIVA_STATIC_ASSERT(offsetof(VivaAnimateArgs, duration_ns) == 24, "VivaAnimateArgs.duration_ns");
+VIVA_STATIC_ASSERT(offsetof(VivaAnimateArgs, callback) == 32, "VivaAnimateArgs.callback");
+VIVA_STATIC_ASSERT(offsetof(VivaAnimateArgs, user) == 40, "VivaAnimateArgs.user");
 
 #endif /* VIVA_H */

@@ -36,6 +36,10 @@ func init() {
 		r1, _, _ := purego.SyscallN(fn, instance, uintptr(a), uintptr(b))
 		return int32(r1)
 	}
+	callPlugin64 = func(fn, instance uintptr, a, b uint64) uint64 {
+		r1, _, _ := purego.SyscallN(fn, instance, uintptr(a), uintptr(b))
+		return uint64(r1)
+	}
 	callPluginString = func(fn, instance uintptr, text string, a uint64) int32 {
 		buf := append([]byte(text), 0)
 		var pins runtime.Pinner

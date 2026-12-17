@@ -44,6 +44,12 @@ const (
 	maxDepth            = 32
 	maxArgsSize         = 4096
 	maxDeferredPending  = 4096
+
+	// maxAnimationsPerSlot bounds the callback/user entries retained for one
+	// slot across paints. Like maxImagesPerInstance (256), an animation entry
+	// is a retained resource rather than a transient element of one frame; the
+	// per-frame element budget would allow 4096 retained callbacks per slot.
+	maxAnimationsPerSlot = 256
 )
 
 // Status is a C ABI status code. A host that calls a plugin's own functions
@@ -226,6 +232,10 @@ type Counters struct {
 	AfterCancelled      int64
 	AfterRan            int64
 	AfterDropped        int64
+	Animate             int64
+	AnimateCallbacks    int64
+	AnimateDropped      int64
+	AnimateCancelled    int64
 	Panics              int64
 	MaxDepth            int64
 	ActiveInstances     int64
@@ -310,6 +320,10 @@ type counters struct {
 	afterCancelled      atomic.Int64
 	afterRan            atomic.Int64
 	afterDropped        atomic.Int64
+	animate             atomic.Int64
+	animateCallbacks    atomic.Int64
+	animateDropped      atomic.Int64
+	animateCancelled    atomic.Int64
 	panics              atomic.Int64
 	maxDepth            atomic.Int64
 	activeInstances     atomic.Int64
@@ -387,6 +401,10 @@ func Stats() Counters {
 		AfterCancelled:      stats.afterCancelled.Load(),
 		AfterRan:            stats.afterRan.Load(),
 		AfterDropped:        stats.afterDropped.Load(),
+		Animate:             stats.animate.Load(),
+		AnimateCallbacks:    stats.animateCallbacks.Load(),
+		AnimateDropped:      stats.animateDropped.Load(),
+		AnimateCancelled:    stats.animateCancelled.Load(),
 		Panics:              stats.panics.Load(),
 		MaxDepth:            stats.maxDepth.Load(),
 		ActiveInstances:     stats.activeInstances.Load(),

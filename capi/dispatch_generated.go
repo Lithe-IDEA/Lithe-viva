@@ -60,6 +60,7 @@ const (
 	opScrollTo      = uint32(97)
 	opScrollToKey   = uint32(98)
 	opList          = uint32(99)
+	opAnimate       = uint32(225)
 )
 
 // dispatch is the one entry a plugin calls for everything it declares. Both
@@ -173,6 +174,8 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiScrollToKey(ctx, args, out, callerThread)
 	case opList:
 		return apiList(ctx, args, callerThread)
+	case opAnimate:
+		return apiAnimate(ctx, args, callerThread)
 	default:
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg

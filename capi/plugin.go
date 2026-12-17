@@ -76,6 +76,14 @@ type Instance struct {
 	deferredMu sync.Mutex
 	deferred   map[uint64]*deferredEntry
 
+	// animMu guards animations declared with VIVA_OP_ANIMATE. The UI thread
+	// registers them during draw and runs them from the slot's paint hook;
+	// Disable clears them from any thread.
+	animMu       sync.Mutex
+	animations   map[uint32]*animationEntry
+	animDrawSeq  uint64
+	animPaintSeq uint64
+
 	// formMu guards the host-owned editors and values of the form controls the
 	// plugin declares. They are UI-thread state during a draw and cleared when
 	// the slot drains, so a disabled plugin never keeps an editor or its text.
@@ -316,11 +324,23 @@ func (i *Instance) View() {
 	ui.MemoOn(i.Version(), func() {
 		stats.memoRuns.Add(1)
 		i.declare()
-	}).Grow(1)
+	}).Grow(1).Draw(func(d *ui.DrawContext) {
+		i.paintAnimations(d)
+	})
+	if i.animationLive() {
+		// An animation callback changes the plugin's content on the next
+		// frame. Reading the frame clock while the page declares marks this
+		// declaration as time-dependent, so the host declares the slot again
+		// on the next frame instead of replaying the last paint. Once every
+		// animation is done or dropped this stops and the slot is reused.
+		_ = ui.Canvas().Now()
+	}
 }
 
 // Draw declares the slot without the Memo wrapper, for a host that caches the
-// part itself. View is what a page normally calls.
+// part itself. View is what a page normally calls. Animation callbacks are
+// driven from View's paint hook, so a host that wants animation scheduling
+// should mount the slot with View.
 func (i *Instance) Draw() {
 	stats.viewCalls.Add(1)
 	i.checkFocus()
@@ -370,6 +390,7 @@ func (i *Instance) draw() error {
 	defer unregisterScope(s)
 	defer s.borrows.release()
 	stats.pluginDraw.Add(1)
+	drawSeq := i.beginAnimationDraw()
 	status := callTwo(i.drawFn, ctx, uint64(i.inst))
 	// The plugin's outer draw callback has returned; every borrowed output
 	// snapshot is out of contract from here, so unpin it before validation and
@@ -398,6 +419,7 @@ func (i *Instance) draw() error {
 	if status != statusOK {
 		return fmt.Errorf("capi: plugin draw returned %s", Status(status))
 	}
+	i.pruneAnimations(drawSeq)
 	i.commitFocusDraw(lifecycle)
 	i.drainDeferred(lifecycle)
 	return nil
@@ -459,6 +481,7 @@ func (i *Instance) disableLocked() error {
 	i.active.Store(false)
 	i.leaseMu.Unlock()
 	i.cancelAllDeferred()
+	i.cancelAllAnimations()
 	i.clearOverlays()
 	i.clearShortcutClaims()
 	i.clearDrag()
