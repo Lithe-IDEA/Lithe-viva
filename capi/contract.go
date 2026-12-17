@@ -152,12 +152,14 @@ func (s State) String() string {
 	}
 }
 
-// MountVersion is the MemoOn value of one plugin slot. Lifecycle and revision
-// move independently: disable/enable moves Lifecycle, an accepted redraw moves
-// Revision. A slot is declared again exactly when this value changes.
+// MountVersion is the slot-level MemoOn value of one plugin slot. Lifecycle
+// generation and content version (revision) move independently: disable/enable
+// moves Lifecycle, an accepted redraw moves Content. A slot is declared again
+// exactly when this value changes; subtrees inside the slot carry their own
+// content versions through VIVA_OP_MEMO.
 type MountVersion struct {
 	Lifecycle uint64
-	Revision  uint64
+	Content   uint64
 	Active    bool
 }
 
@@ -188,6 +190,9 @@ type Counters struct {
 	Control             int64
 	Key                 int64
 	Focus               int64
+	Memo                int64
+	MemoMiss            int64
+	MemoHit             int64
 	ChildCallbacks      int64
 	RejectedStaleCtx    int64
 	RejectedWrongThread int64
@@ -239,6 +244,9 @@ type counters struct {
 	control             atomic.Int64
 	key                 atomic.Int64
 	focus               atomic.Int64
+	memo                atomic.Int64
+	memoMiss            atomic.Int64
+	memoHit             atomic.Int64
 	childCallbacks      atomic.Int64
 	rejectedStale       atomic.Int64
 	rejectedWrongThread atomic.Int64
@@ -294,6 +302,9 @@ func Stats() Counters {
 		Control:             stats.control.Load(),
 		Key:                 stats.key.Load(),
 		Focus:               stats.focus.Load(),
+		Memo:                stats.memo.Load(),
+		MemoMiss:            stats.memoMiss.Load(),
+		MemoHit:             stats.memoHit.Load(),
 		ChildCallbacks:      stats.childCallbacks.Load(),
 		RejectedStaleCtx:    stats.rejectedStale.Load(),
 		RejectedWrongThread: stats.rejectedWrongThread.Load(),
