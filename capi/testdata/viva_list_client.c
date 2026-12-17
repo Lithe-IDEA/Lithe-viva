@@ -18,6 +18,8 @@
 #define LIST_FLAG_FORCE_ALLOC_FAIL 1u
 #define LIST_FLAG_PENDING_KEY      2u
 #define LIST_FLAG_PROBES           4u
+#define LIST_FLAG_PENDING_TOOLTIP  8u
+#define LIST_FLAG_PENDING_DRAW     16u
 #define LIST_FAIL_NONE             0xffffffffu
 #define ROW_USER_MAGIC             0x6c697374u
 
@@ -98,6 +100,16 @@ static VivaStatus VIVA_CALL noop_row(VivaCtx ctx, void *user, uint32_t row, uint
     return VIVA_OK;
 }
 
+static VivaStatus VIVA_CALL row_noop_paint(VivaCtx ctx, uint64_t owner, uint64_t generation,
+                                            const VivaPaintInfo *info, void *user) {
+    (void)ctx;
+    (void)owner;
+    (void)generation;
+    (void)info;
+    (void)user;
+    return VIVA_OK;
+}
+
 static VivaStatus VIVA_CALL row_declare_inner(VivaCtx ctx, void *user, uint32_t row, uint32_t key) {
     RowUser *ru = (RowUser *)user;
     Client *c;
@@ -146,6 +158,21 @@ static VivaStatus VIVA_CALL row_declare_inner(VivaCtx ctx, void *user, uint32_t 
     if ((c->flags & LIST_FLAG_PENDING_KEY) != 0u && row == 0u) {
         static const char leak[] = "pending-row-key";
         return viva_key(c->call, ctx, leak, (uint32_t)(sizeof leak - 1u));
+    }
+    if ((c->flags & LIST_FLAG_PENDING_TOOLTIP) != 0u && row == 0u) {
+        static const char leak[] = "pending-row-tooltip";
+        return viva_tooltip(c->call, ctx, VIVA_TOOLTIP_SIDE_DEFAULT, leak,
+                            (uint32_t)(sizeof leak - 1u));
+    }
+    if ((c->flags & LIST_FLAG_PENDING_DRAW) != 0u && row == 0u) {
+        VivaDrawArgs draw;
+        memset(&draw, 0, sizeof draw);
+        draw.size = (uint32_t)sizeof draw;
+        draw.on_paint = row_noop_paint;
+        draw.user = NULL;
+        draw.owner = c->owner;
+        draw.generation = c->generation;
+        return viva_draw(c->call, ctx, &draw);
     }
     if (c->fail_at != LIST_FAIL_NONE && row == c->fail_at) {
         return VIVA_ERR_CALLBACK;

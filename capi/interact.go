@@ -347,9 +347,9 @@ func (i *Instance) invokeKey(node keyNode, event gfx.KeyEvent) gfx.EventResult {
 	}
 	var pins runtime.Pinner
 	pins.Pin(ev)
+	defer pins.Unpin()
 	stats.keyCallbacks.Add(1)
 	result := callFour(node.callback, node.owner, node.generation, uint64(uintptr(unsafe.Pointer(ev))), uint64(node.user))
-	pins.Unpin()
 	runtime.KeepAlive(event.Text)
 	handled := result != 0
 	return gfx.EventResult{Handled: handled, Repaint: handled}
@@ -468,9 +468,9 @@ func (i *Instance) invokeFocus(node focusNode, focused bool) {
 	}
 	var pins runtime.Pinner
 	pins.Pin(ev)
+	defer pins.Unpin()
 	stats.focusCallbacks.Add(1)
 	callFour(node.callback, node.owner, node.generation, uint64(uintptr(unsafe.Pointer(ev))), uint64(node.user))
-	pins.Unpin()
 }
 
 // apiAfter schedules a cancellable deferred callback. Like request_redraw it is

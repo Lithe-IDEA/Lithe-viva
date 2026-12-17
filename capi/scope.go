@@ -353,6 +353,12 @@ func (s *scope) callListRow(fn, user uintptr, index, key uint32) (status int32) 
 	if s.rejectPendingFocus() {
 		dangling = true
 	}
+	if s.rejectPendingTooltip() {
+		dangling = true
+	}
+	if s.rejectPendingDraw() {
+		dangling = true
+	}
 	if dangling && status == statusOK {
 		status = statusInvalidArg
 	}

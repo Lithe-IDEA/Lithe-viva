@@ -269,3 +269,28 @@ func TestPinnedBorrowsReleaseOnEarlyExit(t *testing.T) {
 		t.Fatalf("live pins after early exit = %d, want %d", got, base)
 	}
 }
+
+func TestPinnedBorrowsReleaseOnPanic(t *testing.T) {
+	base := liveBorrowPins.Load()
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Fatal("expected panic")
+			}
+		}()
+		var arena borrowArena
+		defer arena.release()
+		if _, code := arena.snapshot("panic path"); code != statusOK {
+			t.Fatalf("snapshot on panic path: %s", Status(code))
+		}
+		pinned := newPinnedEditEvent(1, editSubmit, "event")
+		defer pinned.release()
+		if liveBorrowPins.Load() != base+3 {
+			t.Fatalf("live pins before panic = %d, want %d", liveBorrowPins.Load(), base+3)
+		}
+		panic("boom")
+	}()
+	if got := liveBorrowPins.Load(); got != base {
+		t.Fatalf("live pins after panic = %d, want %d", got, base)
+	}
+}

@@ -417,6 +417,33 @@ func TestListValidationEvictionAndLifetime(t *testing.T) {
 		t.Fatalf("Enable after pending key: %v", err)
 	}
 	instance = slot.InstancePointer()
+
+	// A pending tooltip or draw left by a row callback is rejected at the same
+	// boundary and cleared, so it cannot leak into the next row or host element.
+	for _, tc := range []struct {
+		name  string
+		flags uint32
+	}{
+		{"pending tooltip", 8}, // LIST_FLAG_PENDING_TOOLTIP
+		{"pending draw", 16},   // LIST_FLAG_PENDING_DRAW
+	} {
+		listConfigure(t, lib, instance, 50, 32, listNoFail, tc.flags)
+		listResetStats(t, lib, instance)
+		listRedraw(t, slot, driver)
+		if slot.Active() {
+			t.Fatalf("slot still active after leaked %s", tc.name)
+		}
+		if got := listGlobal(t, lib, 1); got != 1 {
+			t.Fatalf("global row callbacks after %s = %d, want 1", tc.name, got)
+		}
+		if got := listGlobal(t, lib, 8); got != int(capi.StatusInvalidArg) {
+			t.Fatalf("global last status after %s = %s, want INVALID_ARG", tc.name, capi.Status(got))
+		}
+		if err := slot.Enable(); err != nil {
+			t.Fatalf("Enable after %s: %v", tc.name, err)
+		}
+		instance = slot.InstancePointer()
+	}
 	listConfigure(t, lib, instance, 10, 32, listNoFail, 0)
 	listRedraw(t, slot, driver)
 
