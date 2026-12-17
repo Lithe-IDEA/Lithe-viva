@@ -606,6 +606,12 @@ static inline VivaStatus viva_drag_target(VivaCall call, VivaCtx ctx, const Viva
     return call(ctx, VIVA_OP_DROP_TARGET, args, NULL);
 }
 
+static inline VivaStatus viva_memo(VivaCall call, VivaCtx ctx, uint32_t key, float grow, float gap,
+                                   uint64_t version, VivaChildren children, void *user) {
+    VivaMemoArgs args = {(uint32_t)sizeof(VivaMemoArgs), key, grow, gap, version, children, user};
+    return call(ctx, VIVA_OP_MEMO, &args, NULL);
+}
+
 /* The ABI is checked at compile time: a plugin built against a different
    layout of these structs does not compile. */
 #if defined(__cplusplus)

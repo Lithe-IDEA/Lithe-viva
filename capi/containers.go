@@ -74,7 +74,7 @@ func apiContainer(ctx uint64, kind containerKind, argsPtr unsafe.Pointer, caller
 	if hasStyle {
 		box = applyStyle(box, style)
 	}
-	if code = s.applyFocus(box, args.key); code != statusOK {
+	if box, code = s.applyFocus(box, args.key); code != statusOK {
 		return code
 	}
 	s.recordAnchor(args.key, box)

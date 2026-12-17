@@ -103,7 +103,7 @@ func apiButton(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int3
 	if button, code = s.applyTooltip(button, tip, hasTip); code != statusOK {
 		return code
 	}
-	if code = s.applyFocus(button, key); code != statusOK {
+	if button, code = s.applyFocus(button, key); code != statusOK {
 		return code
 	}
 	s.recordAnchor(key, button)

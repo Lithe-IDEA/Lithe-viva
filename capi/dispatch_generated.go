@@ -40,6 +40,7 @@ const (
 	opShortcut      = uint32(166)
 	opDragSource    = uint32(167)
 	opDropTarget    = uint32(168)
+	opMemo          = uint32(224)
 )
 
 // dispatch is the one entry a plugin calls for everything it declares. Both
@@ -113,6 +114,8 @@ func dispatch(ctx uint64, op uint32, args, out unsafe.Pointer) (status int32) {
 		return apiDragSource(ctx, args, callerThread)
 	case opDropTarget:
 		return apiDropTarget(ctx, args, callerThread)
+	case opMemo:
+		return apiMemo(ctx, args, callerThread)
 	default:
 		stats.rejectedInvalid.Add(1)
 		return statusInvalidArg

@@ -34,6 +34,8 @@ Darwin)
 	[ -n "$cc" ] || cc=cc
 	lib="$work/libviva_client.dylib"
 	interact_lib="$work/libviva_interact.dylib"
+	identity_lib="$work/libviva_identity.dylib"
+	invalidation_lib="$work/libviva_invalidation.dylib"
 	overlay_lib="$work/libviva_overlay.dylib"
 	actions_lib="$work/libviva_actions.dylib"
 	set -- -dynamiclib "$@"
@@ -42,6 +44,8 @@ MINGW*|MSYS*|CYGWIN*)
 	[ -n "$cc" ] || cc=gcc
 	lib="$work/libviva_client.dll"
 	interact_lib="$work/libviva_interact.dll"
+	identity_lib="$work/libviva_identity.dll"
+	invalidation_lib="$work/libviva_invalidation.dll"
 	overlay_lib="$work/libviva_overlay.dll"
 	actions_lib="$work/libviva_actions.dll"
 	set -- -shared "$@"
@@ -50,6 +54,8 @@ MINGW*|MSYS*|CYGWIN*)
 	[ -n "$cc" ] || cc=cc
 	lib="$work/libviva_client.so"
 	interact_lib="$work/libviva_interact.so"
+	identity_lib="$work/libviva_identity.so"
+	invalidation_lib="$work/libviva_invalidation.so"
 	overlay_lib="$work/libviva_overlay.so"
 	actions_lib="$work/libviva_actions.so"
 	set -- -shared -fPIC "$@"
@@ -57,10 +63,14 @@ MINGW*|MSYS*|CYGWIN*)
 esac
 "$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_client.c")" "$@" -o "$(native_path "$lib")"
 "$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_interact_client.c")" "$@" -o "$(native_path "$interact_lib")"
+"$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_identity_client.c")" "$@" -o "$(native_path "$identity_lib")"
+"$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_invalidation_client.c")" "$@" -o "$(native_path "$invalidation_lib")"
 "$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_overlay_client.c")" "$@" -o "$(native_path "$overlay_lib")"
 "$cc" -O2 -Wall -Wextra -Werror -std=c11 -I "$(native_path "$root/capi")" "$(native_path "$root/capi/testdata/viva_actions_client.c")" "$@" -o "$(native_path "$actions_lib")"
 echo "client: $lib"
 echo "interact client: $interact_lib"
+echo "identity client: $identity_lib"
+echo "invalidation client: $invalidation_lib"
 echo "overlay client: $overlay_lib"
 echo "actions client: $actions_lib"
 sha256() {
@@ -74,6 +84,8 @@ echo "sha256: $(sha256 "$lib")"
 
 digest=$(sha256 "$lib")
 interact_digest=$(sha256 "$interact_lib")
+identity_digest=$(sha256 "$identity_lib")
+invalidation_digest=$(sha256 "$invalidation_lib")
 overlay_digest=$(sha256 "$overlay_lib")
 actions_digest=$(sha256 "$actions_lib")
 status=0
@@ -86,9 +98,11 @@ run() {
 	name=$2
 	shift 2
 	echo "--- $name ---"
-	VIVA_CAPI_EXPECT_BACKEND="$expect" VIVA_CAPI_CLIENT_LIB="$(native_path "$lib")" VIVA_CAPI_INTERACT_LIB="$(native_path "$interact_lib")" VIVA_CAPI_OVERLAY_LIB="$(native_path "$overlay_lib")" VIVA_CAPI_ACTIONS_LIB="$(native_path "$actions_lib")" go test -timeout 90s -count=1 "$@" ./capi/ || status=1
+	VIVA_CAPI_EXPECT_BACKEND="$expect" VIVA_CAPI_CLIENT_LIB="$(native_path "$lib")" VIVA_CAPI_INTERACT_LIB="$(native_path "$interact_lib")" VIVA_CAPI_IDENTITY_LIB="$(native_path "$identity_lib")" VIVA_CAPI_INVALIDATION_LIB="$(native_path "$invalidation_lib")" VIVA_CAPI_OVERLAY_LIB="$(native_path "$overlay_lib")" VIVA_CAPI_ACTIONS_LIB="$(native_path "$actions_lib")" go test -timeout 90s -count=1 "$@" ./capi/ || status=1
 	test "$(sha256 "$lib")" = "$digest" || exit 1
 	test "$(sha256 "$interact_lib")" = "$interact_digest" || exit 1
+	test "$(sha256 "$identity_lib")" = "$identity_digest" || exit 1
+	test "$(sha256 "$invalidation_lib")" = "$invalidation_digest" || exit 1
 	test "$(sha256 "$overlay_lib")" = "$overlay_digest" || exit 1
 	test "$(sha256 "$actions_lib")" = "$actions_digest" || exit 1
 }

@@ -48,10 +48,13 @@
 //	})
 //
 // View gives the slot a stable element key and wraps it in
-// ui.MemoOn(slot.Version()): a slot whose lifecycle generation and revision
-// have not moved is not declared again, while the Go siblings around it still
-// are. A plugin moves its own revision by calling viva_request_redraw; the host
-// can do the same with Instance.Invalidate. Set Instance.Wake to have an
+// ui.MemoOn(slot.Version()): a slot whose lifecycle generation and content
+// version have not moved is not declared again, while the Go siblings around
+// it still are. A plugin moves its own content version by calling
+// viva_request_redraw; the host can do the same with Instance.Invalidate. The
+// slot's content version is separate from per-subtree content versions:
+// VIVA_OP_MEMO declares a ui.MemoOn subtree whose children callback is not
+// called again while its version is unchanged. Set Instance.Wake to have an
 // accepted request wake the window (an app.Invalidator).
 //
 // Disable drains in-flight calls and redraw acceptance before stop and

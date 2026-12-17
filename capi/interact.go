@@ -156,25 +156,23 @@ func apiFocus(ctx uint64, argsPtr unsafe.Pointer, callerThread int64) int32 {
 }
 
 // applyFocus consumes a pending focus configuration for the element just
-// declared. An element without an identity (a plain container) cannot take a
-// focus request or callback.
-func (s *scope) applyFocus(box ui.Box, key uint32) int32 {
+// declared. A plain container has no hit identity of its own; when focus is
+// pending it is given a group hit identity, as a Go view gives one with
+// Flow().HitWith(ui.ID(), "", gfx.HitOptions{Role: gfx.RoleGroup}), so the
+// request and callback have an identity to name.
+func (s *scope) applyFocus(box ui.Box, key uint32) (ui.Box, int32) {
 	f, ok := s.takeFocus()
 	if !ok {
-		return statusOK
+		return box, statusOK
 	}
 	if f.owner != s.inst.owner || f.generation != s.lifecycle {
 		stats.rejectedStale.Add(1)
-		return statusStaleCtx
+		return box, statusStaleCtx
+	}
+	if box.N().ID.IsZero() {
+		box = box.HitWith(ui.ID(), "", gfx.HitOptions{Role: gfx.RoleGroup})
 	}
 	id := box.N().ID
-	if id.IsZero() {
-		if f.callback != 0 || f.mask&(focusRequest|focusAuto) != 0 {
-			stats.rejectedInvalid.Add(1)
-			return statusInvalidArg
-		}
-		return statusOK
-	}
 	if f.mask&focusRequest != 0 {
 		box.RequestFocus()
 	}
@@ -191,7 +189,7 @@ func (s *scope) applyFocus(box ui.Box, key uint32) int32 {
 			generation: f.generation,
 		})
 	}
-	return statusOK
+	return box, statusOK
 }
 
 func roleFromC(value uint32) (gfx.Role, bool) {
@@ -295,7 +293,7 @@ func apiControl(ctx uint64, argsPtr, out unsafe.Pointer, callerThread int64) int
 	if flags&controlAutoFocus != 0 {
 		box.AutoFocus()
 	}
-	if code = s.applyFocus(box, key); code != statusOK {
+	if box, code = s.applyFocus(box, key); code != statusOK {
 		return code
 	}
 	s.recordAnchor(key, box)
