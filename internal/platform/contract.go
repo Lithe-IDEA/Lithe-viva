@@ -92,6 +92,11 @@ type Config struct {
 	// scrollbar drawn to the frame answers the press to the scrollbar rather than
 	// resizing the window. Nil means no control takes an edge.
 	EdgeClaimAt func(x, y float32) bool
+	// MaxButtonAt says whether a window point in logical pixels is on the
+	// maximize button the application draws, for places that ask the window
+	// where its maximize button is (Windows' snap layouts). Nil uses the
+	// built-in layout (see MaximizeButtonAt).
+	MaxButtonAt func(x, y, width, strip float32) bool
 	OnResize    ResizeHandler
 	// OnFrameChange, when set, runs on the window thread after the window's
 	// content rectangle moved or changed size on screen. It receives the same
@@ -370,6 +375,10 @@ var ErrAlwaysOnTopUnsupported = errors.New("platform: always-on-top is unsupport
 
 // ErrWindowDecorationUnsupported means the host cannot change native decorations.
 var ErrWindowDecorationUnsupported = errors.New("platform: live window decorations are unsupported")
+
+// ErrWindowMoveUnsupported means the host cannot start an interactive move or
+// resize of a window.
+var ErrWindowMoveUnsupported = errors.New("platform: interactive window move is unsupported")
 
 // ErrWindowSizeUnsupported means this window kind cannot be resized by the
 // application.
