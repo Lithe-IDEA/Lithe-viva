@@ -55,6 +55,9 @@ type paintScope struct {
 	opacity      float32
 	ops          int
 	pathCommands int
+	gridLines    uint32
+	gridRuns     uint32
+	gridItems    map[uint64]bool
 	textBytes    int
 	clips        int
 }
@@ -274,7 +277,9 @@ func (i *Instance) invokeDraw(node drawValues, dc *ui.DrawContext) {
 	info.Opacity = dc.Opacity
 	if dc.Canvas.HasClock() {
 		info.Flags |= paintFlagHasClock
-		info.NowNs = int64(dc.Canvas.Now())
+		// The timestamp is metadata. Only an explicit frame request or
+		// animation should make an otherwise static slot depend on time.
+		info.NowNs = int64(dc.Canvas.ClockSnapshot())
 	}
 	if dc.Canvas.ReduceMotion() {
 		info.Flags |= paintFlagReduceMotion
