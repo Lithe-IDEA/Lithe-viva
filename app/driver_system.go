@@ -91,7 +91,7 @@ var driverSystems struct {
 func driverClipboardText() (string, error, bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return "", nil, false
+		return hostedRead(func(services *HostedServices) func() (string, error) { return services.ClipboardText })
 	}
 	return system.driver.clipboard, nil, true
 }
@@ -99,7 +99,7 @@ func driverClipboardText() (string, error, bool) {
 func driverSetClipboardText(value string) (error, bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return nil, false
+		return hostedWrite(func(services *HostedServices) func(string) error { return services.SetClipboardText }, value)
 	}
 	system.driver.SetClipboard(value)
 	return nil, true
@@ -162,7 +162,7 @@ func (driver *Driver) ClipboardHTML() string { return driver.system.clipboardHTM
 func driverSetClipboardFiles(paths []string) (error, bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return nil, false
+		return hostedWrite(func(services *HostedServices) func([]string) error { return services.SetClipboardFiles }, paths)
 	}
 	system.driver.SetClipboardFiles(paths)
 	return nil, true
@@ -175,7 +175,7 @@ func driverSetClipboardFiles(paths []string) (error, bool) {
 func driverSetClipboardImage(png []byte) (error, bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return nil, false
+		return hostedWrite(func(services *HostedServices) func([]byte) error { return services.SetClipboardImage }, png)
 	}
 	return system.driver.SetClipboardImage(png), true
 }
@@ -186,7 +186,7 @@ func driverSetClipboardImage(png []byte) (error, bool) {
 func driverStartFileDrag(paths []string, allowed platform.DragEffect) (error, bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return nil, false
+		return ErrUnsupported, hostedServices.Load() != nil // a drag starts from the showing window
 	}
 	taken := platform.DragEffectOf(allowed, platform.DragEffect(platform.DropEffect(true, uint32(allowed))))
 	system.dragFiles, system.dragAllowed, system.dragTaken = append([]string(nil), paths...), allowed, taken
@@ -199,7 +199,7 @@ func driverStartFileDrag(paths []string, allowed platform.DragEffect) (error, bo
 func driverStartFilePromiseDrag(files []FilePromise) (error, bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return nil, false
+		return ErrUnsupported, hostedServices.Load() != nil // a drag starts from the showing window
 	}
 	system.dragPromises = append([]FilePromise(nil), files...)
 	return nil, true
@@ -229,7 +229,14 @@ func (driver *Driver) DraggedFiles() ([]string, FileDragEffect) {
 func driverSetClipboardHTML(html, alt string) (error, bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return nil, false
+		services := hostedServices.Load()
+		if services == nil {
+			return nil, false
+		}
+		if services.SetClipboardHTML == nil {
+			return ErrUnsupported, true
+		}
+		return services.SetClipboardHTML(html, alt), true
 	}
 	system.driver.SetClipboardHTML(html, alt)
 	return nil, true
@@ -500,7 +507,7 @@ func driverOpenPath(path string) (error, bool) {
 func driverAddRecentDocument(path string) (error, bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		if nonNativeSystemUsed.Load() {
+		if nonNativeSystemUsed.Load() && hostedServices.Load() == nil {
 			return fmt.Errorf("app: recent documents need an active headless driver: %w", ErrUnsupported), true
 		}
 		return nil, false
@@ -521,7 +528,7 @@ func (driver *Driver) LastRecentDocument() (string, bool) {
 
 func driverRevealPath(path string) (error, bool) {
 	if activeDriverSystem.Load() == nil {
-		if nonNativeSystemUsed.Load() {
+		if nonNativeSystemUsed.Load() && hostedServices.Load() == nil {
 			return fmt.Errorf("app: reveal needs an active headless driver: %w", ErrUnsupported), true
 		}
 		return nil, false
@@ -564,7 +571,7 @@ func driverOpenInBrowser(path string) (error, bool) {
 func driverOpenFiles(options OpenFileOptions) ([]string, error, bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return nil, nil, false
+		return hostedChoose(func(services *HostedServices) func(OpenFileOptions) ([]string, error) { return services.OpenFiles }, options)
 	}
 	paths, err := system.driver.openFiles(options)
 	return paths, err, true
@@ -573,7 +580,9 @@ func driverOpenFiles(options OpenFileOptions) ([]string, error, bool) {
 func driverOpenDirectories(options OpenDirectoryOptions) ([]string, error, bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return nil, nil, false
+		return hostedChoose(func(services *HostedServices) func(OpenDirectoryOptions) ([]string, error) {
+			return services.OpenDirectories
+		}, options)
 	}
 	paths, err := system.driver.openDirectories(options)
 	return paths, err, true
@@ -582,7 +591,7 @@ func driverOpenDirectories(options OpenDirectoryOptions) ([]string, error, bool)
 func driverSaveFile(options SaveFileOptions) (string, error, bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return "", nil, false
+		return hostedChoose(func(services *HostedServices) func(SaveFileOptions) (string, error) { return services.SaveFile }, options)
 	}
 	path, err := system.driver.saveFile(options)
 	return path, err, true
@@ -591,7 +600,8 @@ func driverSaveFile(options SaveFileOptions) (string, error, bool) {
 func driverSaveFileWithCheckbox(options SaveFileOptions, checkbox SaveFileCheckbox) (SaveFileSelection, error, bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return SaveFileSelection{}, nil, false
+		// The panel belongs to another process's window, which offers no checkbox.
+		return SaveFileSelection{}, ErrUnsupported, hostedServices.Load() != nil
 	}
 	result, err := system.driver.saveFileWithCheckbox(options, checkbox)
 	return result, err, true
@@ -636,6 +646,9 @@ func (driver *Driver) unregisterSystem() {
 }
 
 func (driver *Driver) activateSystem() {
+	if driver.hosted {
+		return
+	}
 	activeDriverSystem.Store(&driver.system)
 }
 
@@ -809,7 +822,7 @@ func (driver *Driver) takeSaveFileResponse(options SaveFileOptions) driverSaveFi
 func driverClipboardImage() (png []byte, err error, handled bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return nil, nil, false
+		return hostedRead(func(services *HostedServices) func() ([]byte, error) { return services.ClipboardImage })
 	}
 	if len(system.clipboardImage) == 0 {
 		return nil, ErrNoImage, true
@@ -850,7 +863,7 @@ func (driver *Driver) ClipboardImage() []byte { return driver.system.clipboardIm
 func driverClipboardFiles() (paths []string, err error, handled bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return nil, nil, false
+		return hostedRead(func(services *HostedServices) func() ([]string, error) { return services.ClipboardFiles })
 	}
 	if len(system.clipboardFiles) == 0 {
 		return nil, ErrNoFiles, true
