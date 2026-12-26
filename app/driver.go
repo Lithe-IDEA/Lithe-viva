@@ -303,14 +303,18 @@ func (driver *Driver) Wakes() <-chan struct{} { return driver.wakeSent }
 // its next loop turn: OnWake runs, then the application repaints. Every input
 // method pumps first, so state published by another goroutine is visible to the
 // event that follows.
-func (driver *Driver) Pump() error {
+func (driver *Driver) Pump() error { return driver.pump(0) }
+
+// A due frame and a pending wake share one paint. Keep both reasons so a
+// timer cannot reuse the last declaration over an application update.
+func (driver *Driver) pump(reasons frametrace.Reason) error {
 	driver.activateSystem()
-	if !driver.wake.Swap(false) {
+	if driver.wake.Swap(false) {
+		if invalidator := driver.config.Invalidator; invalidator != nil {
+			reasons |= invalidator.waker.Redrawing()
+		}
+	} else if reasons == 0 {
 		return nil
-	}
-	var reasons frametrace.Reason
-	if invalidator := driver.config.Invalidator; invalidator != nil {
-		reasons = invalidator.waker.Redrawing()
 	}
 	return driver.redraw(reasons)
 }
