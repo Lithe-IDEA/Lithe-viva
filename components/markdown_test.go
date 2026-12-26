@@ -73,6 +73,13 @@ func TestMarkdownCodeBlockLayout(t *testing.T) {
 	if view.rowSpans[0].line != 1 || view.rowSpans[1].line != 0 || !strings.HasPrefix(view.PlainText(), text) {
 		t.Fatal(view.PlainText())
 	}
+	var grown, want MarkdownView
+	grown.Layout(markdownCanvas(), MarkdownStyle{}, doc, 100)
+	grown.LayoutAppend(markdownCanvas(), style, doc, 100)
+	want.Layout(markdownCanvas(), style, doc, 100)
+	if !sameLayout(&grown, &want) {
+		t.Fatal("LayoutAppend with CodeBlock differs from Layout")
+	}
 }
 
 func TestMarkdownSelectionRangeClampsAndOrders(t *testing.T) {

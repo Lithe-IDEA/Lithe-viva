@@ -205,8 +205,8 @@ type MarkdownCode struct {
 	ContentWidth float32
 	Block        int // index in Document.Blocks for a customized code block
 	cell, size   float32
-	Bounds gfx.Rect // relative to the origin the document is painted at
-	Text   string
+	Bounds       gfx.Rect // relative to the origin the document is painted at
+	Text         string
 }
 
 // MarkdownPaint says where and how to paint a MarkdownView.
@@ -418,7 +418,7 @@ func (m *mdMark) holds(doc *markdown.Document) bool {
 // the style, the width or the blocks up to a mark are not what they were.
 func (v *MarkdownView) resumeFor(canvas *gfx.Canvas, style MarkdownStyle, doc *markdown.Document, width float32) *mdMark {
 	r := &v.resume
-	if !r.valid || r.width != width || r.size != style.Size || r.lineHeight != style.LineHeight ||
+	if !r.valid || style.CodeBlock != nil || r.width != width || r.size != style.Size || r.lineHeight != style.LineHeight ||
 		r.headingAlign != style.HeadingAlign || r.fillTables != style.FillTables || r.monoFace != style.MonoFace || r.codeInset != style.CodeInset ||
 		r.bodyFace != style.Face || r.codeSize != style.CodeSize || r.inlinePadX != style.InlineCodePadX || r.inlinePadY != style.InlineCodePadY ||
 		r.codePadX != style.CodePadX || r.codePadY != style.CodePadY || r.decorate != (style.DecorateSpan != nil) ||
@@ -1088,7 +1088,9 @@ func (l *mdLayout) code(b *markdown.Block, x, width, y float32, from int, top fl
 	if opts.FirstLine > 0 && !opts.Folded {
 		gutter = float32(len(strconv.Itoa(opts.FirstLine+strings.Count(b.Text, "\n")))+2) * cell
 	}
-	code.Body = gfx.Rect{X: x + style.codePadX() + gutter, Y: y, Width: max(width-2*style.codePadX()-style.CodeInset-gutter, 0)}
+	// Body starts at the block's first line even when resuming mid-block.
+	bodyY := top + style.codePadY() + max(opts.HeaderHeight, 0)
+	code.Body = gfx.Rect{X: x + style.codePadX() + gutter, Y: bodyY, Width: max(width-2*style.codePadX()-style.CodeInset-gutter, 0)}
 	cols := max(int(code.Body.Width/cell), 4)
 	at := from
 	text := b.Text[from:]
