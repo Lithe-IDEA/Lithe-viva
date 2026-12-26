@@ -67,14 +67,13 @@ func (hosted *HostedDriver) Transitioning() bool { return hosted.driver.Transiti
 func (hosted *HostedDriver) Tick(now time.Duration) error {
 	driver := hosted.driver
 	driver.now = max(driver.now, now)
+	var reasons frametrace.Reason
 	if driver.animating && driver.now >= driver.frameDue {
 		driver.animating = false
-		reasons := driver.frameReasons
+		reasons = driver.frameReasons
 		driver.frameReasons = 0
-		driver.wake.Store(false)
-		return driver.redraw(reasons)
 	}
-	return driver.Pump()
+	return driver.pump(reasons)
 }
 
 // Resize changes the content size and the display scale, zero keeping the scale.
