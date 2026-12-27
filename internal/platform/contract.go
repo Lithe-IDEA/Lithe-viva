@@ -78,8 +78,9 @@ type Config struct {
 	// its system border, which composites against what is behind the window;
 	// macOS draws a one-point border just inside the content edge. A color that
 	// matches the window's own edge makes either border continuous. Nil uses
-	// ClearColor. A non-opaque color leaves the Windows system border and draws
-	// no macOS border. Adapters without a border ignore it.
+	// ClearColor on Windows and draws no border on macOS. A non-opaque color
+	// leaves the Windows system border and draws no macOS border. Adapters
+	// without a border ignore it.
 	WindowBorderColor func() Color
 	WindowMaterials
 	Rectangles    []render.Rectangle

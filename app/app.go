@@ -148,9 +148,10 @@ type Config struct {
 	OnTransparentChange func(active bool)
 	// WindowBorderColor is read on the window thread at every paint. Windows 11
 	// uses it for the system border around a custom-titlebar window; macOS draws
-	// a one-point border just inside the content edge. Nil uses ClearColor. A
-	// transparent color leaves the system's border on Windows and draws no
-	// border on macOS. Other platforms ignore it.
+	// a one-point border just inside the content edge. Nil uses ClearColor on
+	// Windows and draws no border on macOS. A transparent color leaves the
+	// system's border on Windows and draws no border on macOS. Other platforms
+	// ignore it.
 	WindowBorderColor func() Color
 	// WindowBackdrop is read on the window thread after each paint. Windows
 	// 11 22H2+ supports all materials; Windows 10 1809 through 11 21H2 supports
