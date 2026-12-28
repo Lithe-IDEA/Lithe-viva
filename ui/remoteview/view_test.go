@@ -467,6 +467,28 @@ func TestRemoteTextInput(t *testing.T) {
 	f.expect("Note: one|二the quick brown fox")
 }
 
+// press types text as a keyboard does: a window offers each printable key as a shortcut
+// first, and only one that nobody takes is typed. Session.Type leaves the offer out.
+func (f *fixture) press(text string) {
+	f.t.Helper()
+	for _, key := range text {
+		taken, err := f.session.Driver().ShortcutChord(0, key)
+		f.must(err)
+		if !taken {
+			f.must(f.session.Type(string(key)))
+		}
+	}
+}
+
+func TestKeysTypeInARemoteField(t *testing.T) {
+	f := open(t, 520, 640, "sample")[0]
+	f.click("Name")
+	f.settle()
+	f.must(f.session.Keys(command("A")))
+	f.press("a1 +-/@#$")
+	f.expect("Typed: a1 +-/@#$")
+}
+
 func TestRemotePopupLeavesItsRegion(t *testing.T) {
 	f := open(t, 620, 640, "region")[0]
 	f.click("More")
