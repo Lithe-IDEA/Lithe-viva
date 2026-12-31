@@ -63,6 +63,9 @@ func (d *Document) inline(s string, style Style, link string, depth int) {
 			i += n
 			continue
 		case '<':
+			if d.preserveHTML {
+				break
+			}
 			if strings.HasPrefix(s[i:], "<!--") {
 				flush(i)
 				if end := d.commentEnd(s, i); end > 0 {
