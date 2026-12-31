@@ -26,6 +26,8 @@ var (
 	ErrNoDriverResponse = errors.New("app: no driver response queued")
 )
 
+// Cursor selects a pointer shape. The headless cursor command reports these
+// numbers, so append new values and keep them in gfx.PointerCursor order.
 type Cursor uint8
 
 const (
@@ -47,6 +49,9 @@ const (
 	// CursorImage is a picture the application supplies; see SetCursorImage. SetCursor
 	// refuses it, since a shape alone does not say which picture.
 	CursorImage
+	// CursorGrab is the open hand shown while hovering over something that can
+	// be grabbed.
+	CursorGrab
 )
 
 type SystemSound uint8
@@ -65,9 +70,11 @@ type FileFilter struct {
 }
 
 type OpenFileOptions struct {
-	Title         string
-	Filters       []FileFilter
-	AllowMultiple bool
+	Title string
+	// InitialDirectory is the starting folder. Empty uses the platform default.
+	InitialDirectory string
+	Filters          []FileFilter
+	AllowMultiple    bool
 	// ShowHiddenFiles offers normally hidden files for selection. Only the
 	// macOS panel hides them by default; the other targets leave this to the
 	// desktop.
@@ -89,6 +96,11 @@ type SaveFileOptions struct {
 	SuggestedName    string
 	DefaultExtension string
 	Filters          []FileFilter
+	// ApplicationHandlesOverwrite asks Windows to leave overwrite confirmation
+	// to the caller of SaveFile or SaveFileWithCheckbox. The caller must check
+	// the returned path before writing. SaveFileAsync and other platforms
+	// keep their usual confirmation behavior.
+	ApplicationHandlesOverwrite bool
 }
 
 // SaveFileCheckbox describes the single boolean choice offered beside a native
@@ -152,17 +164,25 @@ func ClipboardText() (string, error) {
 func OnClipboardChange(notify func()) error { return nativeOnClipboardChange(notify) }
 
 func SetClipboardText(value string) error {
+	_, err := SetClipboardTextWithSequence(value)
+	return err
+}
+
+// SetClipboardTextWithSequence replaces the system clipboard with value and
+// returns the sequence identifying that write, or zero if it cannot be
+// determined or the write failed. Compare nonzero values with ClipboardSequence.
+func SetClipboardTextWithSequence(value string) (uint32, error) {
 	if strings.IndexByte(value, 0) >= 0 {
-		return fmt.Errorf("app: clipboard text contains NUL")
+		return 0, fmt.Errorf("app: clipboard text contains NUL")
 	}
-	if err, handled := driverSetClipboardText(value); handled {
-		return err
+	if sequence, err, handled := driverSetClipboardTextWithSequence(value); handled {
+		return sequence, err
 	}
-	return nativeSetClipboardText(value)
+	return nativeSetClipboardTextWithSequence(value)
 }
 
 func SetCursor(cursor Cursor) error {
-	if cursor > CursorHidden {
+	if cursor == CursorImage || cursor > CursorGrab {
 		return fmt.Errorf("app: invalid cursor %d", cursor)
 	}
 	return nativeSetCursor(cursor)

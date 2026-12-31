@@ -33,7 +33,7 @@ viva help package      # one command's flags
 - `VIVA_GO_DOWNLOAD=0` forbids downloading; viva then stops with instructions instead.
 - `VIVA_GO_MIRROR` is the download index to use instead of `https://go.dev/dl/`, for example `https://golang.google.cn/dl/`.
 
-The download goes through `HTTPS_PROXY` like any Go program. On macOS you still need the Xcode command-line tools, and on Linux the XCB and Vulkan libraries: those are system software viva cannot install for you, but `viva doctor` names what is missing and the command that fixes it.
+The download uses `HTTPS_PROXY` like any Go program. macOS requires the Xcode command-line tools. On Linux, `viva doctor` checks GTK 3 for native Wayland, XCB for X11 and the optional Vulkan loader.
 
 ### Pin viva to the project
 
@@ -70,9 +70,20 @@ out = "build"
 min_system = "12.0"            # the macOS the program is compiled for; default and floor 12.0
 category = "public.app-category.productivity"
 entitlements = "app.entitlements"   # optional: signed into the bundle with the hardened runtime
+
+[linux]
+comment = "Take notes"
+keywords = ["notes", "text"]
+
+[linux.locales.zh_CN]
+name = "笔记"
+comment = "记录笔记"
+keywords = ["笔记", "文本"]
 ```
 
 The file is decoded strictly. An unknown table or key, a duplicate or a value of the wrong type is an error that names the line, so a typo never changes what gets built. `[mac.dmg]` shapes the window the `.dmg` opens in: `background` (a PNG, tagged 144 dpi for a 2x picture; its size in points is the window's size), `icon_size`, and `app_position` / `applications_position` as `[x, y]` points from the window's top left to an icon's middle. Without it the image opens in a 540×380 window with a plain light ground and an arrow from the application to the Applications shortcut. There are also `[mac.info]` for extra `Info.plist` strings, `[windows]` (publisher, install scope, URL) and `[linux]` (menu category, comment, maintainer, Debian dependencies, Arch dependencies, keywords) for the installers.
+
+To translate the Linux application menu, add a `[linux.locales.<locale>]` table for each locale. Translate any subset of the fields. Keep the default `name` in `[app]` and the defaults for any translated `comment` or `keywords` in `[linux]`. The translations apply only to the `.desktop` file.
 
 ## Release builds
 
@@ -105,7 +116,7 @@ viva package --program ./notes-signed           # package an executable you buil
 | Windows | NSIS installer (needs `makensis`), or `.zip` |
 | Linux | `tar.gz` with an install script, `.deb`, or a `PKGBUILD` with its `.SRCINFO` for an Arch binary package |
 
-A `PKGBUILD` installs the program under `/opt/<name>-bin`, links it into `/usr/bin`, and installs the menu entry, icon and document types; it never builds anything, so it needs no Arch machine to write. The `tar.gz` is its source: by default makepkg looks for it beside the `PKGBUILD`, and `--pkgbuild-url` gives the address of the released archive instead (the `tar.gz::<url>` form, so the file keeps its name). Write each architecture into its own directory, as `PKGBUILD` is one file per directory. Set `[linux] arch_depends` for libraries the application needs beyond the XCB, Pango, Cairo and fontconfig packages every Viva application requires. The `.deb` and RPM recommend the cursor theme library and the Vulkan loader — pointers that follow the desktop's cursor theme and size, and GPU acceleration — and the PKGBUILD lists them as optdepends, installed on request.
+A `PKGBUILD` installs the program under `/opt/<name>-bin`, links it into `/usr/bin`, and installs the menu entry, icon and document types; it never builds anything, so it needs no Arch machine to write. The `tar.gz` is its source: by default makepkg looks for it beside the `PKGBUILD`, and `--pkgbuild-url` gives the address of the released archive instead (the `tar.gz::<url>` form, so the file keeps its name). Write each architecture into its own directory, as `PKGBUILD` is one file per directory. Set `[linux] arch_depends` for libraries the application needs beyond the GTK 3, XCB, Pango, Cairo and fontconfig packages Viva lists by default. The `.deb` and RPM recommend the cursor theme library and the Vulkan loader — pointers that follow the desktop's cursor theme and size, and GPU acceleration — and the PKGBUILD lists them as optdepends, installed on request.
 
 **Signing is optional.** With nothing configured nothing is signed: macOS blocks a downloaded bundle and Windows SmartScreen warns about the installer. `--program` exists so you can build, sign, and then package that exact executable yourself.
 

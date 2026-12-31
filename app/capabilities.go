@@ -94,8 +94,18 @@ const (
 	// WindowControlsStyle.Appearance has no effect there.
 	CapabilityWindowControls
 	// CapabilityDynamicWindowTransparency means Config.WindowTransparency
-	// can change the native window's composition without reopening it.
+	// can change the native window's composition without reopening it. macOS
+	// changes the layer and window opacity; Windows switches the clear between
+	// opaque and transparent on a DirectComposition surface.
 	CapabilityDynamicWindowTransparency
+	// CapabilitySchemeSettings means OpenSchemeSettings can open the system's
+	// settings page for choosing a custom URL scheme's default application. Only
+	// Windows offers one.
+	CapabilitySchemeSettings
+	// CapabilityWindowStartHidden means Config.StartHidden keeps a new ordinary
+	// window off screen, with no taskbar button and no foreground, until
+	// Window.Show puts it on screen. Only Windows honors it.
+	CapabilityWindowStartHidden
 )
 
 // Capabilities is a set of platform integrations.

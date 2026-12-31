@@ -2,6 +2,7 @@ package windows
 
 import (
 	"fmt"
+	"syscall"
 	"unsafe"
 
 	"github.com/vivaui/viva/internal/input"
@@ -17,7 +18,7 @@ const toUnicodeKeepState = 0x4 // do not change the keyboard state: a dead key s
 
 // keyIsDown reports whether a virtual key is held, as of the message being handled.
 func keyIsDown(vk uintptr) bool {
-	value, _, _ := getKeyState.Call(vk)
+	value, _, _ := syscall.SyscallN(getKeyState.Addr(), vk)
 	return value&0x8000 != 0
 }
 
@@ -60,7 +61,7 @@ func (state *windowState) offerShortcut(first, second uintptr, mods input.Modifi
 	// side; a composition flag left over from the suppressed text input must
 	// not block its shortcuts.
 	imeBlocksShortcut := state.imeComposing && !(state.textInput.Terminal && state.textInput.DisableIME)
-	if state.config.OnShortcut == nil || imeBlocksShortcut || altGrHeld() ||
+	if state.config.OnShortcut == nil || imeBlocksShortcut || (mods&input.ModifierAlt != 0 && altGrHeld()) ||
 		(normalizedKey(first) != input.KeyUnknown && normalizedKey(first) != input.KeySpace && normalizedKey(first) != input.KeyEnter) {
 		return false
 	}
@@ -84,6 +85,11 @@ func (state *windowState) offerShortcut(first, second uintptr, mods input.Modifi
 	if !platform.ShortcutCandidate(event) {
 		return false
 	}
+	// A handled shortcut never reaches keyDown. A terminal may still need
+	// the original console record to encode the chord in win32-input-mode.
+	event.Code = keyCode(first, second)
+	// AltGr was already excluded above.
+	event.Win32 = win32KeyRecord(first, second, 0, uint16(second), false)
 	frame, handled, err := state.config.OnShortcut(event)
 	state.frame(frame, err)
 	return handled || err != nil
@@ -129,12 +135,14 @@ func offerQueuedShortcut(event *message) (handled bool) {
 		state.shortcutOffered = false
 		return true
 	}
-	// A terminal owns its Alt chords just as an accelerator owns a shortcut.
-	// Consume them before TranslateMessage can enqueue WM_SYSCHAR: consuming
-	// WM_SYSKEYDOWN later in windowProc cannot retract that menu message.
-	// Keep AltGr and IME input on their normal character translation path.
-	if state.textEnabled && state.textInput.Terminal && !state.imeComposing &&
-		mods&input.ModifierAlt != 0 && mods&(input.ModifierControl|input.ModifierMeta) == 0 {
+	// Consume terminal chords before TranslateMessage can enqueue WM_SYSCHAR
+	// for Alt or WM_CHAR for Win. A raw terminal already gets the printable
+	// Win chord from keyDown, even when Win was down before it gained focus.
+	// Leave AltGr and IME input on their normal translation path.
+	alt := mods&input.ModifierAlt != 0 && mods&(input.ModifierControl|input.ModifierMeta) == 0
+	rawMeta := mods&input.ModifierMeta != 0 && mods&input.ModifierAlt == 0 &&
+		state.textInput.KeyReleases && printableKey(event.First)
+	if state.textEnabled && state.textInput.Terminal && !state.imeComposing && (alt || rawMeta) {
 		handled := false
 		if state.wantsKeyReleases() {
 			handled = state.keyDown(event.First, event.Second, mods)

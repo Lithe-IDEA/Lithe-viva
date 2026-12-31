@@ -1,5 +1,3 @@
-//go:build linux && vivagtk
-
 package linux
 
 import (
@@ -136,8 +134,13 @@ type gtkLibrary struct {
 	dragGetData       func(widget, context, target uintptr, time uint32)
 	dragFinish        func(context uintptr, success, del int32, time uint32)
 	dragStatus        func(context uintptr, action int32, time uint32)
+	dragBegin         func(widget, targets uintptr, actions, button int32, event uintptr, x, y int32) uintptr
+	dragCancel        func(context uintptr)
+	targetListNew     func(targets uintptr, count int32) uintptr
+	targetListUnref   func(list uintptr)
 	selectionData     func(data uintptr) uintptr
 	selectionLength   func(data uintptr) int32
+	selectionDataSet  func(data, target uintptr, format int32, bytes *byte, length int32)
 	atomIntern        func(name *byte, onlyIfExists int32) uintptr
 	imMulticontextNew func() uintptr
 	imSetClientWindow func(ctx, window uintptr)
@@ -151,23 +154,30 @@ type gtkLibrary struct {
 	imSetSurrounding  func(ctx uintptr, text *byte, length, cursor int32)
 
 	// GDK.
-	gdkDisplayDefault    func() uintptr
-	gdkDisplayPrimary    func(display uintptr) uintptr
-	gdkMonitorScale      func(monitor uintptr) int32
-	gdkMonitorWidthMM    func(monitor uintptr) int32
-	gdkMonitorHeightMM   func(monitor uintptr) int32
-	gdkScreenResolution  func(screen uintptr) float64
-	gdkEventSourceDevice func(event uintptr) uintptr
-	gdkDeviceSource      func(device uintptr) int32
-	gdkScreenDefault     func() uintptr
-	gdkDisplayName       func(display uintptr) *byte
-	gdkDisplaySeat       func(display uintptr) uintptr
-	gdkMonitorAtPoint    func(display uintptr, x, y int32) uintptr
-	gdkMonitorAtIndex    func(display uintptr, index int32) uintptr
-	gdkDisplayMonitors   func(display uintptr) int32
-	gdkDisplayMonitorAt  func(display, window uintptr) uintptr
-	gdkMonitorWorkarea   func(monitor uintptr, rect *[4]int32)
-	gdkMonitorGeometry   func(monitor uintptr, rect *[4]int32)
+	gdkDisplayDefault             func() uintptr
+	gdkDisplayPrimary             func(display uintptr) uintptr
+	gdkMonitorScale               func(monitor uintptr) int32
+	gdkMonitorWidthMM             func(monitor uintptr) int32
+	gdkMonitorHeightMM            func(monitor uintptr) int32
+	gdkScreenResolution           func(screen uintptr) float64
+	gdkEventSourceDevice          func(event uintptr) uintptr
+	gdkEventHandlerSet            func(handler, data, notify uintptr)
+	gdkEventCopy                  func(event uintptr) uintptr
+	gdkEventFree                  func(event uintptr)
+	gdkEventPut                   func(event uintptr)
+	gdkEventGetWindow             func(event uintptr) uintptr
+	gdkDragContextGetSourceWindow func(context uintptr) uintptr
+	gtkMainDoEvent                func(event uintptr)
+	gdkDeviceSource               func(device uintptr) int32
+	gdkScreenDefault              func() uintptr
+	gdkDisplayName                func(display uintptr) *byte
+	gdkDisplaySeat                func(display uintptr) uintptr
+	gdkMonitorAtPoint             func(display uintptr, x, y int32) uintptr
+	gdkMonitorAtIndex             func(display uintptr, index int32) uintptr
+	gdkDisplayMonitors            func(display uintptr) int32
+	gdkDisplayMonitorAt           func(display, window uintptr) uintptr
+	gdkMonitorWorkarea            func(monitor uintptr, rect *[4]int32)
+	gdkMonitorGeometry            func(monitor uintptr, rect *[4]int32)
 	// windowFullscreenMode is gdk_window_set_fullscreen_mode (GDK 3.8): nil when absent, which
 	// leaves the window unable to span monitors.
 	windowFullscreenMode func(window uintptr, mode int32)
@@ -187,9 +197,12 @@ type gtkLibrary struct {
 	gdkWindowScale       func(window uintptr) int32
 	gdkWindowState       func(window uintptr) uint32
 	gdkWindowSetOpaque   func(window, region uintptr)
-	gdkKeyvalToUnicode   func(keyval uint32) uint32
-	gdkKeymapDefault     func() uintptr
-	gdkKeymapEntries     func(keymap uintptr, keycode uint32, keys *uintptr, keyvals *uintptr, count *int32) int32
+	// gdkWaylandWindowAnnounceCSD tells GDK a Wayland window draws its own
+	// decorations; nil on GTK builds without the Wayland backend.
+	gdkWaylandWindowAnnounceCSD func(window uintptr)
+	gdkKeyvalToUnicode          func(keyval uint32) uint32
+	gdkKeymapDefault            func() uintptr
+	gdkKeymapEntries            func(keymap uintptr, keycode uint32, keys *uintptr, keyvals *uintptr, count *int32) int32
 	// gdkKeymapModifierState is nil where the installed GDK has no such
 	// function; nothing in the shell needs it but the lock keys it answers.
 	gdkKeymapModifierState func(keymap uintptr) uint32
@@ -446,8 +459,13 @@ func (g *gtkLibrary) bindAll() {
 	b(&g.dragGetData, "gtk_drag_get_data")
 	b(&g.dragFinish, "gtk_drag_finish")
 	b(&g.dragStatus, "gdk_drag_status")
+	b(&g.dragBegin, "gtk_drag_begin_with_coordinates")
+	b(&g.dragCancel, "gtk_drag_cancel")
+	b(&g.targetListNew, "gtk_target_list_new")
+	b(&g.targetListUnref, "gtk_target_list_unref")
 	b(&g.selectionData, "gtk_selection_data_get_data")
 	b(&g.selectionLength, "gtk_selection_data_get_length")
+	b(&g.selectionDataSet, "gtk_selection_data_set")
 	b(&g.atomIntern, "gdk_atom_intern")
 	b(&g.imMulticontextNew, "gtk_im_multicontext_new")
 	b(&g.imSetClientWindow, "gtk_im_context_set_client_window")
@@ -467,6 +485,13 @@ func (g *gtkLibrary) bindAll() {
 	b(&g.gdkMonitorHeightMM, "gdk_monitor_get_height_mm")
 	b(&g.gdkScreenResolution, "gdk_screen_get_resolution")
 	b(&g.gdkEventSourceDevice, "gdk_event_get_source_device")
+	b(&g.gdkEventHandlerSet, "gdk_event_handler_set")
+	b(&g.gdkEventCopy, "gdk_event_copy")
+	b(&g.gdkEventFree, "gdk_event_free")
+	b(&g.gdkEventPut, "gdk_event_put")
+	b(&g.gdkEventGetWindow, "gdk_event_get_window")
+	b(&g.gdkDragContextGetSourceWindow, "gdk_drag_context_get_source_window")
+	b(&g.gtkMainDoEvent, "gtk_main_do_event")
 	b(&g.gdkDeviceSource, "gdk_device_get_source")
 	b(&g.gdkScreenDefault, "gdk_screen_get_default")
 	b(&g.gdkDisplayName, "gdk_display_get_name")
@@ -494,6 +519,7 @@ func (g *gtkLibrary) bindAll() {
 	b(&g.gdkWindowScale, "gdk_window_get_scale_factor")
 	b(&g.gdkWindowState, "gdk_window_get_state")
 	b(&g.gdkWindowSetOpaque, "gdk_window_set_opaque_region")
+	g.lookup(&g.gdkWaylandWindowAnnounceCSD, "gdk_wayland_window_announce_csd")
 	b(&g.gdkKeyvalToUnicode, "gdk_keyval_to_unicode")
 	b(&g.gdkKeymapDefault, "gdk_keymap_get_default")
 	b(&g.gdkKeymapEntries, "gdk_keymap_get_entries_for_keycode")

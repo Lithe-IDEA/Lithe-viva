@@ -6,7 +6,7 @@ import (
 )
 
 var accordionComponent = Component{
-	ID: "accordion", Title: "Accordion", Category: "Disclosure", Summary: "由调用方持有展开状态的多段折叠内容。",
+	ID: "accordion", Title: "Accordion", Category: "Data Display", Summary: "由调用方持有展开状态的多段折叠内容。",
 	paint: (*State).paintAccordion, initialize: initializeAccordion,
 	Examples: []Example{
 		{ID: "default", Title: "常见问题", Description: "点击标题独立展开或收起内容。", Snippet: `items := tree.Sub(page, tree.Name("item"))
@@ -189,10 +189,8 @@ type accordionDemo struct {
 	noIconItems                  []ui.AccordionItem
 }
 
-var accordionDemos = map[*State]*accordionDemo{}
-
 func accordionDemoFor(state *State) *accordionDemo {
-	if demo := accordionDemos[state]; demo != nil {
+	if demo := state.models().accordion; demo != nil {
 		return demo
 	}
 	titles := [3]string{
@@ -235,7 +233,7 @@ func accordionDemoFor(state *State) *accordionDemo {
 		{Title: company, Content: func() { ui.Text(company) }, NoIcon: true},
 		{Title: "Introduce", Content: paragraph, NoIcon: true},
 	}
-	accordionDemos[state] = demo
+	state.models().accordion = demo
 	return demo
 }
 

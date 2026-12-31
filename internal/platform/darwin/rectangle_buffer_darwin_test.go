@@ -1,5 +1,3 @@
-//go:build darwin && !ios
-
 package darwin
 
 import (
@@ -19,7 +17,7 @@ func TestNativeRectangleBufferInFlightSync(t *testing.T) {
 	defer cancel()
 	executable := filepath.Join(t.TempDir(), "rectangle-buffer")
 	command := exec.CommandContext(ctx, "xcrun", "clang", "-fno-objc-arc", "-Werror",
-		"-Wno-deprecated-declarations", "testdata/rectangle_buffer.m", "-o", executable,
+		"-Wno-deprecated-declarations", "testdata/rectangle_buffer.m", "language_font.m", "-o", executable,
 		"-framework", "Cocoa", "-framework", "CoreText", "-framework", "Metal", "-framework", "QuartzCore", "-framework", "IOSurface")
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("compile native rectangle buffer test: %v\n%s", err, output)

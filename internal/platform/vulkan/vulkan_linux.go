@@ -53,11 +53,14 @@ const (
 	vkFenceSignaled                  = 1
 	vkFormatBGRA8                    = 44
 	vkColorSpaceSRGB                 = 0
-	vkSuccess                        = 0
-	vkSuboptimal                     = 1000001003
-	vkErrorOutOfDate                 = -1000001004
-	vkErrorInitializationFailed      = -3
-	vkErrorIncompatibleDriver        = -9
+	// maxSurfaceFormats bounds the list a driver may report for a surface.
+	// It is a guard against a damaged count, not a Vulkan limit.
+	maxSurfaceFormats           = 256
+	vkSuccess                   = 0
+	vkSuboptimal                = 1000001003
+	vkErrorOutOfDate            = -1000001004
+	vkErrorInitializationFailed = -3
+	vkErrorIncompatibleDriver   = -9
 	// vkPropertiesSize is sizeof(VkPhysicalDeviceProperties); deviceType is
 	// the 32-bit field at offset 16.
 	vkPropertiesSize             = 824
@@ -422,6 +425,7 @@ type Renderer struct {
 	// pixels, a scene is in logical pixels. Zero means 1.
 	scale                           float32
 	color                           platform.Color
+	transparent                     bool
 	rectangles                      []render.Rectangle
 	scene                           vulkanScene
 	text                            vulkanText
@@ -456,16 +460,17 @@ type Renderer struct {
 // these during the call, so one set in the renderer serves every call. A renderer is used
 // from one thread, and the commands that share a field never nest.
 type vulkanScratch struct {
-	clear       vkClearValue
-	begin       vkCommandBufferBeginInfo
-	renderBegin vkRenderPassBeginInfo
-	viewport    vkViewport
-	scissor     vkRect2D
-	cut         vkRect2D
-	offset      uint64
-	sceneFrame  [6]float32
-	textFrame   [8]float32
-	tint        [4]float32
+	clear        vkClearValue
+	begin        vkCommandBufferBeginInfo
+	renderBegin  vkRenderPassBeginInfo
+	viewport     vkViewport
+	scissor      vkRect2D
+	cut          vkRect2D
+	offset       uint64
+	vertexBuffer uintptr
+	sceneFrame   [6]float32
+	textFrame    [8]float32
+	tint         [4]float32
 	// mask is (label width, label height, corner radius, fade) for an image
 	// label's rounded corners and opacity, pushed with the text constants.
 	mask      [4]float32
@@ -558,7 +563,13 @@ type SurfaceSource struct {
 
 // Config is what a window's renderer is made from.
 type Config struct {
-	Surface SurfaceSource
+	// HardwareOnly declines software Vulkan at window creation, when the
+	// host can still choose another renderer. Recovery of an existing
+	// window can use any available presentation device.
+	HardwareOnly bool
+	// Transparent requires premultiplied alpha even without a frame margin.
+	Transparent bool
+	Surface     SurfaceSource
 	// Width and Height are the surface's size in device pixels; Scale is the
 	// display scale.
 	Width, Height uint32
@@ -583,7 +594,7 @@ func New(config Config) (*Renderer, error) {
 	if err != nil {
 		return nil, err
 	}
-	renderer := &Renderer{api: api, width: config.Width, height: config.Height, scale: config.Scale, color: config.Clear, source: config.Surface, newRasterizer: config.Rasterizer}
+	renderer := &Renderer{api: api, width: config.Width, height: config.Height, scale: config.Scale, color: config.Clear, transparent: config.Transparent, source: config.Surface, newRasterizer: config.Rasterizer}
 	renderer.frame.margin = config.FrameMargin
 	renderer.rectangles = append(renderer.rectangles, config.Rectangles...)
 	renderer.rectangleBatches = render.GroupBatches(renderer.rectangleBatches, renderer.rectangles)
@@ -592,14 +603,14 @@ func New(config Config) (*Renderer, error) {
 		return nil, err
 	}
 	renderer.compositingBatches = groupCompositingLayers(renderer.rectangleBatches, renderer.text.labels, renderer.text.order, renderer.compositingBatches)
-	if err := renderer.initialize(); err != nil {
+	if err := renderer.initialize(config.HardwareOnly); err != nil {
 		renderer.Close()
 		return nil, err
 	}
 	return renderer, nil
 }
 
-func (renderer *Renderer) initialize() error {
+func (renderer *Renderer) initialize(hardwareOnly bool) error {
 	shared, err := acquireWindowDevice(renderer.api, renderer.source.Extension)
 	if err != nil {
 		return err
@@ -610,7 +621,7 @@ func (renderer *Renderer) initialize() error {
 		return err
 	}
 	renderer.surface = surface
-	if err := shared.attach(renderer.surface); err != nil {
+	if err := shared.attach(renderer.surface, hardwareOnly); err != nil {
 		return err
 	}
 	renderer.adopt(shared)
@@ -643,7 +654,11 @@ func Bind(fn any, name string) error {
 	if _, err := loadVulkan(); err != nil {
 		return err
 	}
-	purego.RegisterLibFunc(fn, vulkanShared.library, name)
+	symbol, err := purego.Dlsym(vulkanShared.library, name)
+	if err != nil {
+		return noVulkan("the Vulkan loader lacks "+name, err)
+	}
+	purego.RegisterFunc(fn, symbol)
 	return nil
 }
 
@@ -671,7 +686,11 @@ func (renderer *Renderer) createSwapchain() (err error) {
 		if err := vkCheck(renderer.api.getSurfaceFormats(renderer.physical, renderer.surface, &formatCount, nil), "count surface formats"); err != nil {
 			return err
 		}
-		if formatCount == 0 || formatCount > 64 {
+		// The count is a driver report, not a protocol maximum. Mesa RADV on
+		// Wayland already lists 90 formats; 64 rejected that list and dropped
+		// the window onto the CPU renderer. The upper bound only refuses a
+		// damaged count that would allocate without limit.
+		if formatCount == 0 || formatCount > maxSurfaceFormats {
 			return fmt.Errorf("vulkan: Vulkan surface format count %d", formatCount)
 		}
 		formats := make([]vkSurfaceFormat, formatCount)
@@ -703,10 +722,13 @@ func (renderer *Renderer) createSwapchain() (err error) {
 	}
 	composite := uint32(vkCompositeOpaque)
 	renderer.frame.alpha = false
-	if renderer.frame.active() && capabilities.CompositeAlpha&vkCompositePreMultiplied != 0 {
-		// The margin of a window frame is transparent: the scene draws
-		// premultiplied colors.
-		composite, renderer.frame.alpha = vkCompositePreMultiplied, true
+	if renderer.transparent && capabilities.CompositeAlpha&vkCompositePreMultiplied == 0 {
+		// Let the Wayland presenter fall back to ARGB shared memory.
+		return fmt.Errorf("vulkan: transparent surface requires premultiplied alpha")
+	}
+	if (renderer.transparent || renderer.frame.active()) && capabilities.CompositeAlpha&vkCompositePreMultiplied != 0 {
+		composite = vkCompositePreMultiplied
+		renderer.frame.alpha = renderer.frame.active()
 	} else if capabilities.CompositeAlpha&composite == 0 {
 		composite = capabilities.CompositeAlpha & -capabilities.CompositeAlpha
 	}
@@ -881,6 +903,9 @@ func (renderer *Renderer) recordImage(index uint32, extent vkExtent2D) error {
 		renderer.frame.upload(renderer, extent.Width, extent.Height)
 	}
 	scratch.contentX, scratch.contentY = contentX, contentY
+	if err := renderer.text.beginRecord(renderer); err != nil {
+		return err
+	}
 	{
 		command := renderer.commands[index]
 		scratch.begin = vkCommandBufferBeginInfo{SType: vkStructureCommandBeginInfo}
@@ -1438,7 +1463,7 @@ func (renderer *Renderer) recoverDevice() error {
 		return fmt.Errorf("vulkan: only a window renderer can be rebuilt")
 	}
 	renderer.releaseDevice()
-	if err := renderer.initialize(); err != nil {
+	if err := renderer.initialize(false); err != nil {
 		return err
 	}
 	renderer.recoveries++

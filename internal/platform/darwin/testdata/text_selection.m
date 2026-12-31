@@ -85,7 +85,9 @@ viva_text_line *vivaShapedLineStyle(const unsigned char *utf8, size_t length, do
 viva_text_line *vivaShapedLineFace(const unsigned char *utf8, size_t length, double size, double weight, int italic, int face) { return viva_text_line_create_face(utf8, length, size, weight, italic, face); }
 int vivaShortcutEvent(uintptr_t handle, void *view, int key, int modifiers, int repeat, const unsigned char *utf8, size_t utf8Length) { return 0; }
 void vivaOpenURL(const char *url) {}
+void vivaOpenURLs(const char *urls, size_t length) {}
 void vivaOpenFile(const char *path) {}
+void vivaOpenFiles(const char *paths, size_t length) {}
 int vivaApplicationQuitRequested(void) { return 0; }
 int vivaApplicationReopenRequested(void) { return 0; }
 int vivaFileDropEvent(uintptr_t handle, void *view, int phase, double x, double y, const char *paths, size_t length) { return 0; }
@@ -979,6 +981,21 @@ int main(void) {
         assert(rawCount == 1 && rawKeys[0] == VIVA_KEY_ENTER);
         view->recordEdits = NO;
 
+        // Paging candidates need not change the marked text. A fallback Tab
+        // command must not replace it, and focus traversal resumes afterwards.
+        [view resetText:@"zhong"];
+        [view enableKeyCallbacks];
+        view->recordEdits = YES;
+        view->fakeMarkedMode = 1;
+        [view beginComposition];
+        rawCount = 0;
+        [view keyDown:keyEvent(@"\t", 0)];
+        [view doCommandBySelector:@selector(insertTab:)];
+        assert(rawCount == 0 && view->editEvents == 0 && [view composing]);
+        [view endComposition];
+        [view keyDown:keyEvent(@"\t", 0)];
+        assert(rawCount == 1 && rawKeys[0] == VIVA_KEY_TAB);
+
         // An input method's explicit Escape cancellation is one distinct event.
         // A non-empty update, no update, an ordinary empty mark, Unmark and a
         // commit are not cancellation, and duplicate callbacks from the same
@@ -1185,8 +1202,16 @@ int main(void) {
         assert(![view performKeyEquivalent:keyEvent(@"\t", NSEventModifierFlagShift)]);
         assert(![view performKeyEquivalent:keyEvent(@"\t", NSEventModifierFlagCommand)]);
         assert(![view performKeyEquivalent:keyEvent(@"\t", NSEventModifierFlagControl | NSEventModifierFlagCommand)]);
-        assert(![view performKeyEquivalent:keyEvent(@"a", NSEventModifierFlagControl)]);
-        assert(rawCount == 2);
+        // A Control chord is claimed before AppKit can match a main-menu key
+        // equivalent: the application gets it as a shortcut event first, and
+        // the terminal receives what the application declines.
+        assert([view performKeyEquivalent:controlC]);
+        assert(rawCount == 3 && rawKeys[2] == 0 && rawModifiers[2] == VIVA_MODIFIER_CONTROL &&
+            strcmp(rawText[2], "c") == 0);
+        // A Command chord still goes through AppKit's menus (Toggle Full Screen).
+        assert(![view performKeyEquivalent:keyEvent(@"f",
+            NSEventModifierFlagControl | NSEventModifierFlagCommand)]);
+        assert(rawCount == 3);
         rawCount = 0;
         [view beginComposition];
         assert(![view performKeyEquivalent:keyEvent(@"\t", NSEventModifierFlagControl)] && rawCount == 0);
@@ -1318,6 +1343,11 @@ int main(void) {
         [view keyDown:keyEvent(@"\r", 0)];
         assert(rawEventCount == 1 && rawEventKeys[0] == VIVA_KEY_ENTER);
         assert(view->editEvents == desktopEdits);
+        rawEventCount = 0;
+        unichar remoteBackspace = 0x7f;
+        [view keyDown:keyEvent([NSString stringWithCharacters:&remoteBackspace length:1], 0)];
+        assert(rawEventCount == 1 && rawEventKeys[0] == VIVA_KEY_BACKSPACE);
+        assert(view->editEvents == desktopEdits);
         // With the method back on, the same key reaches it again.
         [view setDisableIME:NO];
         rawEventCount = 0;
@@ -1328,6 +1358,81 @@ int main(void) {
         view->recordEdits = NO;
         view->recordingContext = nil;
         [method release];
+        // A masked secure field keeps the host input method off its keys too,
+        // but it is not a raw keyboard: Backspace and the other editing keys
+        // still reach its text editor as commands, while plain characters
+        // insert directly without a composition.
+        [view resetText:@"secret"];
+        [view setSecure:YES];
+        [view setDisableIME:YES];
+        [view enableKeyCallbacks];
+        RecordingInputContext *secureContext = [[RecordingInputContext alloc] init];
+        view->recordingContext = secureContext;
+        view->recordEdits = YES;
+        rawCount = 0;
+        rawEventCount = 0;
+        unichar secureBackspace = 0x7f;
+        [view keyDown:keyEvent([NSString stringWithCharacters:&secureBackspace length:1], 0)];
+        assert(rawCount == 0 && rawEventCount == 0);
+        assert(secureContext->handles == 0);
+        assert(view->editEvents == 1);
+        assert(view->lastKind == VIVA_TEXT_COMMAND_EVENT);
+        assert(view->lastCommand == VIVA_TEXT_DELETE_BACKWARD);
+        unichar secureForwardDelete = NSDeleteFunctionKey;
+        [view keyDown:keyEvent([NSString stringWithCharacters:&secureForwardDelete length:1], 0)];
+        assert(rawCount == 0 && rawEventCount == 0);
+        assert(secureContext->handles == 0);
+        assert(view->editEvents == 2 && view->lastCommand == VIVA_TEXT_DELETE_FORWARD);
+        unichar secureLeft = NSLeftArrowFunctionKey;
+        [view keyDown:keyEvent([NSString stringWithCharacters:&secureLeft length:1], 0)];
+        assert(rawCount == 0 && rawEventCount == 0);
+        assert(secureContext->handles == 0);
+        assert(view->editEvents == 3 && view->lastCommand == VIVA_TEXT_MOVE_LEFT);
+        [view keyDown:keyEvent(@"z", 0)];
+        assert(rawCount == 0 && rawEventCount == 0);
+        assert(secureContext->handles == 0);
+        assert(view->editEvents == 4);
+        assert(view->lastKind == VIVA_TEXT_INSERT);
+        assert([view->lastText isEqualToString:@"z"]);
+        [view keyDown:keyEvent([NSString stringWithCharacters:&secureBackspace length:1], NSEventModifierFlagOption)];
+        assert(view->editEvents == 5 && view->lastCommand == VIVA_TEXT_DELETE_WORD_BACKWARD);
+        assert(rawCount == 0 && rawEventCount == 0 && secureContext->handles == 0);
+        [view keyDown:keyEvent([NSString stringWithCharacters:&secureBackspace length:1], NSEventModifierFlagCommand)];
+        assert(view->editEvents == 6 && view->lastCommand == VIVA_TEXT_DELETE_TO_LINE_START);
+        assert(rawCount == 0 && rawEventCount == 0 && secureContext->handles == 0);
+        // Enter and Escape are still the application's keys in a single-line
+        // field rather than text commands.
+        rawCount = 0;
+        [view keyDown:keyEvent(@"\r", 0)];
+        assert(rawCount == 1 && rawKeys[0] == VIVA_KEY_ENTER);
+        assert(view->editEvents == 6);
+        rawCount = 0;
+        unichar secureEscape = 0x1b;
+        [view keyDown:keyEvent([NSString stringWithCharacters:&secureEscape length:1], 0)];
+        assert(rawCount == 1 && rawKeys[0] == VIVA_KEY_ESCAPE);
+        assert(view->editEvents == 6);
+        // A multi-line field edits Return as a text command, with the line
+        // break modifiers AppKit gives it.
+        rawCount = 0;
+        [view setMultiline:YES];
+        [view keyDown:keyEvent(@"\r", 0)];
+        assert(view->editEvents == 7 && view->lastCommand == VIVA_TEXT_INSERT_NEWLINE);
+        [view keyDown:keyEvent(@"\r", NSEventModifierFlagShift)];
+        assert(view->editEvents == 8 && view->lastCommand == VIVA_TEXT_INSERT_LINE_BREAK);
+        [view keyDown:keyEvent(@"\r", NSEventModifierFlagOption)];
+        assert(view->editEvents == 9 && view->lastCommand == VIVA_TEXT_INSERT_LINE_BREAK);
+        [view keyDown:keyEvent(@"\r", NSEventModifierFlagControl)];
+        assert(view->editEvents == 10 && view->lastCommand == VIVA_TEXT_INSERT_LINE_BREAK);
+        unichar secureBackspaceChar = 0x08;
+        [view keyDown:keyEvent([NSString stringWithCharacters:&secureBackspaceChar length:1], 0)];
+        assert(view->editEvents == 11 && view->lastCommand == VIVA_TEXT_DELETE_BACKWARD);
+        assert(rawCount == 0 && rawEventCount == 0 && secureContext->handles == 0);
+        view->recordingContext = nil;
+        [secureContext release];
+        view->recordEdits = NO;
+        [view setMultiline:NO];
+        [view setDisableIME:NO];
+        [view setSecure:NO];
 
         // No composition session opens for such a surface, and one that does not
         // ask for that still activates the input context.

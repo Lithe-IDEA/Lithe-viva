@@ -125,6 +125,9 @@ func (m *model) page() {
   &m.chosen` (a `ui.Selection`, held by `m.list.Key`) to let the user choose several: Primary-click toggles, Shift extends, Primary+A
   chooses all. `m.list.ScrollTo(row, ui.ListCenter)`, `ScrollIntoView`, `ScrollToEnd`, `Visible()` and `AtEnd()` move and read it; a
   row it has not measured is placed from the rows it has, so a scroll request settles over the few paints it asks for itself.
+  For rows that are not choices, a chat transcript or a log, set `m.list.Passive = true` before the list is first
+  declared: the rows get no option role, focus stop or selection (and `RowID` is zero), while controls inside them
+  keep their own input and semantics.
   `box.ClickModifiers()` and `box.DoubleClicked()` read how a click on any element came. Do not number rows or keep a selected
   index of your own. `row.Element` is a Row, so an icon, a name and a size lie side by side. `m.list.Header = func(i int) bool`
   makes some rows section headings: the heading of the section at the top stays there until the next pushes it away (give it a
@@ -145,13 +148,20 @@ func (m *model) page() {
 - To read or move a page's scroll area: `area := ui.Scroll().Grow(1)` then `area.ScrollState()` has `Offset`,
   `Content`, `Viewport`, `Max()`, `AtEnd()`, `Pinned()`, `Dragging()`, `ScrollTo(px)`, `ScrollToEnd()` and
   `Key(event, step)` for a pane the page gives the keyboard (also for the area a `ui.List` or `ui.Tree` returns);
-  ask for it in each paint and do not keep the pointer. `BarGeometry(bounds, barSize)` is the tracks and thumb for a
+  ask for it in each paint and do not keep the pointer. `DragContent(viewportID, event)` lets a mouse press on the
+  viewport pan it up and down, the way a transcript is grabbed: declare a stable hit behind the content and pass it
+  the page's pointer events, the release and the exit included; presses on text and controls inside stay theirs.
+  `ContentDragging()` says the content is held, and `Dragging()` includes it. `BarGeometry(bounds, barSize)` is the tracks and thumb for a
   scrollbar the page paints itself; `.ScrollbarValues(vertical, horizontal)` is the value assistive technology reads for them. The page gives the
   wheel to the area under the pointer (the innermost, or the next one out when that is at its end), so side-by-side
   columns and nested lists each scroll alone. `.Follow(true)` keeps a log or chat at its end until the user scrolls
   up (and again when they scroll back down; `.Follow(m.autoScroll)` makes it a switch); `Following()` says whether it is
   attached to the end now, `Prepend(delta)` keeps the reader's rows in place when content above changes, and `Pinned()` says the next
-  layout puts it at its end before `Offset` has caught up. `.Sideways()` scrolls left and right too (`OffsetX`,
+  layout puts it at its end before `Offset` has caught up.
+  Use `.SmoothWheel()` on a scroll area, list or tree to ease vertical mouse wheel steps.
+  Precise scrolling, keyboard navigation and scrollbar dragging stay direct. The offset used for
+  layout and hit testing follows the displayed rows. Reduced motion skips the transition.
+  `.Sideways()` scrolls left and right too (`OffsetX`,
   `ContentWidth`, `ViewportWidth`, `MaxX()` and `ScrollToX(px)`). `.MinContentWidth(px)` sets a minimum content width
   inside a sideways area's padding, even when it has no children: use it on a sideways List to keep its separate
   column headers scrollable when the list is empty; wider children still set the width. Do not combine a List's
@@ -163,12 +173,17 @@ func (m *model) page() {
   every bar that does not set its own, and `.Bars(components.ScrollBarStyle{Size, HoverSize, Inset, MinThumb})` /
   `PageConfig.BarStyle` override bar geometry. `.ScrollbarIDs(vertical, horizontal)` names the two bars with your own
   identities (by default they are named under the area's), and `.ScrollbarLabels(vertical, horizontal)` names
-  them to assistive technology.
+  them to assistive technology. `.ContentInset(gfx.Insets{...})` reserves space for floating/translucent bars
+  inside the scroll area while keeping the full-container clip so scrolled content passes underneath them; the
+  scroll range, scrollbar tracks, sticky headers and focus reveal all respect the unobscured viewport.
   An area a paint does not declare forgets its offset (a closed dialog, another tab).
 
 ### Menus, dialogs and popups
 
 - `.Tooltip("Delete")` on a control is the tip shown while the pointer rests on it (and its description).
+- `.AccessibleName("Stop sending, 1 of 3 sent")` overrides the accessible name of
+  a button or other element with its own `Hit`, leaving its visible text (for
+  example, `1/3`) alone. An empty name uses the control's usual name.
 - A menu of actions off a button: `ui.Menu(more, &m.menu, func(menu *ui.MenuItems) { if menu.Item("Rename").Clicked() { ... } })`;
   `menu.Item("Rename").ID()` is the row's identity, for anchoring a part or context menu; `menu.Separator()`,
   `menu.Label("Group")`, `.Destructive()`, `.Disabled(x)`. Choosing an item closes it.
@@ -181,6 +196,7 @@ func (m *model) page() {
   the page cannot declare.
 - `ui.Select(&m.size, choices, nil, ui.WithID(id))` names a control the application holds an identity for: a row's words can be its `LabelFor`, and the application's key and focus routing can target it.
 - `ui.TextField(&m.title, "Title", "", ui.MaxLength(80), ui.ShowCount())` caps a text control at 80 runes and shows "n/80" at the end of a `TextField` (it takes the place of an `Action`); `ui.MaxLength` also takes a `TextArea`. A model-kept `ui.Field` uses `Field.Restrict(accept, maxRunes)`.
+- `ui.SelectAllOnFocus()` on a `TextField` selects its whole value when the keyboard enters it — the press that enters it, a Tab, or an initial focus — before the frame that shows it, so a paste or typing replaces it; a press after that places the caret as usual, and drag, Shift-click, double click and input-method composition stay the field's own: `ui.TextField(&m.path, "Path", "", ui.SelectAllOnFocus())`. It is off by default and a `TextArea` ignores it.
 - `.Warning(m.port == "22")` on a `TextField` or `TextArea` paints the warning border (the theme's `Warning` color) for a value that needs a look but did not fail; a field marked `Invalid` keeps its destructive border over it. A model-kept `ui.Field` sets `Field.Warning`; `inputgroup.Group.Warning(bool)` does the same for a group.
 - `ui.Progress(m.done/m.total).Status(ui.StatusSuccess)` fills a progress bar in the theme's color for the outcome (success, warning or danger) instead of the primary one; it is the status vocabulary an alert and a tag use. `.Circle()` draws the progress as a ring that fills clockwise (64 across unless sized; `Indeterminate()` makes it a turning arc), `ui.Progress(m.done/m.total).Circle().Size(80, 80)`. `.Segments(5)` draws the bar as five separate segments with the first ones filled for the fraction, for work that comes in stages. `.Value("30%")` shows the figure at the end of a bar or in the middle of a ring (a danger adds an alert icon, a success in a ring becomes a check), and `.Pie().Size(16, 16)` draws the fraction as a pie-chart disc, a small mark for a row of text. `Box.Reveal(share)` shows the top share (0 to 1) of an element's height and clips the rest while its children keep their size, so a panel can open with motion: pass the progress of `canvas.Animate`. `ui.Accordion` with `state.Style = ui.AccordionPanel` is a bordered panel that does this (`Borderless`, `IconRight`, and per item `Disabled`, `Extra`, `NoIcon`).
 - `ui.Button("Connect").Loading(m.connecting).Clicked()` marks a button busy: a spinner takes the place of its icon (or stands before its label), the button keeps its look and delivers no press while it is on, so the work cannot start twice. `ui.Switch(&m.forwarding, "Forwarding").Loading(m.applying)` does the same for a switch: the spinner turns on the thumb and the bound value is not flipped while it is on. `.SwitchType(ui.SwitchTypeRound)` or `ui.SwitchTypeLine` changes the switch's shape (the default is the pill), `.SwitchText("ON", "OFF")` puts text in the track on the side away from the thumb (the track grows to hold it), and `.SwitchIcons(checked, unchecked)` draws an icon in the thumb.
@@ -312,6 +328,12 @@ func (m *model) page() {
   its function read changed; `ui.MemoOn(*item, func() { ... })` also compares a plain value, so pass the row (or a
   comparable key of what the function reads), not a counter you must remember to bump. Name either with `ui.Key` before
   it, or let it be named by its place.
+- Put a `ui.Memo` beside a long list, never around a whole `ui.Scroll` of many rows: a `Memo` paints everything inside
+  it, so the rows out of sight are painted too. A `ui.List` inside one is fine. A page of a few controls needs no `Memo`.
+- In a long `ui.Scroll`, give buttons and single-line texts a `Width` when the design has one: releases after v0.7.2
+  measure such a line only when it is drawn.
+- Use `crypto/*` for secrets (passwords, keys, tokens, signatures), not for a cache file name or an ordinary ID: it links a
+  32 MiB buffer that Windows charges to the process, and `hash/fnv`, `hash/crc32` or `math/rand/v2` do not.
 - Your own component is a function of the same shape: `func Card(title string, body func()) ui.Box`.
   Its own small state (whether it is open) is `open := ui.State[bool]("open")`, a `*bool` its handlers write and its
   controls bind (`ui.Switch(open, "Details")`); the application's state stays in the model.
@@ -467,7 +489,7 @@ func (m *model) page() {
 
 ### Text and icons
 
-- Text: `FontSize`, `Weight`, `Bold`, `Italic`, `Strike`, `Color`, `Highlight`, `Muted`, `Mono`, `MonoFace`, `TextCenter`, `TextEnd`, `TextDirection`, `LineHeight`;
+- Text: `FontSize`, `Weight`, `Bold`, `Italic`, `Strike`, `Color`, `Highlight`, `Muted`, `Mono`, `MonoFace`, `FontFace`, `TextCenter`, `TextEnd`, `TextDirection`, `LineHeight`;
   `Ellipsis()` keeps a Text to one line and ends it with … when it does not fit; `MaxLines(n)` lets a Text
   break into at most n lines (the last ends with …), `ui.Wrap(text)` into as many as the width needs. A
   paragraph its container does not stretch asks for its widest line, so a long URL or path runs out over the
@@ -485,7 +507,14 @@ func (m *model) page() {
   font and wraps it at that face's widths; a text is never slanted by a transform, so a font whose family has no
   italic face stays upright. `Strike()` draws a one-pixel line in the text's color through the middle of every line
   it breaks into, from its first glyph to its last, as Markdown does for ~~struck~~ text: it changes no width, so a
-  struck Text keeps the layout it had upright.
+  struck Text keeps the layout it had upright. `FontFace(face)` selects a local proportional font family or stack
+  (`gfx.FontFamily`, `gfx.FontStack`) for `Text`, `Wrap` and `Paragraph` without changing the interface font;
+  `Mono`/`MonoFace` wins when both are set.
+- Links inside prose (an address in a mail, a mention in a chat): keep the byte ranges as `[]ui.TextLink` (`ui.TextLink{From: a, To: b, Label: url}`) in
+  the model and declare `t := ui.Wrap(body).Links(m.links)` (also on `Text` and `Paragraph`); then `if i, ok := t.LinkClicked(); ok {
+  app.OpenURL(m.links[i].Label) }`. Each run is drawn in the primary color, underlined, takes the hand cursor, is a Tab stop
+  that Enter or Space follows and a link to assistive technology (Label is its description); a run that wraps is one link, and
+  the words stay selectable in a `TextSelectionArea`. Do not split a paragraph into `Text`s and buttons to make links.
 - A clipped row label can reveal in place on hover, without a popup or a new hit: keep an `overflowtext.Reveal` per label in the model and call
   `m.reveals[i].Label(name, overflowtext.Spec{Owner: tree.RowID(i), Background: rowColor, Height: tree.HeightOf(tree.Node(i), ui.PageTheme()), Fade: 12, Limit: 40})`
   inside a clipped pane. The row keeps its layout, hits and focus; `.Ellipsis().EllipsisTooltip(true)` stays for text that ellipsizes in its own box.
@@ -566,6 +595,8 @@ func (m *model) page() {
   ordinary `switch m.tab`. `Fit()` sizes horizontal tabs to their labels. `Line()` is the underlined variant (it draws 5 px under the strip), `Vertical()` stacks the tabs,
   and `TabIcons(func(i int) gfx.Icon)` puts an icon before each label without a second constructor. A strip too narrow for
   its labels adds `TabIconOnly()`: it paints the icons alone and keeps each label as the tab's accessible name and hint.
+  Use `RequestSelectedTabFocus()` when another action selects a tab and should hand keyboard focus to it. The request
+  applies once. A disabled strip or a strip without a selection leaves focus alone.
   `Choice`, `Tabs` and `Select` write the value in the declaration, so disable them with an `if`, not a chained
   `.Disabled`: `if !m.locked { if ui.Tabs(&m.tab, tabs, nil).Changed() { ... } }`. `Tabs` and `Select` also honor a
   chained `.Disabled` for input; `Choice` ignores it, so never rely on it there.
@@ -609,6 +640,9 @@ func (m *model) page() {
   or 160 in a row unless given a `Width`). A drag, a click on the track and the arrow keys all keep `Value` inside the range; the page
   routes the focused slider's keys, so no `Config.OnKey` is needed. `Changed()` is true in the one paint that delivers a user's change,
   so call it last in the chain. Do not draw a track from a `Slot` and `Progress` by hand.
+- Use `.SliderStyle(&m.look)` with a model-owned `ui.SliderStyle` to set `TrackHeight`, `ThumbSize`, `TrackColor`,
+  `ActiveColor`, `ThumbColor` and `ThumbBorder`. Zero fields keep the defaults. Horizontal `.Marks(m.marks)`
+  labels follow the thumb centers for the chosen size.
 
 ### Coordinates
 

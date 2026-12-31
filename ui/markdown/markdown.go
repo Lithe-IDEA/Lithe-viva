@@ -87,13 +87,25 @@ const (
 // methods to paint at the call site, and do not copy a State after View has
 // declared it.
 type State struct {
-	// Source is the Markdown text painted next. It is parsed when it changes.
+	// Source is the Markdown text painted next when Document is nil. It is parsed
+	// when it changes.
 	Source string
+	// Document, when non-nil, is laid out directly instead of parsing Source.
+	// Changing the Document pointer triggers a relayout; call [State.Relayout]
+	// after mutating a pre-built Document in place.
+	Document *markdown.Document
+	// ParseOptions configures link validation when Document is nil and Source is
+	// parsed. Because ParseOptions.AllowLink is a function value, changing it
+	// with the same Source cannot be observed by comparison, so call
+	// [State.Relayout] after changing ParseOptions.AllowLink, matching
+	// Style.DecorateSpan.
+	ParseOptions markdown.ParseOptions
 	// Style sizes the text. It is applied on the next layout; a change to Size,
-	// LineHeight, FillTables, MonoFace, CodeInset, InlineCodePadX/Y or CodePadX/Y
-	// re-lays the document out. A change to Highlight, Image or DecorateSpan
-	// cannot be observed by comparison, so call Relayout after replacing any of
-	// them when the source and width stay the same.
+	// Face, CodeSize, TabWidth, LineHeight, HeadingAlign, FillTables, MonoFace,
+	// CodeInset, InlineCodePadX/Y or CodePadX/Y re-lays the document out. A change
+	// between nil and non-nil HeadingBlock or BlockHidden also re-lays it out.
+	// Call Relayout after replacing an active layout callback or changing its
+	// result while the source and width stay the same.
 	Style Style
 	// Look colors the text. The zero value derives the look from the page's
 	// theme with components.MarkdownLookFor.
@@ -108,6 +120,12 @@ type State struct {
 	// is painted Offset pixels above the control's top and clipped to the
 	// control.
 	Offset float32
+	// AutoHeight sizes the view vertically to its laid-out document height at
+	// the width the page gives it, so a document placed in a column or scroll
+	// area takes its own height without an explicit Height. When false, the
+	// caller sizes the control (Height, Fill or the page's flow) and scrolls
+	// inside it with Offset.
+	AutoHeight bool
 
 	// Cursor sets the pointer cursor over the document body, not its links.
 	Cursor gfx.PointerCursor
@@ -128,9 +146,11 @@ type State struct {
 	doc          markdown.Document
 	handlers     ui.Handlers
 	drawFn       func(*ui.DrawContext)
+	auto         autoLayout
 	prepared     bool
 	parsed       bool
 	parsedSource string
+	allowLink    bool
 	layout       layoutKey
 	laidOut      bool
 	dirty        bool
@@ -139,19 +159,28 @@ type State struct {
 // layoutKey is the input that decides the document's layout, apart from the
 // parsed source and the callbacks whose function values cannot be compared.
 type layoutKey struct {
-	width                  float32
-	size, line, inset      float32
-	inlinePadX, inlinePadY float32
-	codePadX, codePadY     float32
-	fillTables             bool
-	face                   gfx.MonoFace
-	highlight, imageSet    bool
-	decorate               bool
+	doc                       *markdown.Document
+	width                     float32
+	size, codeSize            float32
+	line, inset               float32
+	inlinePadX, inlinePadY    float32
+	codePadX, codePadY        float32
+	tabWidth                  int
+	headingAlign              markdown.Align
+	fillTables                bool
+	bodyFace                  gfx.FontFace
+	face                      gfx.MonoFace
+	fontGeneration            uint32
+	highlight, imageSet       bool
+	codeImage                 bool
+	decorate                  bool
+	headingBlock, blockHidden bool
 }
 
-// View declares the Markdown document. Give it a height: the control lays the
-// document out to the width it is given, clips what does not fit, and leaves
-// the height to the caller (Height, Fill or the page's flow). label names the
+// View declares the Markdown document. By default the caller gives the control
+// a height (Height, Fill or the page's flow) and scrolls inside it with Offset.
+// When [State.AutoHeight] is true, the view sizes itself vertically to its
+// laid-out document height at the width the page gives it. label names the
 // control for assistive technology.
 func View(label string, state *State) ui.Box {
 	if state == nil {
@@ -159,7 +188,45 @@ func View(label string, state *State) ui.Box {
 	}
 	state.prepare()
 	state.handlers.Cursor = state.Cursor
+	if state.AutoHeight {
+		state.auto.state = state
+		return ui.CustomLayout(&state.auto).FillWidth().Children(func() {
+			ui.Control(label, &state.handlers).Draw(state.drawFn)
+		})
+	}
 	return ui.Control(label, &state.handlers).Draw(state.drawFn)
+}
+
+// autoLayout sizes an AutoHeight view to the document's height at the width
+// the page gives it.
+type autoLayout struct {
+	state *State
+}
+
+func (l *autoLayout) MeasureWidth(*ui.LayoutContext) float32 { return 0 }
+
+func (l *autoLayout) PlaceWidth(ctx *ui.LayoutContext, bounds ui.Rect) {
+	if bounds.Width > 0 {
+		l.state.ensureLayout(ctx.Frame.Canvas(), bounds.Width)
+	}
+	if ctx.Count() > 0 {
+		ctx.SetX(0, bounds.X)
+		ctx.SetWidth(0, bounds.Width)
+	}
+}
+
+func (l *autoLayout) MeasureHeight(ctx *ui.LayoutContext) float32 {
+	if ctx.ContentWidth() <= 0 {
+		return 0
+	}
+	return l.state.Height()
+}
+
+func (l *autoLayout) PlaceHeight(ctx *ui.LayoutContext, bounds ui.Rect) {
+	if ctx.Count() > 0 {
+		ctx.SetY(0, bounds.Y)
+		ctx.SetHeight(0, bounds.Height)
+	}
 }
 
 // Measure lays out the document without painting it and returns its height.
@@ -173,10 +240,18 @@ func (m *State) Measure(canvas *gfx.Canvas, width float32) float32 {
 }
 
 // Relayout lays the document out again on the next paint even when the source,
-// the style's sizing fields and the width are unchanged. Call it after the
-// answer of Style.Image changes or after replacing Style.Highlight,
-// Style.Image or Style.DecorateSpan with a different function.
-func (m *State) Relayout() { m.dirty = true }
+// the Document pointer, the style's sizing fields and the width are unchanged.
+// Call it after mutating a pre-built Document in place, replacing an active
+// Style callback or changing its answer (including HeadingBlock and BlockHidden),
+// or changing the answer of ParseOptions.AllowLink.
+// Changes to the link policy invalidate the cached Source even when a
+// pre-built Document is currently displayed.
+func (m *State) Relayout() {
+	if m.allowLink || m.ParseOptions.AllowLink != nil {
+		m.parsed = false
+	}
+	m.dirty = true
+}
 
 // Height is the height of the document as last laid out, which may be larger
 // than the control; use it to clamp Offset.
@@ -225,6 +300,7 @@ func (m *State) prepare() {
 		return
 	}
 	m.prepared = true
+	m.auto.state = m
 	m.handlers.Pointer = m.pointer
 	m.handlers.Key = m.key
 	m.handlers.Scroll = m.scroll
@@ -280,26 +356,42 @@ func (m *State) draw(d *ui.DrawContext) {
 	})
 }
 
-// ensureLayout parses a new source and lays the document out when its source,
-// style or width changed. Both caches belong to the wrapper, so a repaint with
-// the same input does no parse, no measurement and no allocation.
+// ensureLayout parses a new source (when Document is nil) and lays the document
+// out when its source, Document pointer, style or width changed. Both caches
+// belong to the wrapper, so a repaint with the same input does no parse, no
+// measurement and no allocation.
 func (m *State) ensureLayout(canvas *gfx.Canvas, width float32) {
-	if !m.parsed || m.Source != m.parsedSource {
-		m.doc.Parse(m.Source)
-		m.parsedSource = m.Source
-		m.parsed = true
-		m.dirty = true
+	doc := m.Document
+	if doc == nil {
+		allowLink := m.ParseOptions.AllowLink != nil
+		if !m.parsed || m.Source != m.parsedSource || m.allowLink != allowLink {
+			m.doc.ParseWithOptions(m.Source, m.ParseOptions)
+			m.parsedSource = m.Source
+			m.parsed = true
+			m.allowLink = allowLink
+			m.dirty = true
+		}
+		doc = &m.doc
+	}
+	var fontGeneration uint32
+	if canvas != nil {
+		fontGeneration = canvas.FontGeneration()
 	}
 	key := layoutKey{
-		width: width, size: m.Style.Size, line: m.Style.LineHeight,
-		inset: m.Style.CodeInset, inlinePadX: m.Style.InlineCodePadX, inlinePadY: m.Style.InlineCodePadY,
+		doc:   m.Document,
+		width: width, size: m.Style.Size, codeSize: m.Style.CodeSize,
+		line: m.Style.LineHeight, inset: m.Style.CodeInset,
+		inlinePadX: m.Style.InlineCodePadX, inlinePadY: m.Style.InlineCodePadY,
 		codePadX: m.Style.CodePadX, codePadY: m.Style.CodePadY,
-		fillTables: m.Style.FillTables, face: m.Style.MonoFace,
-		highlight: m.Style.Highlight != nil, imageSet: m.Style.Image != nil,
-		decorate: m.Style.DecorateSpan != nil,
+		tabWidth: m.Style.TabWidth, headingAlign: m.Style.HeadingAlign,
+		fillTables: m.Style.FillTables, bodyFace: m.Style.Face, face: m.Style.MonoFace,
+		fontGeneration: fontGeneration,
+		highlight:      m.Style.Highlight != nil, imageSet: m.Style.Image != nil, codeImage: m.Style.CodeImage != nil,
+		decorate:     m.Style.DecorateSpan != nil,
+		headingBlock: m.Style.HeadingBlock != nil, blockHidden: m.Style.BlockHidden != nil,
 	}
 	if m.dirty || !m.laidOut || key != m.layout {
-		m.View.Layout(canvas, m.Style, &m.doc, width)
+		m.View.Layout(canvas, m.Style, doc, width)
 		m.layout = key
 		m.laidOut = true
 		m.dirty = false

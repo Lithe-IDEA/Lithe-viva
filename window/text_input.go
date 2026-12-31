@@ -124,10 +124,23 @@ type TextInputContext struct {
 	Layer     uint16
 	Multiline bool
 	ReadOnly  bool
-	Secure    bool
+	// Secure is a masked password field. While it is set, the runtime keeps
+	// the host's input method off the field's native input, so keys are taken
+	// as the keyboard layout types them instead of being composed (see
+	// TextInput.DisableIME). Clearing Secure when the field is revealed gives
+	// the input method back.
+	Secure bool
 	// NavigationKeys reports a field that asked for Up, Down, PageUp and
 	// PageDown to be delivered to the application as raw gfx.KeyEvents.
 	NavigationKeys bool
+	// SelectAllOnFocus reports a field whose whole value the keyboard enters
+	// selected (see ui.SelectAllOnFocus): the runtime has already selected it
+	// when the provider is asked for the field, and the press that entered it
+	// kept that selection.
+	SelectAllOnFocus bool
+	// EnterRouting reports a field that asked for Return to be delivered to
+	// the application as a raw gfx.KeyEvent instead of inserting a line break.
+	EnterRouting bool
 	// Terminal reports a RoleTerminal hit. The native editor then is a
 	// preedit surface in the fixed-pitch font: it draws only the text being
 	// composed, with no caret or selection, and Bounds should be the cursor
@@ -218,9 +231,10 @@ type TextInput struct {
 	// input method's own switch hotkeys included, is the other machine's, so
 	// it composes with the input method over there. Text events still arrive
 	// if a method commits anyway, so a paste keeps working. Combine it with
-	// KeyReleases for a surface that shows another machine's desktop.
-	// Implemented on macOS and Windows; the Linux backend does not consult it
-	// yet.
+	// KeyReleases for a surface that shows another machine's desktop. A
+	// Secure field gets this while it is masked (TextInputContext.Secure), so
+	// a remote-desktop surface need not be the only one that asks for it.
+	// Implemented on macOS, Windows and Linux, and by app.Driver.
 	DisableIME bool
 	// NavigationKeys asks Up, Down, PageUp and PageDown to reach the
 	// application as raw gfx.KeyEvents while the field is focused, instead
@@ -232,6 +246,15 @@ type TextInput struct {
 	// Honored by the macOS text system and app.Driver; the other platform
 	// backends do not consult it yet.
 	NavigationKeys bool
+	// EnterRouting asks Return to reach the application as a raw gfx.KeyEvent
+	// while the field is focused, instead of inserting a line break: a
+	// completion popup open over the field takes it to choose a candidate.
+	// The field stays multi-line, so its layout, painting, paste folding and
+	// accessibility are unchanged, and an input method still owns Return
+	// while it composes. Defaults to the component's declaration (see
+	// TextInputContext.EnterRouting).
+	// Shift+Enter remains a line break.
+	EnterRouting bool
 	// Editor connects the native text service straight to a text.Editor: the
 	// runtime mirrors the editor into the platform and applies every native
 	// event to it, so State and OnEvent are ignored. Leave it nil to own the

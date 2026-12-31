@@ -1,5 +1,3 @@
-//go:build linux && vivagtk
-
 package linux
 
 import "fmt"

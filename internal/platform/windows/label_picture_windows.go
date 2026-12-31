@@ -11,6 +11,11 @@ import (
 
 const labelPictureIdleBudget = 8 * 1024 * 1024
 
+// labelPictureOverhead is what a texture and its view cost beside their pixels,
+// about 13 KiB each measured with WARP. A label's pixels are often a tenth of it, so
+// a budget of pixels alone let a counter keep thousands of pictures.
+const labelPictureOverhead = 16 * 1024
+
 type labelPictureKey struct {
 	value                                                 string
 	color                                                 platform.Color
@@ -104,14 +109,15 @@ func (cache *labelPictureCache) store(picture *labelPicture) {
 	}
 	picture.key.value = strings.Clone(picture.key.value)
 	picture.cache, picture.refs = cache, 1
-	picture.bytes = picture.width*picture.height*4 + len(picture.key.value) + int(unsafe.Sizeof(*picture)) + int(unsafe.Sizeof(picture.key))
+	picture.bytes = picture.width*picture.height*4 + len(picture.key.value) + int(unsafe.Sizeof(*picture)) + int(unsafe.Sizeof(picture.key)) + labelPictureOverhead
 	cache.entries[picture.key] = picture
 	cache.bytes += picture.bytes
 }
 
 func (renderer *renderer) pictureKey(label *labelTexture, scale float32, skip, width, height int) (labelPictureKey, bool) {
 	value := label.label
-	if renderer.noLabelPictures || value.Value == "" || value.Mono || len(value.Runs) != 0 || len(value.Bitmap) != 0 {
+	// Picture caching crops transparent margins, but quad UVs need the full source.
+	if renderer.noLabelPictures || value.HasQuad || value.Value == "" || value.Mono || len(value.Runs) != 0 || len(value.Bitmap) != 0 {
 		return labelPictureKey{}, false
 	}
 	key := labelPictureKey{
@@ -120,7 +126,7 @@ func (renderer *renderer) pictureKey(label *labelTexture, scale float32, skip, w
 		width: width, height: height, skip: skip, baseline: platform.TextBaseline(value, height, scale),
 		fontGeneration: value.FontGeneration, nativeGeneration: sharedEngine.FontGeneration(),
 		renderingGeneration: renderer.textGeneration,
-		allowLCD:            (renderer.window != 0 && !renderer.usesComposition()) || renderer.color.Alpha >= 1,
+		allowLCD:            renderer.allowClearType() && !value.HasQuad,
 	}
 	return key, key == key
 }

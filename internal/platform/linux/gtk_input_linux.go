@@ -1,5 +1,3 @@
-//go:build linux && vivagtk
-
 package linux
 
 import (
@@ -37,6 +35,36 @@ type gtkPointer struct {
 // gtkKeys is the keyboard state of a window.
 type gtkKeys struct {
 	down map[uint16]bool
+	// modifiers holds the modifier bit each key that is down sets, and level3
+	// the hardware keycodes of Level3-shift keys that are down right now. As
+	// on the XCB backend, the held key keeps the third level selected where a
+	// compositor leaves the level-3 modifier out of the event state, and a
+	// Level3-shift key is never mistaken for an ordinary Alt.
+	modifiers map[uint16]input.Modifiers
+	level3    map[uint16]bool
+}
+
+// level3Held reports whether a Level3-shift key is down.
+func (keys *gtkKeys) level3Held() bool { return len(keys.level3) > 0 }
+
+// holds reports whether another key that is down still sets bit.
+func (keys *gtkKeys) holds(bit input.Modifiers) bool {
+	if bit == 0 {
+		return false
+	}
+	for _, held := range keys.modifiers {
+		if held == bit {
+			return true
+		}
+	}
+	return false
+}
+
+// reset forgets every key that was down, as when the keyboard leaves the window.
+func (keys *gtkKeys) reset() {
+	clear(keys.down)
+	clear(keys.modifiers)
+	clear(keys.level3)
 }
 
 // handleEvent routes one GDK event of the window's widgets. The pointer events are the drawing
@@ -47,7 +75,12 @@ func (w *gtkWindow) handleEvent(widget, event uintptr) uintptr {
 	}
 	if w.wl != nil && w.wl.gdkWindow != 0 && *(*uintptr)(unsafe.Add(unsafePointer(event), 8)) == w.wl.gdkWindow {
 		switch eventType(event) {
-		case gdkMotionNotify, gdkEnterNotify, gdkLeaveNotify, gdkButtonPress, gdkButtonRelease, gdk2ButtonPress, gdk3ButtonPress, gdkScroll:
+		case gdkEnterNotify:
+			if (*gdkEventCrossing)(unsafePointer(event)).Mode == gdkCrossingUngrab {
+				w.endWaylandResizeGrab()
+			}
+			return 1
+		case gdkMotionNotify, gdkLeaveNotify, gdkButtonPress, gdkButtonRelease, gdk2ButtonPress, gdk3ButtonPress, gdkScroll:
 			return 1 // Viva's wl_pointer delivers this surface's pointer events.
 		}
 	}
@@ -59,6 +92,9 @@ func (w *gtkWindow) handleEvent(widget, event uintptr) uintptr {
 		return 1
 	case gdkEnterNotify:
 		e := (*gdkEventCrossing)(unsafePointer(event))
+		if e.Mode == gdkCrossingUngrab {
+			w.endWaylandResizeGrab()
+		}
 		if e.Mode != gdkCrossingGrab && e.Mode != gdkCrossingUngrab {
 			dx, dy := w.eventOffset(widget)
 			w.pointerMove(e.X+dx, e.Y+dy, e.XRoot, e.YRoot, e.State, e.Time)
@@ -71,6 +107,9 @@ func (w *gtkWindow) handleEvent(widget, event uintptr) uintptr {
 		}
 		return 0
 	case gdkButtonPress, gdkButtonRelease:
+		if eventType(event) == gdkButtonRelease {
+			w.endWaylandResizeGrab()
+		}
 		dx, dy := w.eventOffset(widget)
 		return w.pointerButton((*gdkEventButton)(unsafePointer(event)), dx, dy)
 	case gdk2ButtonPress, gdk3ButtonPress:
@@ -343,6 +382,7 @@ func (w *gtkWindow) frameDrag(e *gdkEventButton, x, y float32) bool {
 		// the sides and the bottom yield only to a control that keeps the edge
 		// for itself, such as a scrollbar drawn to the frame.
 		if edge := platform.EdgeAt(x, y, w.width, w.height, press == platform.PressControl, takesEdge); edge != platform.EdgeNone {
+			w.beginWaylandResize()
 			w.g.windowBeginResize(w.toplevel, gdkEdge(edge), 1, int32(e.XRoot), int32(e.YRoot), e.Time)
 			return true
 		}
@@ -451,7 +491,7 @@ func (w *gtkWindow) setKeyboard(focused bool) {
 		platform.NotifyAppearanceChanged()
 		return
 	}
-	clear(w.keys.down)
+	w.keys.reset()
 	if w.config.OnFocusLost != nil {
 		frame, err := w.config.OnFocusLost()
 		w.present(frame, err)
@@ -467,6 +507,9 @@ func (w *gtkWindow) stateChanged(e *gdkEventWindowState) {
 	if e.Changed&gdkWindowStateFullscreen != 0 {
 		fullscreen := e.New&gdkWindowStateFullscreen != 0
 		if w.observeFullscreen(fullscreen) {
+			if w.wl != nil {
+				w.wl.updateRegions(w, int32(w.width+0.5), int32(w.height+0.5))
+			}
 			// A redraw that follows the application's callback, or one the
 			// window asks for when there is none to run.
 			if w.config.OnFullscreen != nil {
@@ -551,8 +594,29 @@ func (w *gtkWindow) keyEvent(event uintptr) uintptr {
 	repeat := w.keys.down[e.HardwareKeycode]
 	w.keys.down[e.HardwareKeycode] = true
 	key := normalizedKeysym(e.Keyval)
-	modifiers := gdkModifiers(e.State)
-	keyEvent := platform.KeyEvent{Key: key, Modifiers: modifiers, Repeat: repeat}
+	// A Level3-shift key is named by its mapping row, not only by the symbol
+	// pressed: a layout can name the base column Alt_R and put ISO_Level3_Shift
+	// beside it, as on the XCB backend.
+	physicalLevel3 := key == input.KeyAltRight && w.level3Key(e.HardwareKeycode)
+	keysym := e.Keyval
+	if physicalLevel3 {
+		keysym = keysymLevel3
+	}
+	if bit := modifierBit(keysym, key); bit != 0 {
+		if w.keys.modifiers == nil {
+			w.keys.modifiers = map[uint16]input.Modifiers{}
+		}
+		w.keys.modifiers[e.HardwareKeycode] = bit
+	}
+	if keysym == keysymLevel3 {
+		if w.keys.level3 == nil {
+			w.keys.level3 = map[uint16]bool{}
+		}
+		w.keys.level3[e.HardwareKeycode] = true
+	}
+	level3 := e.State&gdkMod5Mask != 0 || w.keys.level3Held()
+	modifiers := w.eventModifiers(e.State, physicalLevel3, level3)
+	keyEvent := platform.KeyEvent{Key: key, Modifiers: modifiers, Repeat: repeat, AltGr: physicalLevel3 || !key.IsModifier() && level3}
 	if modifiers&(input.ModifierControl|input.ModifierMeta) != 0 {
 		// A chord is the same on every layout: Ctrl+C is the key that types c.
 		// Shift is one of its modifiers, so Ctrl+Shift+C still names the base
@@ -571,7 +635,9 @@ func (w *gtkWindow) keyEvent(event uintptr) uintptr {
 			if w.ime != nil && w.ime.filtering() {
 				w.ime.filter(event)
 			}
-			keyEvent.Modifiers |= key.Modifier()
+			if bit := modifierBit(keysym, key); bit != 0 {
+				keyEvent.Modifiers |= bit
+			}
 			w.deliverKey(keyEvent)
 			return 1
 		}
@@ -581,7 +647,10 @@ func (w *gtkWindow) keyEvent(event uintptr) uintptr {
 		if w.ime != nil && w.ime.filtering() {
 			w.ime.filter(event)
 		}
-		w.tapModifier(key, keyEvent.Modifiers|key.Modifier(), repeat, false, e.HardwareKeycode)
+		if bit := modifierBit(keysym, key); bit != 0 {
+			keyEvent.Modifiers |= bit
+		}
+		w.tapModifier(key, keyEvent.Modifiers, repeat, false, e.HardwareKeycode)
 		return 1
 	}
 	shortcutEvent := keyEvent
@@ -594,7 +663,7 @@ func (w *gtkWindow) keyEvent(event uintptr) uintptr {
 	composing := w.text != nil && w.text.state.Composing || w.ime != nil && w.ime.composing()
 	if w.config.OnShortcut != nil && platform.ShortcutCandidate(shortcutEvent) &&
 		shortcutEvent.Modifiers&(input.ModifierControl|input.ModifierMeta) != 0 &&
-		e.State&(1<<7) == 0 && !composing && !w.text.ownsChord(keyEvent) {
+		!level3 && !composing && !w.text.ownsChord(keyEvent) {
 		frame, handled, err := w.config.OnShortcut(shortcutEvent)
 		w.present(frame, err)
 		if handled {
@@ -605,7 +674,7 @@ func (w *gtkWindow) keyEvent(event uintptr) uintptr {
 	// and one it hands back arrives again as an ordinary key event.
 	plainShortcut := w.config.OnShortcut != nil && platform.ShortcutCandidate(shortcutEvent) &&
 		shortcutEvent.Modifiers&(input.ModifierControl|input.ModifierMeta) == 0 &&
-		e.State&(1<<7) == 0 && !composing && !w.text.ownsChord(keyEvent)
+		!level3 && !composing && !w.text.ownsChord(keyEvent)
 	if w.ime != nil && w.ime.filtering() {
 		if plainShortcut {
 			direct, _ := keysymRune(e.Keyval)
@@ -640,7 +709,10 @@ func (w *gtkWindow) tapModifier(key input.Key, modifiers input.Modifiers, repeat
 
 func (w *gtkWindow) keyRelease(e *gdkEventKey, event uintptr) {
 	pressed := w.keys.down[e.HardwareKeycode]
+	physicalLevel3 := w.keys.level3[e.HardwareKeycode]
 	delete(w.keys.down, e.HardwareKeycode)
+	delete(w.keys.modifiers, e.HardwareKeycode)
+	delete(w.keys.level3, e.HardwareKeycode)
 	if !pressed {
 		// The press never entered the key pipeline (a stale input-method target
 		// swallowed it, or focus loss cleared the pressed set). Passing the
@@ -648,8 +720,13 @@ func (w *gtkWindow) keyRelease(e *gdkEventKey, event uintptr) {
 		// terminal's KeyReleases a release with no matching press.
 		return
 	}
-	if key := normalizedKeysym(e.Keyval); key.IsModifier() && !w.wantsKeyReleases() {
-		w.tapModifier(key, gdkModifiers(e.State)&^key.Modifier(), false, true, e.HardwareKeycode)
+	key := normalizedKeysym(e.Keyval)
+	if physicalLevel3 {
+		key = input.KeyAltRight
+	}
+	level3 := e.State&gdkMod5Mask != 0 || w.keys.level3Held()
+	if key.IsModifier() && !w.wantsKeyReleases() {
+		w.tapModifier(key, w.eventModifiers(e.State, physicalLevel3, level3)&^key.Modifier(), false, true, e.HardwareKeycode)
 	}
 	if w.ime != nil && w.ime.filtering() && w.ime.filter(event) {
 		return
@@ -657,13 +734,27 @@ func (w *gtkWindow) keyRelease(e *gdkEventKey, event uintptr) {
 	if !w.wantsKeyReleases() || w.config.OnKey == nil {
 		return
 	}
-	key := normalizedKeysym(e.Keyval)
-	modifiers := gdkModifiers(e.State)
+	modifiers := w.eventModifiers(e.State, physicalLevel3, level3)
 	if key.IsModifier() {
 		modifiers &^= key.Modifier()
 	}
-	frame, err := w.config.OnKey(platform.KeyEvent{Key: key, Modifiers: modifiers, Release: true, Code: uint32(e.HardwareKeycode)})
+	frame, err := w.config.OnKey(platform.KeyEvent{Key: key, Modifiers: modifiers, Release: true, Code: uint32(e.HardwareKeycode), AltGr: physicalLevel3 || !key.IsModifier() && level3})
 	w.present(frame, err)
+}
+
+// eventModifiers translates GDK's modifier state for a key event. A Level3
+// shift the keymap names Mod1 or Control is a layout level, not a held Alt or
+// Control, and is dropped unless that modifier is physically down, as on the
+// XCB backend.
+func (w *gtkWindow) eventModifiers(state uint32, physicalLevel3, level3 bool) input.Modifiers {
+	modifiers := gdkModifiers(state)
+	if (level3 || physicalLevel3) && !w.keys.holds(input.ModifierAlt) {
+		modifiers &^= input.ModifierAlt
+	}
+	if (level3 || physicalLevel3) && !w.keys.holds(input.ModifierControl) {
+		modifiers &^= input.ModifierControl
+	}
+	return modifiers
 }
 
 // deliverKey hands a key to the focused text field, then to the application.
@@ -686,7 +777,11 @@ func (w *gtkWindow) deliverKey(keyEvent platform.KeyEvent) {
 // active (see xcbKeymap.shortcutText). A key no layout gives an ASCII character stands for what it
 // types.
 func (w *gtkWindow) shortcutText(e *gdkEventKey, shifted bool) string {
-	if e.Keyval >= 0x20 && e.Keyval <= 0x7e && shifted == (e.State&gdkShiftMask != 0) {
+	// A keyval at the third level is a character of its own, not the key's
+	// base character: AltGr+2 on a Spanish layout is "@" at level 3 while its
+	// key stands for "2".
+	if e.Keyval >= 0x20 && e.Keyval <= 0x7e && shifted == (e.State&gdkShiftMask != 0) &&
+		e.State&gdkMod5Mask == 0 && !w.keys.level3Held() {
 		return string(rune(e.Keyval))
 	}
 	var keys, keyvals uintptr
@@ -715,4 +810,26 @@ func (w *gtkWindow) shortcutText(e *gdkEventKey, shifted bool) string {
 		return string(r)
 	}
 	return ""
+}
+
+// level3Key reports whether keycode is a Level3-shift key in the keyboard
+// mapping, even where a layout names its base symbol Alt_R or Mode_switch, as
+// xcbKeymap.level3Key does.
+func (w *gtkWindow) level3Key(keycode uint16) bool {
+	if w.g == nil || w.g.gdkKeymapEntries == nil || w.g.gdkKeymapDefault == nil {
+		return false
+	}
+	var keys, keyvals uintptr
+	var count int32
+	if w.g.gdkKeymapEntries(w.g.gdkKeymapDefault(), uint32(keycode), &keys, &keyvals, &count) == 0 {
+		return false
+	}
+	defer w.g.gFree(keys)
+	defer w.g.gFree(keyvals)
+	for index := int32(0); index < count; index++ {
+		if *(*uint32)(unsafe.Add(unsafePointer(keyvals), uintptr(index)*4)) == keysymLevel3 {
+			return true
+		}
+	}
+	return false
 }

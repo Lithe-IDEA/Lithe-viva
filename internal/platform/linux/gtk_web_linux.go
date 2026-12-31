@@ -1,5 +1,3 @@
-//go:build linux && vivagtk
-
 package linux
 
 import (
@@ -1332,7 +1330,7 @@ func (w *gtkWindow) setNativeKeys(on bool) {
 	}
 	w.nativeKeys = on
 	if on {
-		clear(w.keys.down)
+		w.keys.reset()
 		if w.config.OnFocusLost != nil {
 			frame, err := w.config.OnFocusLost()
 			w.present(frame, err)

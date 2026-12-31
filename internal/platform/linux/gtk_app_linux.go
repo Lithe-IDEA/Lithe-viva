@@ -1,5 +1,3 @@
-//go:build linux && vivagtk
-
 package linux
 
 import (
@@ -62,6 +60,8 @@ type gtkApplication struct {
 	clipboardBytes               map[uintptr][]byte
 	clipboardGeneration          uintptr
 	clipboardWatch               gtkClipboardWatch
+	// sourceDrag is the one native drag the application has running, for the GDK event filter.
+	sourceDrag *gtkFileDrag
 }
 
 // gtkTasks are the functions other goroutines asked the loop to run.
@@ -101,7 +101,11 @@ func RunGTKApplication(start platform.ApplicationStart) error {
 	if err != nil {
 		return err
 	}
-	application := &gtkApplication{g: g, windows: map[uintptr]*gtkWindow{}, watched: map[int]uint32{}}
+	return runGTK(g, false, start)
+}
+
+func runGTK(g *gtkLibrary, waylandReady bool, start platform.ApplicationStart) error {
+	application := &gtkApplication{g: g, wayland: waylandReady, windows: map[uintptr]*gtkWindow{}, watched: map[int]uint32{}}
 	application.host = application
 	if !gtkRunning.CompareAndSwap(nil, application) {
 		return fmt.Errorf("linux: the GTK shell is already running")
@@ -125,6 +129,7 @@ func RunGTKApplication(start platform.ApplicationStart) error {
 		application.destroyAll()
 		return err
 	}
+	g.gdkEventHandlerSet(callbacks().gdkEvent, 0, 0)
 	if len(application.windows) > 0 && !application.stopping {
 		application.mainRunning = true
 		g.main()
@@ -134,8 +139,8 @@ func RunGTKApplication(start platform.ApplicationStart) error {
 	return application.firstErr
 }
 
-// initialize starts GTK on the first window, when the application's name is known: it is the
-// class a window manager groups windows under and the application id Wayland compositors do.
+// The first window supplies the application identity. Automatic builds have
+// already opened the Wayland display before invoking the startup callback.
 func (a *gtkApplication) initialize(class string) error {
 	if a.started {
 		return nil
@@ -153,7 +158,7 @@ func (a *gtkApplication) initialize(class string) error {
 	// The launcher entry the progress bar is drawn on is the desktop file of
 	// this same name, so the entry is told which one the program is.
 	launcherProgress.noteClass(class)
-	if a.g.initCheck(nil, 0) == 0 {
+	if !a.wayland && a.g.initCheck(nil, 0) == 0 {
 		return fmt.Errorf("linux: GTK could not open a display (neither WAYLAND_DISPLAY nor DISPLAY is usable)")
 	}
 	display := a.g.gdkDisplayDefault()
@@ -328,7 +333,7 @@ func typeNameOf(g *gtkLibrary, object uintptr) string {
 // frees a callback and allows a fixed number, so a window must not make its own. The window a call
 // is for travels in the data pointer, as its id.
 type gtkCallbacks struct {
-	task, descriptor, settings, dragMotion, dragLeave, dragDrop, dragData, event, capturePress, draw, allocate, destroy, deleteEvent, mapped, unmapped, commit, preeditStart, preedit, preeditEnd, surrounding, deleteSurrounding, retireIME, releaseIME, redraw, webMessage, webLoad, webFailed, webProcessTerminated, webScheme, webDecide, webCreate, webDownload, webDestination, webDownloadFailed, webDownloadFinished uintptr
+	task, descriptor, settings, dragMotion, dragLeave, dragDrop, dragData, sourceDataGet, sourceDragEnd, gdkEvent, event, capturePress, draw, allocate, destroy, deleteEvent, mapped, unmapped, commit, preeditStart, preedit, preeditEnd, surrounding, deleteSurrounding, retireIME, releaseIME, redraw, webMessage, webLoad, webFailed, webProcessTerminated, webScheme, webDecide, webCreate, webDownload, webDestination, webDownloadFailed, webDownloadFinished uintptr
 }
 
 var (
@@ -386,6 +391,29 @@ func callbacks() *gtkCallbacks {
 			dragData: purego.NewCallback(func(widget, context, x, y, data, info, t, id uintptr) uintptr {
 				if w := gtkWindowByID(id); w != nil {
 					w.dragData(context, int32(x), int32(y), data, uint32(t))
+				}
+				return 0
+			}),
+			// void drag-data-get(widget, context, selection_data, info, time).
+			sourceDataGet: purego.NewCallback(func(widget, context, data, info, t, id uintptr) uintptr {
+				if w := gtkWindowByID(id); w != nil {
+					w.sourceDataGet(context, data, uint32(info))
+				}
+				return 0
+			}),
+			// void drag-end(widget, context).
+			sourceDragEnd: purego.NewCallback(func(widget, context, id uintptr) uintptr {
+				if w := gtkWindowByID(id); w != nil {
+					w.sourceDragEnd(context)
+				}
+				return 0
+			}),
+			// void (*GdkEventFunc)(GdkEvent *event, gpointer data).
+			gdkEvent: purego.NewCallback(func(event, data uintptr) uintptr {
+				if a := gtkRunning.Load(); a != nil {
+					if !a.deferFileDragEvent(event) {
+						a.g.gtkMainDoEvent(event)
+					}
 				}
 				return 0
 			}),

@@ -7,7 +7,7 @@ import (
 )
 
 var messageComponent = Component{
-	ID: "message", Title: "Message", Category: "Communication", Summary: "带头像、元数据与可组合正文槽的消息行。",
+	ID: "message", Title: "Message", Category: "Data Display", Summary: "带头像、元数据与可组合正文槽的消息行。",
 	paint: (*State).paintMessage, initialize: (*State).initializeMessage,
 	Examples: []Example{
 		{ID: "default", Title: "收到的消息", Description: "页面视图组合头像、名称、时间、正文与操作，正文使用 ui.Bubble。", Snippet: `message.View("Ari", message.New().
@@ -126,21 +126,17 @@ type messageDemo struct {
 	action func()
 }
 
-// messageDemos is keyed by State because the constrained demo model has no
-// field for this example; a State is painted on one thread at a time.
-var messageDemos = map[*State]*messageDemo{}
-
 func (state *State) initializeMessage() {
 	messageDemoFor(state)
 }
 
 func messageDemoFor(state *State) *messageDemo {
-	if demo := messageDemos[state]; demo != nil {
+	if demo := state.models().message; demo != nil {
 		return demo
 	}
 	demo := &messageDemo{state: state}
 	demo.action = demo.actions
-	messageDemos[state] = demo
+	state.models().message = demo
 	return demo
 }
 

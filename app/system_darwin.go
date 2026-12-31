@@ -18,6 +18,10 @@ func nativeClipboardImagePNG() ([]byte, error) { return darwinplatform.Clipboard
 
 func nativeSetClipboardImage(png []byte) error { return darwinplatform.SetClipboardImage(png) }
 
+func nativeSetClipboardImageWithSequence(png []byte) (uint32, error) {
+	return darwinplatform.SetClipboardImageWithSequence(png)
+}
+
 func nativeClipboardFiles() ([]string, error) { return darwinplatform.ClipboardFiles() }
 
 func nativeSetClipboardFiles(paths []string) error { return darwinplatform.SetClipboardFiles(paths) }
@@ -49,6 +53,10 @@ func nativeSetClipboardText(value string) error {
 	return darwinplatform.SetClipboardText(value)
 }
 
+func nativeSetClipboardTextWithSequence(value string) (uint32, error) {
+	return darwinplatform.SetClipboardTextWithSequence(value)
+}
+
 func nativeSetCursor(cursor Cursor) error {
 	return darwinplatform.SetCursorShape(uint8(cursor))
 }
@@ -63,7 +71,8 @@ func nativeOpenFiles(options OpenFileOptions) ([]string, error) {
 		filters[index] = darwinplatform.FileFilter{Name: filter.Name, Pattern: filter.Pattern}
 	}
 	paths, canceled, err := darwinplatform.OpenFiles(darwinplatform.OpenFileOptions{
-		Title: options.Title, Filters: filters, AllowMultiple: options.AllowMultiple,
+		Title: options.Title, InitialDirectory: options.InitialDirectory,
+		Filters: filters, AllowMultiple: options.AllowMultiple,
 		ShowHiddenFiles: options.ShowHiddenFiles,
 	})
 	if canceled {
@@ -165,6 +174,9 @@ func nativeShowFatalError(title, message string) { darwinplatform.ShowFatalError
 
 func nativeMonospaceFamilies() []string { return darwinplatform.MonospaceFamilies() }
 func nativeFontFamilies() []string      { return darwinplatform.FontFamilies() }
+func nativeFontFamilyInfos() []FontFamilyInfo {
+	return convertFontFamilyInfos(darwinplatform.FontFamilyInfos())
+}
 
 func nativeFontWeights(family string) []int { return darwinplatform.FontWeights(family) }
 func nativeMonoFaceWeights(face gfx.MonoFace) []int {
@@ -183,3 +195,13 @@ func nativeWatchAppearance() { darwinplatform.WatchAppearance() }
 func nativeSetAppearance(appearance Appearance) {
 	darwinplatform.SetAppearance(appearance == AppearanceLight, appearance == AppearanceDark)
 }
+
+func nativeMoveToTrash(path string) (string, error) {
+	trashed, err := darwinplatform.MoveToTrash(path)
+	if errors.Is(err, darwinplatform.ErrNoTrash) {
+		return "", fmt.Errorf("%w: %v", ErrUnsupported, err)
+	}
+	return trashed, err
+}
+
+func nativeClipboardSequence() uint32 { return darwinplatform.ClipboardSequence() }

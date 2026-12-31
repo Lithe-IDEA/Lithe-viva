@@ -50,7 +50,7 @@ func TestNativeStructureABI(t *testing.T) {
 		{"DWRITE_LINE_METRICS", unsafe.Sizeof(lineMetrics{}), 24},
 		{"DWRITE_TEXT_METRICS", unsafe.Sizeof(textMetrics{}), 36},
 		{"rectangle shader instance", unsafe.Sizeof(rectangleInstance{}), rectangleInstanceBytes},
-		{"frame shader constants", unsafe.Sizeof(frameConstants{}), 80},
+		{"frame shader constants", unsafe.Sizeof(frameConstants{}), 208},
 		{"DEVMODEW", unsafe.Sizeof(displayMode{}), 220},
 	} {
 		if layout.size != layout.want {
@@ -75,6 +75,8 @@ func TestNativeStructureABI(t *testing.T) {
 		{"textColor", unsafe.Offsetof(frameConstants{}.TextColor), 32},
 		{"textShape", unsafe.Offsetof(frameConstants{}.TextShape), 48},
 		{"pixelSize", unsafe.Offsetof(frameConstants{}.PixelSize), 64},
+		{"textQuad", unsafe.Offsetof(frameConstants{}.TextQuad), 80},
+		{"textTint", unsafe.Offsetof(frameConstants{}.TextTint), 144},
 	} {
 		if field.offset != field.want {
 			t.Errorf("frame shader %s offset = %d, want %d", field.name, field.offset, field.want)
@@ -106,6 +108,17 @@ func TestNotificationIconCarriesABalloonWithoutShowingATrayEntry(t *testing.T) {
 		syscall.UTF16ToString(data.Info[:]) != "Motty is still running" {
 		t.Fatalf("notification text = tip %q title %q body %q",
 			syscall.UTF16ToString(data.Tip[:]), syscall.UTF16ToString(data.InfoTitle[:]), syscall.UTF16ToString(data.Info[:]))
+	}
+}
+
+func TestTitleOnlyNotificationKeepsItsBalloon(t *testing.T) {
+	// An empty szInfo would withdraw the balloon: the title has to become its text.
+	data := notificationIconData(42, 7, "wx-arm · omp: Complete", "")
+	if got := syscall.UTF16ToString(data.Info[:]); got != "wx-arm · omp: Complete" {
+		t.Fatalf("balloon text = %q", got)
+	}
+	if got := syscall.UTF16ToString(data.InfoTitle[:]); got != "" {
+		t.Fatalf("balloon title = %q", got)
 	}
 }
 

@@ -24,7 +24,9 @@ viva_text_line *vivaShapedLineStyle(const unsigned char *utf8, size_t length, do
 viva_text_line *vivaShapedLineFace(const unsigned char *utf8, size_t length, double size, double weight, int italic, int face) { return viva_text_line_create_face(utf8, length, size, weight, italic, face); }
 int vivaShortcutEvent(uintptr_t handle, void *view, int key, int modifiers, int repeat, const unsigned char *utf8, size_t utf8Length) { return 0; }
 void vivaOpenURL(const char *url) {}
+void vivaOpenURLs(const char *urls, size_t length) {}
 void vivaOpenFile(const char *path) {}
+void vivaOpenFiles(const char *paths, size_t length) {}
 int vivaApplicationQuitRequested(void) { return 0; }
 int vivaApplicationReopenRequested(void) { return 0; }
 int vivaFileDropEvent(uintptr_t handle, void *view, int phase, double x, double y, const char *paths, size_t length) { return 0; }
@@ -224,6 +226,20 @@ int main(void) {
         [delegate setWindowTitle:@"project - file"];
         assertAligned(window, "after the title changed again");
         assert(fabs(NSWidth(scaledClose.frame) / NSWidth(scaledClose.bounds) - compactScale) < 0.01);
+
+        NSRect before = window.frame;
+        viva_view_hide_traffic_lights(window.contentView, 1);
+        [delegate setWindowTitle:@"Hidden controls"];
+        settle();
+        for (int i = 0; i < 3; i++) {
+            assert([window standardWindowButton:viva_traffic_buttons[i]].hidden);
+        }
+        viva_view_hide_traffic_lights(window.contentView, 0);
+        assertCenter(window, 18, "after revealing the controls");
+        for (int i = 0; i < 3; i++) {
+            assert(![window standardWindowButton:viva_traffic_buttons[i]].hidden);
+        }
+        assert(NSEqualRects(window.frame, before));
 
         [delegate setAlwaysOnTop:YES];
         assert(window.level == NSFloatingWindowLevel);

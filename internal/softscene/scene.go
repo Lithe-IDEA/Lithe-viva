@@ -42,8 +42,9 @@ type Rasterizer interface {
 	// Rasterize draws the device columns from skip to skip+width of the label,
 	// height rows tall, at scale. With allowLCD the result may be the coverage of
 	// each color channel (lcd reports it), to be blended with the label's color by
-	// the rasterizer.
-	Rasterize(label platform.TextLabel, scale float32, skip, width, height int, allowLCD bool) (pixels []byte, lcd bool, err error)
+	// the rasterizer. dst is zeroed, owned by the scene and valid for this picture
+	// only. The rasterizer must not retain it after returning.
+	Rasterize(label platform.TextLabel, scale float32, skip, width, height int, allowLCD bool, dst []byte) (pixels []byte, lcd bool, err error)
 	// Spans are the colors of the last LCD grid label rasterized, valid until the
 	// next call of Rasterize; empty for a label that is all in label.Color.
 	Spans() []Span
@@ -68,7 +69,7 @@ type Scene struct {
 	overlay    raster.Label
 	hasOverlay bool
 	holes      []raster.Hole
-	drawn      []raster.Label // the labels painted this time, in slot order; scratch
+	drawn      []raster.Label // the labels painted this time, in slot order, excluding the native overlay
 	// Damage is the part of the canvas that changed since it was last painted: a
 	// few rectangles, so that two small changes far apart repaint only themselves.
 	Damage raster.Region
@@ -114,7 +115,16 @@ func New(text Rasterizer, width, height int, scale float32, clear scene.Color, r
 }
 
 // DamageAll marks the whole canvas as changed.
-func (s *Scene) DamageAll() { s.Damage.Set(s.Canvas.Bounds()) }
+func (s *Scene) DamageAll() {
+	s.cancelMove()
+	s.Damage.Set(s.Canvas.Bounds())
+}
+
+func (s *Scene) cancelMove() {
+	if s.shift != nil {
+		s.shift.move = scroll{}
+	}
+}
 
 // addDamage adds a box of device pixels to what must be painted.
 func (s *Scene) addDamage(box render.Scissor) {
@@ -129,6 +139,7 @@ func (s *Scene) Apply(frame platform.Frame) (bool, error) {
 	if frame.Update.Empty() && frame.TextLabels == nil && frame.NativeViews == nil {
 		return false, nil
 	}
+	s.cancelMove()
 	s.order.reset(len(s.Rects))
 	if !frame.Update.Empty() {
 		if err := s.applyRectangles(frame); err != nil {
@@ -286,6 +297,9 @@ func (o *shapeOrder) crossed(before, after uint32) bool {
 type labelShift struct {
 	index    map[gfx.TextIdentity]int
 	pictures []labelImage
+	move     scroll
+	spare    [4][]byte
+	busy     map[*byte]bool
 }
 
 // shiftedPictures resolves moves before replacing any runs or retiring slots.
@@ -296,6 +310,7 @@ func (s *Scene) shiftedPictures(labels []platform.TextLabel) []labelImage {
 		return nil
 	}
 	var pictures []labelImage
+	canMove := !s.Pending() && !s.hasOverlay && len(s.holes) == 0 && len(s.drawn) > 0
 	for i := range labels {
 		next := &labels[i]
 		if next.Identity.IsZero() || len(next.Bitmap) != 0 || i < len(s.labels) && s.labels[i].label.Identity == next.Identity {
@@ -316,8 +331,14 @@ func (s *Scene) shiftedPictures(labels []platform.TextLabel) []labelImage {
 			}
 			pictures = s.shift.pictures[:len(labels)]
 		}
-		if j, ok := s.shift.index[next.Identity]; ok && !labelContentChanged(s.labels[j].label, *next) {
+		if j, ok := s.shift.index[next.Identity]; ok && !labelContentChanged(s.labels[j].label, *next) && !(next.HasQuad && s.labels[j].image.lcd) && s.labels[j].label.HasQuad == next.HasQuad {
 			pictures[i] = s.labels[j].image
+			if canMove && s.labels[j].visible && !next.HasQuad && !s.labels[j].label.HasQuad {
+				placed, visible := placeLabel(*next, s.Scale, pictures[i], s.Canvas.Width, s.Canvas.Height)
+				if visible {
+					s.shift.move.include(s.labels[j].placed, placed, s.Canvas.Bounds())
+				}
+			}
 		}
 	}
 	if pictures != nil {
@@ -333,6 +354,7 @@ func (s *Scene) setLabels(labels []platform.TextLabel) error {
 }
 
 func (s *Scene) setOrderedLabels(labels []platform.TextLabel, order *shapeOrder) error {
+	s.cancelMove()
 	pictures := s.shiftedPictures(labels)
 	if pictures != nil {
 		defer clear(pictures)
@@ -365,6 +387,7 @@ func (s *Scene) setOrderedLabels(labels []platform.TextLabel, order *shapeOrder)
 			reuse = &pictures[i]
 		}
 		if err := s.setLabel(&s.labels[i], labels[i], reuse, order); err != nil {
+			s.cancelMove()
 			return fmt.Errorf("softscene: label %d: %w", i, err)
 		}
 	}
@@ -374,7 +397,7 @@ func (s *Scene) setOrderedLabels(labels []platform.TextLabel, order *shapeOrder)
 func (s *Scene) setLabel(slot *softLabel, next platform.TextLabel, reuse *labelImage, order *shapeOrder) error {
 	previous := slot.placed
 	wasVisible := slot.visible
-	redraw := !slot.hasImage || slot.imageScale != s.Scale || labelContentChanged(slot.label, next) || (len(next.Bitmap) > 0 && bitmapShownChanged(slot.label, next, s.Scale))
+	redraw := !slot.hasImage || slot.imageScale != s.Scale || labelContentChanged(slot.label, next) || slot.label.HasQuad != next.HasQuad || (next.HasQuad && slot.image.lcd) || (len(next.Bitmap) > 0 && bitmapShownChanged(slot.label, next, s.Scale))
 	var have labelImage
 	if !redraw && slot.image.wide {
 		// A line wider than a texture holds is drawn again when its picture, a window of
@@ -386,7 +409,7 @@ func (s *Scene) setLabel(slot *softLabel, next platform.TextLabel, reuse *labelI
 	if reuse != nil {
 		slot.image, slot.imageScale, slot.hasImage = *reuse, s.Scale, true
 	} else if redraw {
-		image, ok, err := rasterizeLabel(s.text, next, s.Scale, s.Canvas.Width, have, s.Clear.Alpha >= 1)
+		image, ok, err := rasterizeLabel(s.text, next, s.Scale, s.Canvas.Width, have, s.Clear.Alpha >= 1, s.shift)
 		if err != nil {
 			return err
 		}
@@ -407,6 +430,7 @@ func (s *Scene) setLabel(slot *softLabel, next platform.TextLabel, reuse *labelI
 	switch {
 	case !wasVisible && !slot.visible:
 	case redraw || wasVisible != slot.visible || slot.placed.X != previous.X || slot.placed.Y != previous.Y ||
+		slot.placed.HasQuad != previous.HasQuad || slot.placed.Quad != previous.Quad || slot.placed.Tint != previous.Tint ||
 		order.crossed(previous.ShapesBefore, slot.placed.ShapesBefore) || slot.placed.Radius != previous.Radius || slot.placed.Fade != previous.Fade ||
 		slot.placed.Layer != previous.Layer || slot.placed.Clipped != previous.Clipped || slot.placed.Clip != previous.Clip:
 		if wasVisible {
@@ -477,6 +501,7 @@ func (s *Scene) SetScale(scale float32) error {
 // SetViews replaces the places of the native views. The pixels under a view and
 // under its old place are painted again.
 func (s *Scene) SetViews(views []platform.NativeView) {
+	s.cancelMove()
 	for _, hole := range s.holes {
 		s.addDamage(hole.Box)
 	}
@@ -546,6 +571,7 @@ func (s *Scene) RefreshText() error {
 func (s *Scene) replace() error {
 	for i := range s.labels {
 		if err := s.setLabel(&s.labels[i], s.labels[i].label, nil, nil); err != nil {
+			s.cancelMove()
 			return fmt.Errorf("softscene: label %d: %w", i, err)
 		}
 	}
@@ -558,6 +584,10 @@ func (s *Scene) replace() error {
 // the platform's native editor, which the platform makes -- or removes it when
 // ok is false. Its old and new place are painted again.
 func (s *Scene) SetOverlay(label raster.Label, ok bool) {
+	if !s.hasOverlay && !ok {
+		return
+	}
+	s.cancelMove()
 	if s.hasOverlay {
 		s.addDamage(labelBox(&s.overlay))
 	}
@@ -581,7 +611,18 @@ func (s *Scene) Paint() []render.Scissor {
 	if !s.Pending() {
 		return nil
 	}
+	s.Trim()
 	s.painted = s.Damage
+	damage := s.painted.Rects()
+	var rest [4 * raster.RegionRects]render.Scissor
+	if s.shift != nil && s.shift.move.dy != 0 {
+		move := s.shift.move
+		s.cancelMove()
+		if move.valid(s) {
+			s.recycleRows()
+			damage = move.move(s.Canvas, damage, rest[:0])
+		}
+	}
 	s.Damage.Reset()
 	previous := s.drawn
 	s.drawn = s.drawn[:0]
@@ -596,9 +637,16 @@ func (s *Scene) Paint() []render.Scissor {
 	if len(previous) > len(s.drawn) {
 		clear(previous[len(s.drawn):])
 	}
-	damage := s.painted.Rects()
-	s.drawer.Draw(s.Canvas, raster.Params{Scale: s.Scale, Clear: s.Clear, Holes: s.holes, Damage: damage}, s.Rects, s.drawn)
-	return damage
+	if len(damage) > 0 {
+		s.drawer.Draw(s.Canvas, raster.Params{Scale: s.Scale, Clear: s.Clear, Holes: s.holes, Damage: damage}, s.Rects, s.drawn)
+	}
+	// The platform owns the editor bitmap. Never retire it as a text row.
+	if s.hasOverlay {
+		last := len(s.drawn) - 1
+		s.drawn[last] = raster.Label{}
+		s.drawn = s.drawn[:last]
+	}
+	return s.painted.Rects()
 }
 
 // Release gives back the canvas's pixels while nothing shows them, as when the
@@ -606,6 +654,7 @@ func (s *Scene) Paint() []render.Scissor {
 // canvas again and paints all of it.
 func (s *Scene) Release() {
 	s.Canvas.Release()
+	s.Trim()
 	s.DamageAll()
 }
 

@@ -7,6 +7,10 @@ import (
 	windowsplatform "github.com/vivaui/viva/internal/platform/windows"
 )
 
+func nativeLocalFolderShortcut(path string) (string, bool) {
+	return windowsplatform.LocalFolderShortcut(path)
+}
+
 func nativeClipboardText() (string, error) { return windowsplatform.ClipboardText() }
 
 func nativeHasClipboardImage() bool { return windowsplatform.HasClipboardImage() }
@@ -14,6 +18,10 @@ func nativeHasClipboardImage() bool { return windowsplatform.HasClipboardImage()
 func nativeClipboardImagePNG() ([]byte, error) { return windowsplatform.ClipboardImagePNG() }
 
 func nativeSetClipboardImage(png []byte) error { return windowsplatform.SetClipboardImage(png) }
+
+func nativeSetClipboardImageWithSequence(png []byte) (uint32, error) {
+	return windowsplatform.SetClipboardImageWithSequence(png)
+}
 
 func nativeClipboardFiles() ([]string, error) { return windowsplatform.ClipboardFiles() }
 
@@ -42,6 +50,10 @@ func nativeSetClipboardText(value string) error {
 	return windowsplatform.SetClipboardText(value)
 }
 
+func nativeSetClipboardTextWithSequence(value string) (uint32, error) {
+	return windowsplatform.SetClipboardTextWithSequence(value)
+}
+
 func nativeOnClipboardChange(notify func()) error {
 	return windowsplatform.OnClipboardChange(notify)
 }
@@ -54,7 +66,8 @@ func nativeOpenFiles(options OpenFileOptions) ([]string, error) {
 		filters[index] = windowsplatform.FileFilter{Name: filter.Name, Pattern: filter.Pattern}
 	}
 	paths, canceled, err := windowsplatform.OpenFiles(windowsplatform.OpenFileOptions{
-		Title: options.Title, Filters: filters, AllowMultiple: options.AllowMultiple,
+		Title: options.Title, InitialDirectory: options.InitialDirectory,
+		Filters: filters, AllowMultiple: options.AllowMultiple,
 	})
 	if canceled {
 		return nil, ErrCanceled
@@ -69,15 +82,20 @@ func nativeOpenDirectories(options OpenDirectoryOptions, multiple bool) ([]strin
 	}
 	return paths, err
 }
-func nativeSaveFile(options SaveFileOptions) (string, error) {
+func windowsSaveFileOptions(options SaveFileOptions) windowsplatform.SaveFileOptions {
 	filters := make([]windowsplatform.FileFilter, len(options.Filters))
 	for index, filter := range options.Filters {
 		filters[index] = windowsplatform.FileFilter{Name: filter.Name, Pattern: filter.Pattern}
 	}
-	path, canceled, err := windowsplatform.SaveFile(windowsplatform.SaveFileOptions{
+	return windowsplatform.SaveFileOptions{
 		Title: options.Title, SuggestedName: options.SuggestedName,
 		DefaultExtension: options.DefaultExtension, Filters: filters,
-	})
+		ApplicationHandlesOverwrite: options.ApplicationHandlesOverwrite,
+	}
+}
+
+func nativeSaveFile(options SaveFileOptions) (string, error) {
+	path, canceled, err := windowsplatform.SaveFile(windowsSaveFileOptions(options))
 	if canceled {
 		return "", ErrCanceled
 	}
@@ -85,14 +103,7 @@ func nativeSaveFile(options SaveFileOptions) (string, error) {
 }
 
 func nativeSaveFileWithCheckbox(options SaveFileOptions, checkbox SaveFileCheckbox) (SaveFileSelection, error) {
-	filters := make([]windowsplatform.FileFilter, len(options.Filters))
-	for index, filter := range options.Filters {
-		filters[index] = windowsplatform.FileFilter{Name: filter.Name, Pattern: filter.Pattern}
-	}
-	path, checked, canceled, err := windowsplatform.SaveFileWithCheckbox(windowsplatform.SaveFileOptions{
-		Title: options.Title, SuggestedName: options.SuggestedName,
-		DefaultExtension: options.DefaultExtension, Filters: filters,
-	}, checkbox.Label, checkbox.Checked)
+	path, checked, canceled, err := windowsplatform.SaveFileWithCheckbox(windowsSaveFileOptions(options), checkbox.Label, checkbox.Checked)
 	if canceled {
 		return SaveFileSelection{}, ErrCanceled
 	}
@@ -141,8 +152,11 @@ func nativeEnableCrashDumps(relativeDir string) (string, error) {
 
 func nativeShowFatalError(title, message string) { windowsplatform.ShowFatalError(title, message) }
 
-func nativeMonospaceFamilies() []string     { return windowsplatform.MonospaceFamilies() }
-func nativeFontFamilies() []string          { return windowsplatform.FontFamilies() }
+func nativeMonospaceFamilies() []string { return windowsplatform.MonospaceFamilies() }
+func nativeFontFamilies() []string      { return windowsplatform.FontFamilies() }
+func nativeFontFamilyInfos() []FontFamilyInfo {
+	return convertFontFamilyInfos(windowsplatform.FontFamilyInfos())
+}
 func nativeFontWeights(family string) []int { return windowsplatform.FontWeights(family) }
 func nativeMonoFaceWeights(face gfx.MonoFace) []int {
 	return windowsplatform.MonoFaceWeights(face)
@@ -159,3 +173,7 @@ func nativeSetAppearance(appearance Appearance) {
 func nativeSetCursorImage(image *gfx.CursorImage) error {
 	return windowsplatform.SetCursorImage(image)
 }
+
+func nativeMoveToTrash(path string) (string, error) { return "", windowsplatform.MoveToTrash(path) }
+
+func nativeClipboardSequence() uint32 { return windowsplatform.ClipboardSequence() }

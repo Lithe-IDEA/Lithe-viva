@@ -3,6 +3,8 @@ package windows
 import (
 	"fmt"
 	"math"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -57,6 +59,13 @@ type hitMetrics struct {
 	IsText, Trimmed  int32
 }
 
+// clusterMetrics is DWRITE_CLUSTER_METRICS.
+type clusterMetrics struct {
+	Width  float32
+	Length uint16 // in UTF-16 units
+	Flags  uint16
+}
+
 // shapedLine is a line DirectWrite has laid out.
 type shapedLine struct {
 	layout uintptr
@@ -98,10 +107,21 @@ type textEngine struct {
 	italicCache *textcache.Cache[*shapedLine]
 	hit         hitMetrics
 	ranges      [4]hitMetrics
-	fittedGrid  directRasterizer // format and fallback cache; no rendering targets
+	// scratch is reused while building caret tables. The Linux backend already
+	// follows this pattern. Keeping the Windows path allocation-free for the
+	// visible lines matters on CJK EOF editing, where the same rows are shaped
+	// after every caret move.
+	clusterScratch []clusterMetrics
+	byteScratch    []int32
+	unitScratch    []int32
+	fittedGrid     directRasterizer // format and fallback cache; no rendering targets
 	// family is the family the interface's text is shaped in, "" for Segoe UI,
 	// the interface font Windows ships. Guarded by mu; a change forgets the cache.
 	family string
+	// fallbacks are explicit proportional fallback families searched before the
+	// system fallback. Guarded by mu.
+	fallbacks   []string
+	fallbackRev uint32
 	// generation moves whenever a line shapes differently from before (gfx.FontFamilyAware).
 	generation atomic.Uint32
 
@@ -125,12 +145,15 @@ func theTextEngine() (*textEngine, error) {
 }
 
 var _ gfx.FontFamilyAware = (*textEngine)(nil)
+var _ gfx.FontFallbackAware = (*textEngine)(nil)
+var _ gfx.TextLanguageAware = (*textEngine)(nil)
 var _ gfx.FontWeightAware = (*textEngine)(nil)
 var _ gfx.MonoWeightAware = (*textEngine)(nil)
 var _ gfx.TextRasterizer = (*textEngine)(nil)
 var _ gfx.MonoCellEngine = (*textEngine)(nil)
 var _ gfx.FittedMonoCaretEngine = (*textEngine)(nil)
 var _ gfx.FaceTextEngine = (*textEngine)(nil)
+var _ gfx.BatchWidthEngine = (*textEngine)(nil)
 
 func (engine *textEngine) FittedMonoCarets(dst []gfx.FittedMonoCaret, value string, style gfx.TextStyle, span float32) ([]gfx.FittedMonoCaret, bool) {
 	if value == "" || style.Italic || !utf8.ValidString(value) || !platform.ValidFontSize(style.Size) || !platform.ValidFontSize(span) {
@@ -214,6 +237,68 @@ func (engine *textEngine) SetFontFamily(family string) {
 		return
 	}
 	engine.family = family
+	engine.cache.Clear()
+	if engine.italicCache != nil {
+		engine.italicCache.Clear()
+	}
+	engine.generation.Add(1)
+}
+
+func validFallbackFamily(raw string) string {
+	name := strings.TrimSpace(raw)
+	if name == "" || len(name) > 96 {
+		return ""
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f || r == ',' {
+			return ""
+		}
+	}
+	return name
+}
+
+// SetFontFallbacks implements gfx.FontFallbackAware: explicit fallback families
+// searched after the interface family and before the system fallback chain.
+func (engine *textEngine) SetFontFallbacks(families ...string) {
+	clean := make([]string, 0, len(families))
+	for _, raw := range families {
+		name := validFallbackFamily(raw)
+		if name == "" || slices.Contains(clean, name) {
+			continue
+		}
+		clean = append(clean, name)
+	}
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	if slices.Equal(clean, engine.fallbacks) {
+		return
+	}
+	engine.fallbacks = clean
+	engine.fallbackRev++
+	engine.cache.Clear()
+	if engine.italicCache != nil {
+		engine.italicCache.Clear()
+	}
+	if len(clean) == 0 {
+		engine.fittedGrid.releaseInterfaceFallbacks()
+	}
+	engine.generation.Add(1)
+}
+
+// SetTextLanguage implements gfx.TextLanguageAware: the language the text is
+// written in, as a BCP 47 tag, or "" for the user's own. The DirectWrite text format
+// carries it as its locale, which chooses the font fallback for characters the
+// family lacks (a Traditional Chinese label gets the Traditional Chinese faces on a
+// Simplified Chinese system) and the language-specific shaping. Everything shaped
+// before is forgotten.
+func (engine *textEngine) SetTextLanguage(language string) {
+	language = strings.TrimSpace(language)
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	if language == engine.services.language {
+		return
+	}
+	engine.services.language = language
 	engine.cache.Clear()
 	if engine.italicCache != nil {
 		engine.italicCache.Clear()
@@ -378,7 +463,22 @@ func (engine *textEngine) shapeStyle(value string, size, weight float32, italic 
 	return engine.shapeFace(value, size, weight, italic, 0)
 }
 
+func (engine *textEngine) fallbackFor(face gfx.FontFace) uintptr {
+	if len(gfx.FontFallbacks(face)) > 0 || len(engine.fallbacks) > 0 {
+		stack := &engine.fittedGrid
+		stack.engine, stack.services = engine, &engine.services
+		if selected := stack.fontFallbackWith(gfx.MonoFace(face), engine.fallbacks, engine.fallbackRev); selected != 0 {
+			return selected
+		}
+	}
+	return engine.fallback
+}
+
 func (engine *textEngine) shapeFace(value string, size, weight float32, italic bool, face gfx.FontFace) (*shapedLine, error) {
+	return engine.shapeFaceWithFallback(value, size, weight, italic, face, engine.fallbackFor(face))
+}
+
+func (engine *textEngine) shapeFaceWithFallback(value string, size, weight float32, italic bool, face gfx.FontFace, fallback uintptr) (*shapedLine, error) {
 	units := utf16.Encode([]rune(value))
 	if len(units) == 0 {
 		return nil, fmt.Errorf("windows: empty line")
@@ -395,14 +495,6 @@ func (engine *textEngine) shapeFace(value string, size, weight float32, italic b
 		return nil, err
 	}
 	defer release(&format)
-	fallback := engine.fallback
-	if len(gfx.FontFallbacks(face)) > 0 {
-		stack := &engine.fittedGrid
-		stack.engine, stack.services = engine, &engine.services
-		if selected := stack.fontFallback(gfx.MonoFace(face)); selected != 0 {
-			fallback = selected
-		}
-	}
 	setFontFallback(format, fallback)
 	var layout uintptr
 	if err := hresult(engine.services.createLayout(engine.services.write, &units[0], uint32(len(units)), format, 1<<20, 1<<20, &layout)); err != nil {
@@ -452,24 +544,13 @@ func (engine *textEngine) ensureTables(line *shapedLine, value string) error {
 		boxWidth: make([]float32, n+1),
 		bidi:     bidi.NeedsBidi(value),
 	}
-	// The byte offset of every UTF-16 unit, and back: DirectWrite counts in UTF-16.
-	units := 0
-	for _, r := range value {
-		units += utf16.RuneLen(r)
+	byteAt, unitAt := engine.caretOffsets(value)
+	units := len(byteAt) - 1
+
+	if !tables.bidi && engine.clusterTables(line, tables, byteAt) {
+		line.tables = tables
+		return nil
 	}
-	byteAt := make([]int32, units+1)
-	unitAt := make([]int32, n+1)
-	unit := 0
-	for at, r := range value {
-		unitAt[at] = int32(unit)
-		byteAt[unit] = int32(at)
-		width := utf16.RuneLen(r)
-		if width < 1 {
-			width = 1
-		}
-		unit += width
-	}
-	unitAt[n], byteAt[unit] = int32(unit), int32(n)
 
 	for start := 0; start < n; {
 		position := uint32(unitAt[start])
@@ -528,6 +609,91 @@ func (engine *textEngine) ensureTables(line *shapedLine, value string) error {
 	}
 	line.tables = tables
 	return nil
+}
+
+func (engine *textEngine) caretOffsets(value string) (byteAt, unitAt []int32) {
+	// The byte offset of every UTF-16 unit, and back: DirectWrite counts in UTF-16.
+	n, units := len(value), 0
+	for _, r := range value {
+		units += utf16.RuneLen(r)
+	}
+	byteAt = engine.scratchInt32(&engine.byteScratch, units+1)
+	unitAt = engine.scratchInt32(&engine.unitScratch, n+1)
+	unit := 0
+	for at, r := range value {
+		unitAt[at] = int32(unit)
+		byteAt[unit] = int32(at)
+		width := utf16.RuneLen(r)
+		if width == 2 {
+			// A native boundary inside a surrogate pair must still be
+			// rejected when the buffer held a shorter-width rune last time.
+			byteAt[unit+1] = 0
+		}
+		unit += width
+	}
+	unitAt[n], byteAt[unit] = int32(unit), int32(n)
+	return byteAt, unitAt
+}
+
+// Bound the singleton's two int32 buffers and cluster buffer to 256 KiB
+// in total. This still reuses scratch for the 10,200-character caret benchmark.
+const retainedTextTableScratch = 16 * 1024
+
+func (engine *textEngine) scratchInt32(slot *[]int32, length int) []int32 {
+	if length > retainedTextTableScratch {
+		return make([]int32, length)
+	}
+	if cap(*slot) < length {
+		*slot = make([]int32, length)
+	}
+	return (*slot)[:length]
+}
+
+// clusterTables fills the tables of a left-to-right line from its clusters'
+// advances, which DirectWrite hands over in one call. Asking for the caret of each
+// cluster instead has it walk the line from the start every time, 30 ms for a line
+// of ten thousand characters. It reports false when the clusters do not add up to
+// the line, with the tables partly written.
+func (engine *textEngine) clusterTables(line *shapedLine, tables *lineTables, byteAt []int32) bool {
+	units := len(byteAt) - 1
+	clusters := engine.scratchClusterMetrics(units)
+	var count uint32
+	if err := hresult(comCall3(line.layout, writeGetClusterMetrics, uintptr(unsafe.Pointer(&clusters[0])), uintptr(units), uintptr(unsafe.Pointer(&count)))); err != nil || int(count) > units {
+		return false
+	}
+	unit, x := 0, float64(0)
+	for _, cluster := range clusters[:count] {
+		next := unit + int(cluster.Length)
+		if next <= unit || next > units {
+			return false
+		}
+		start, end := byteAt[unit], byteAt[next]
+		if end <= start {
+			return false // it splits a surrogate pair
+		}
+		for at := start; at < end; at++ {
+			tables.cluster[at] = start
+		}
+		tables.next[start] = end
+		tables.caret[start] = float32(x)
+		x += float64(cluster.Width)
+		tables.boxLeft[start] = tables.caret[start]
+		tables.boxWidth[start] = float32(x) - tables.caret[start]
+		unit = next
+	}
+	last := byteAt[units]
+	tables.cluster[last], tables.caret[last] = last, float32(x)
+	return unit == units
+}
+
+func (engine *textEngine) scratchClusterMetrics(length int) []clusterMetrics {
+	if length > retainedTextTableScratch {
+		return make([]clusterMetrics, length)
+	}
+	if cap(engine.clusterScratch) < length {
+		engine.clusterScratch = make([]clusterMetrics, length)
+	}
+	return engine.clusterScratch[:length]
 }
 
 func nextRuneStart(value string, from int) int {
@@ -677,6 +843,55 @@ func (engine *textEngine) HitFace(value string, style gfx.TextStyle, x float32) 
 		best = len(value)
 	}
 	return gfx.TextHit{Offset: best, X: tables.caret[best]}
+}
+
+// widthBlock is how many lines a measuring thread takes at a time, and the
+// fewest worth a thread of their own.
+const widthBlock = 32
+
+// maxWidthThreads bounds the threads Widths shapes on. Past eight DirectWrite
+// shaped no faster (13th-generation Core i5, 16 threads).
+const maxWidthThreads = 8
+
+// Widths implements gfx.BatchWidthEngine. DirectWrite's factory may be used
+// from any thread, so the lines are shaped on up to maxWidthThreads goroutines,
+// each as Width shapes it, and all of them have ended when Widths returns. The
+// shaped lines are not cached: of the thousands of new lines a page measures at
+// once, it draws a few. The engine stays locked throughout, so no setting a
+// line is shaped with changes under it.
+func (engine *textEngine) Widths(widths []float32, values []string, size, weight float32, italic bool) {
+	clear(widths[:len(values)])
+	if size <= 0 || math.IsNaN(float64(size)) || math.IsInf(float64(size), 0) {
+		return // what lineFace refuses
+	}
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	fallback := engine.fallbackFor(0)
+	var next atomic.Int64
+	measure := func() {
+		for {
+			from := int(next.Add(widthBlock)) - widthBlock
+			if from >= len(values) {
+				return
+			}
+			for i := from; i < min(from+widthBlock, len(values)); i++ {
+				if values[i] == "" {
+					continue
+				}
+				if line, err := engine.shapeFaceWithFallback(values[i], size, weight, italic, 0, fallback); err == nil {
+					widths[i] = line.width
+					line.close()
+				}
+			}
+		}
+	}
+	threads := min(runtime.GOMAXPROCS(0), maxWidthThreads, (len(values)+widthBlock-1)/widthBlock)
+	var group sync.WaitGroup
+	for range threads - 1 {
+		group.Go(measure)
+	}
+	measure()
+	group.Wait()
 }
 
 // metrics are the text.Metrics of a line: the measure behind MeasureText.

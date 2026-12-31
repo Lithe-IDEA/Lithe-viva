@@ -12,7 +12,7 @@ var (
 )
 
 var tableComponent = Component{
-	ID: "table", Title: "Table", Category: "Data", Summary: "紧凑、可选择的原生数据表格。",
+	ID: "table", Title: "Table", Category: "Data Display", Summary: "紧凑、可选择的原生数据表格。",
 	paint: (*State).paintTable,
 	Examples: []Example{
 		{ID: "default", Title: "账单列表", Description: "表头、三行数据、页脚与说明文字。", Snippet: `rows := tree.Sub(page, tree.Name("row"))
@@ -240,13 +240,11 @@ type tableDemo struct {
 	caption       string
 }
 
-var tableDemos = map[*State]map[string]*tableDemo{}
-
 func tableDemoFor(state *State, mode string) *tableDemo {
-	demos := tableDemos[state]
+	demos := state.models().table
 	if demos == nil {
 		demos = map[string]*tableDemo{}
-		tableDemos[state] = demos
+		state.models().table = demos
 	}
 	if demo := demos[mode]; demo != nil {
 		return demo

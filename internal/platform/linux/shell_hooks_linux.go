@@ -1,5 +1,3 @@
-//go:build !android
-
 package linux
 
 import (
@@ -15,6 +13,7 @@ import (
 var shellHooks atomic.Pointer[desktopHooks]
 
 type desktopHooks struct {
+	onClipboardChange         func(func()) error
 	clipboardText             func() (string, error)
 	setClipboardText          func(string) error
 	setSensitiveClipboardText func(string) (func() (bool, error), error)

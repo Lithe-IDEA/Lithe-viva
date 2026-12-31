@@ -99,6 +99,18 @@ func (b Box) Hit(ID gfx.ID, Label string) Box {
 	return b
 }
 
+// AccessibleName overrides the name exposed to assistive technology by a Button
+// or another element whose own interaction region is declared with Hit. It leaves
+// the element's displayed text and layout alone. An empty name uses the usual
+// name from the control or Hit.
+func (b Box) AccessibleName(name string) Box {
+	n := b.N()
+	if name != "" || n.Ext != 0 {
+		b.f.Extra(b.i).accessibleName = name
+	}
+	return b
+}
+
 // MovesWindow makes the element a drag region of a custom-titlebar or
 // notification window. Double-clicking zooms a custom-titlebar window.
 // Controls inside the element take their own presses (see gfx.Canvas.MoveRegion).
@@ -454,6 +466,18 @@ func (b Box) MonoFace(Face gfx.MonoFace) Box {
 	n := b.N()
 	n.Face = Face
 	n.Flags |= flagMono
+	return b
+}
+
+// FontFace picks the proportional font family or stack ([gfx.FontFamily],
+// [gfx.FontStack]) a [Frame.Text], [Frame.Wrap] or [Frame.Paragraph] is drawn
+// in without changing the interface font; zero follows the interface font.
+// Unlike [Box.MonoFace], it does not enable fixed-pitch mode: if [Box.Mono] or
+// [Box.MonoFace] is also set, fixed-pitch mode wins and draws in [Node.Face].
+// Only Text, Wrap and Paragraph accept FontFace; other elements report it in
+// dev builds.
+func (b Box) FontFace(face gfx.FontFace) Box {
+	b.N().FontFace = face
 	return b
 }
 

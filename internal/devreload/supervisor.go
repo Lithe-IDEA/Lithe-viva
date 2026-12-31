@@ -47,7 +47,7 @@ func (value *supervisor) hostConfig() app.Config {
 		OnKey: value.key, OnShortcut: value.shortcut, OnScroll: value.scroll,
 		OnCloseRequest: value.requestClose, Invalidator: &value.invalidator,
 
-		D3D11LowMemoryUploads: value.window.D3D11LowMemoryUploads,
+		D3D11LegacyUploads: !value.window.D3D11LowMemoryUploads,
 	}
 	if value.window.HasModifierTap {
 		config.OnModifierTap = value.modifierTap
@@ -233,6 +233,7 @@ func (value *supervisor) textInput(inputContext app.TextInputContext) *app.TextI
 		KeyReleases:        snapshot.KeyReleases,
 		DisableIME:         snapshot.DisableIME,
 		NavigationKeys:     snapshot.NavigationKeys,
+		EnterRouting:       snapshot.EnterRouting,
 		HideNativeOverlays: snapshot.HideNativeOverlays,
 		State:              state,
 	}

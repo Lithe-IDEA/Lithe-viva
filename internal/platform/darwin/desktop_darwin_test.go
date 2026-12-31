@@ -1,5 +1,3 @@
-//go:build darwin && !ios
-
 package darwin
 
 import (
@@ -209,7 +207,7 @@ func TestDockMenuSnapshotOwnsNestedItems(t *testing.T) {
 func TestDesktopNativeDocumentMinimizeAndDockMenu(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "desktop-document")
 	command := exec.Command("xcrun", "clang", "-fno-objc-arc", "-Werror", "-Wno-deprecated-declarations",
-		"testdata/desktop_document.m", "window_blur_darwin.m", "-o", path,
+		"testdata/desktop_document.m", "language_font.m", "window_blur_darwin.m", "-o", path,
 		"-framework", "Cocoa", "-framework", "CoreText", "-framework", "Metal", "-framework", "QuartzCore", "-framework", "IOSurface")
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("compile desktop native fixture: %v\n%s", err, output)

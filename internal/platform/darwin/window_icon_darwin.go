@@ -1,5 +1,3 @@
-//go:build darwin && !ios
-
 package darwin
 
 /*
@@ -22,8 +20,7 @@ func (window *nativeWindow) SetIcon(icon platform.WindowIcon) error {
 }
 
 // SetIcon replaces the application's Dock icon even in an .app bundle. The
-// startup callback can call it before the first window exists, so the Dock
-// never shows the packaged icon while a different one is chosen.
+// startup callback can replace the packaged icon before the first window exists.
 func (application *nativeApplication) SetIcon(icon platform.WindowIcon) error {
 	return updateDockIcon(icon)
 }

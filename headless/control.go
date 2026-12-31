@@ -488,7 +488,8 @@ func execute(session *Session, line string) (reply string, quit bool) {
 		monitors := make([]app.Monitor, 0, len(values)/4)
 		for index := 0; index < len(values); index += 4 {
 			monitors = append(monitors, app.Monitor{
-				X: int(values[index]), Y: int(values[index+1]), Width: int(values[index+2]), Height: int(values[index+3]),
+				ID: fmt.Sprintf("headless:%d", index/4+1),
+				X:  int(values[index]), Y: int(values[index+1]), Width: int(values[index+2]), Height: int(values[index+3]),
 				Scale: float32(scale), Primary: index == 0,
 			})
 		}
@@ -578,7 +579,7 @@ func execute(session *Session, line string) (reply string, quit bool) {
 		if err != nil {
 			return finish(err, "")
 		}
-		return finish(nil, " "+describeHit(session.Snapshot().Tree, hit))
+		return finish(nil, " "+describeHit(session.canvas.Tree(), hit))
 	case "tree":
 		for _, line := range session.Tree(strings.Join(arguments, " ")) {
 			data.WriteString(line + "\n")
@@ -588,16 +589,16 @@ func execute(session *Session, line string) (reply string, quit bool) {
 		return finish(session.Expect(arguments...), "")
 	case "hits":
 		filter := strings.ToLower(strings.Join(arguments, " "))
-		for _, hit := range session.Snapshot().Hits {
+		for _, hit := range session.canvas.Hits() {
 			if hit.Block || hit.MovesWindow || filter != "" && !strings.Contains(strings.ToLower(hit.Label), filter) {
 				continue
 			}
-			data.WriteString(describeHit(session.Snapshot().Tree, hit) + "\n")
+			data.WriteString(describeHit(session.canvas.Tree(), hit) + "\n")
 		}
 		return finish(nil, "")
 	case "texts":
 		filter := strings.ToLower(strings.Join(arguments, " "))
-		for _, painted := range session.Snapshot().Texts {
+		for _, painted := range session.canvas.Texts() {
 			if filter != "" && !strings.Contains(strings.ToLower(painted.Value), filter) {
 				continue
 			}

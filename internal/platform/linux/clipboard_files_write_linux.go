@@ -1,5 +1,3 @@
-//go:build !android
-
 package linux
 
 import (
@@ -41,11 +39,7 @@ func SetClipboardFiles(paths []string) error {
 	if err := win.claimClipboardLocked(); err != nil {
 		return err
 	}
-	names := make([]string, len(paths))
-	for index, path := range paths {
-		names[index] = filepath.Base(path)
-	}
-	win.clipboard = strings.Join(names, "\n")
+	win.clipboard = clipboardFileNames(paths)
 	win.clipboardHTML = ""
 	win.clipboardFiles = append([]string(nil), paths...)
 	win.clipboardImage = nil
@@ -73,4 +67,12 @@ func (win *window) claimClipboardLocked() error {
 	win.clipboardGeneration++
 	win.clipboardSecret = false
 	return nil
+}
+
+func clipboardFileNames(paths []string) string {
+	names := make([]string, len(paths))
+	for index, path := range paths {
+		names[index] = filepath.Base(path)
+	}
+	return strings.Join(names, "\n")
 }

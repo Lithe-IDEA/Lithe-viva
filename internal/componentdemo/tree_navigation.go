@@ -6,7 +6,7 @@ import (
 )
 
 var treeNavigationComponent = Component{
-	ID: "tree-navigation", Title: "Tree Navigation", Category: "Data",
+	ID: "tree-navigation", Title: "Tree Navigation", Category: "Data Display",
 	Summary: "为应用管理的可见树行和展开状态提供键盘导航。",
 	paint:   (*State).paintTreeNavigation, key: (*State).keyTreeNavigation,
 	Examples: []Example{
@@ -90,17 +90,15 @@ type treeNavigationDemo struct {
 	height   float32
 }
 
-var treeNavigationDemos = map[*State]*treeNavigationDemo{}
-
 func treeNavigationDemoFor(state *State) *treeNavigationDemo {
-	if demo := treeNavigationDemos[state]; demo != nil {
+	if demo := state.models().treeNavigation; demo != nil {
 		return demo
 	}
 	demo := &treeNavigationDemo{labels: [4]string{"Production", "Gateway", "Database", "Worker"}}
 	demo.node = demo.describe
 	demo.label = demo.nameOf
 	demo.state.Node = demo.node
-	treeNavigationDemos[state] = demo
+	state.models().treeNavigation = demo
 	if state.exampleID == "overview" {
 		// The overview opens on the expanded branch, so the window shows the
 		// rows the arrow keys move through. The default example starts

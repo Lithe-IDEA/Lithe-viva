@@ -466,8 +466,21 @@ func SelectGroups(groups []SelectGroup) Option { return base.SelectGroups(groups
 // MaxLength caps a text control at n runes; see base.MaxLength.
 func MaxLength(n int) Option { return base.MaxLength(n) }
 
+// SelectAllOnFocus selects a TextField's whole value when the keyboard enters it;
+// see base.SelectAllOnFocus.
+func SelectAllOnFocus() Option { return base.SelectAllOnFocus() }
+
 // ShowCount shows the rune count at the end of a text field; see base.ShowCount.
 func ShowCount() Option { return base.ShowCount() }
+
+// ShowScrollbar adds a draggable vertical bar to a TextArea while its rows
+// overflow. The wheel works over the bar as well as over the text.
+//
+//	ui.TextArea(&notes, "Notes", "", ui.ShowScrollbar()).Height(120)
+func ShowScrollbar() Option {
+	useScroll()
+	return base.ShowScrollbar()
+}
 
 func NewPage(config PageConfig) *Page {
 	useTooltip()

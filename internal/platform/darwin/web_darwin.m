@@ -1,5 +1,3 @@
-//go:build !ios
-
 #include "watermark_darwin.h"
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
@@ -62,6 +60,24 @@ static uint64_t viva_web_next_request;
 static uint64_t viva_web_next_download;
 
 @implementation VivaWebBridge
+
+// WebKit cancels file inputs unless the UI delegate presents an open panel.
+- (void)webView:(WKWebView *)web runOpenPanelWithParameters:(WKOpenPanelParameters *)parameters
+ initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSArray<NSURL *> *))completionHandler {
+    NSWindow *window = web.window;
+    if (window == nil || web.hiddenOrHasHiddenAncestor) {
+        completionHandler(nil);
+        return;
+    }
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.allowsMultipleSelection = parameters.allowsMultipleSelection;
+    panel.canChooseDirectories = parameters.allowsDirectories;
+    panel.canChooseFiles = !parameters.allowsDirectories;
+    [panel beginSheetModalForWindow:window completionHandler:^(NSModalResponse response) {
+        BOOL accepted = response == NSModalResponseOK && web.UIDelegate == self && web.window == window;
+        completionHandler(accepted ? panel.URLs : nil);
+    }];
+}
 
 - (instancetype)init {
     self = [super init];
@@ -428,19 +444,11 @@ static CGPathRef viva_web_outline(NSRect bounds, CGFloat requested, BOOL flipped
     return path;
 }
 
-// VivaWebView is a page that lies over Viva's drawing and gives way where Viva draws over it: the
-// parts in cuts are masked off, so Viva's picture shows, and do not take the pointer, so Viva does.
 @interface VivaWebView : WKWebView {
-    NSArray<NSValue *> *_cuts;   // the parts that refuse the pointer
-    NSArray<NSValue *> *_masks;  // the parts whose picture is cut away
     VivaWebBridge *_bridge;
-    NSTrackingArea *_tracking;
-    CGFloat _topCornerRadius;
     BOOL _devToolsOpened;
 }
-- (void)setTopCornerRadius:(CGFloat)radius;
 - (void)setBridge:(VivaWebBridge *)bridge;
-- (void)setCutRects:(NSArray<NSValue *> *)cuts masks:(NSArray<NSValue *> *)masks;
 - (void)cancelSchemeTasks;
 - (void)setDevToolsOpened:(BOOL)opened;
 - (void)closeDevTools;
@@ -506,17 +514,8 @@ static BOOL viva_web_dispatch_edit_action(NSView *web, NSResponder *first, SEL a
 @implementation VivaWebView
 
 - (void)dealloc {
-    [_cuts release];
-    [_masks release];
     [_bridge release];
-    [_tracking release];
     [super dealloc];
-}
-
-- (void)setTopCornerRadius:(CGFloat)radius {
-    _topCornerRadius = radius;
-    self.wantsLayer = YES;
-    [self applyMask];
 }
 
 - (void)setBridge:(VivaWebBridge *)bridge {
@@ -549,6 +548,50 @@ static BOOL viva_web_dispatch_edit_action(NSView *web, NSResponder *first, SEL a
     }
 }
 
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+    if (!self.hiddenOrHasHiddenAncestor && self.window != nil) {
+        NSResponder *first = self.window.firstResponder;
+        BOOL focused = (first == self) ||
+            ([first isKindOfClass:[NSView class]] && [(NSView *)first isDescendantOf:self]);
+        if (focused) {
+            SEL action = viva_web_edit_action(event);
+            if (action != NULL && viva_web_dispatch_edit_action(self, first, action)) {
+                return YES;
+            }
+        }
+    }
+    return [super performKeyEquivalent:event];
+}
+
+@end
+
+// WebKit lays out the page and docked Inspector in the page's superview.
+// Give them a shared parent so Viva places, clips and hides the pair as one.
+@interface VivaWebViewport : NSView {
+    NSArray<NSValue *> *_cuts;   // the parts that refuse the pointer
+    NSArray<NSNumber *> *_radii; // one per visible cut, before the input-only covers
+    NSTrackingArea *_tracking;
+    CGFloat _topCornerRadius;
+}
+- (void)setTopCornerRadius:(CGFloat)radius;
+- (void)setCutRects:(NSArray<NSValue *> *)cuts radii:(NSArray<NSNumber *> *)radii;
+@end
+
+@implementation VivaWebViewport
+
+- (void)dealloc {
+    [_cuts release];
+    [_radii release];
+    [_tracking release];
+    [super dealloc];
+}
+
+- (void)setTopCornerRadius:(CGFloat)radius {
+    _topCornerRadius = radius;
+    self.wantsLayer = YES;
+    [self applyMask];
+}
+
 - (NSView *)hitTest:(NSPoint)point {
     // The point is in the superview's coordinates.
     if (_topCornerRadius > 0) {
@@ -562,14 +605,15 @@ static BOOL viva_web_dispatch_edit_action(NSView *web, NSResponder *first, SEL a
             return nil;
         }
     }
-    return [super hitTest:point];
+    NSView *hit = [super hitTest:point];
+    return hit == self ? nil : hit;
 }
 
 - (void)applyMask {
     if (self.layer == nil) {
         return;
     }
-    if (_masks.count == 0 && _topCornerRadius == 0) {
+    if (_radii.count == 0 && _topCornerRadius == 0) {
         self.layer.mask = nil;
         return;
     }
@@ -577,9 +621,14 @@ static BOOL viva_web_dispatch_edit_action(NSView *web, NSResponder *first, SEL a
     mask.frame = self.layer.bounds;
     CGMutablePathRef path = CGPathCreateMutable();
     CGPathAddRect(path, NULL, self.bounds);
-    for (NSValue *value in _masks) {
-        NSRect cut = [self convertRect:value.rectValue fromView:self.superview];
-        CGPathAddRect(path, NULL, cut);
+    for (NSUInteger i = 0; i < _radii.count; i++) {
+        NSRect cut = [self convertRect:_cuts[i].rectValue fromView:self.superview];
+        CGFloat radius = _radii[i].doubleValue;
+        if (radius > 0) {
+            CGPathAddRoundedRect(path, NULL, cut, radius, radius);
+        } else {
+            CGPathAddRect(path, NULL, cut);
+        }
     }
     mask.path = path;
     mask.fillRule = kCAFillRuleEvenOdd;
@@ -597,16 +646,16 @@ static BOOL viva_web_dispatch_edit_action(NSView *web, NSResponder *first, SEL a
     self.layer.mask = mask;
 }
 
-- (void)setCutRects:(NSArray<NSValue *> *)cuts masks:(NSArray<NSValue *> *)masks {
-    if ([cuts isEqualToArray:_cuts] && [masks isEqualToArray:_masks]) {
+- (void)setCutRects:(NSArray<NSValue *> *)cuts radii:(NSArray<NSNumber *> *)radii {
+    if ([cuts isEqualToArray:_cuts] && [radii isEqualToArray:_radii]) {
         return;
     }
     [cuts retain];
     [_cuts release];
     _cuts = cuts;
-    [masks retain];
-    [_masks release];
-    _masks = masks;
+    [radii retain];
+    [_radii release];
+    _radii = radii;
     [self applyMask];
 }
 
@@ -653,22 +702,19 @@ static BOOL viva_web_dispatch_edit_action(NSView *web, NSResponder *first, SEL a
     }
 }
 
-- (BOOL)performKeyEquivalent:(NSEvent *)event {
-    if (!self.hidden && self.window != nil) {
-        NSResponder *first = self.window.firstResponder;
-        BOOL focused = (first == self) ||
-            ([first isKindOfClass:[NSView class]] && [(NSView *)first isDescendantOf:self]);
-        if (focused) {
-            SEL action = viva_web_edit_action(event);
-            if (action != NULL && viva_web_dispatch_edit_action(self, first, action)) {
-                return YES;
-            }
-        }
-    }
-    return [super performKeyEquivalent:event];
-}
-
 @end
+
+static void viva_web_attach(NSView *host, NSView *web) {
+    VivaWebViewport *viewport = [[VivaWebViewport alloc] initWithFrame:web.frame];
+    viewport.autoresizingMask = NSViewMinYMargin;
+    viewport.wantsLayer = YES;
+    viewport.layer.masksToBounds = YES;
+    viewport.hidden = YES;
+    web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [viewport addSubview:web];
+    [host addSubview:viewport positioned:NSWindowAbove relativeTo:nil];
+    [viewport release];
+}
 
 int viva_web_direct_supported(void) {
 #if defined(__MAC_OS_X_VERSION_MAX_ALLOWED) && __MAC_OS_X_VERSION_MAX_ALLOWED >= 140000
@@ -789,9 +835,7 @@ void *viva_web_open(void *view, uint32_t id, uintptr_t handle, const char *url, 
             [web setBridge:bridge];
             web.navigationDelegate = bridge;
             web.UIDelegate = bridge; // createWebViewWithConfiguration is a WKUIDelegate method
-            web.autoresizingMask = NSViewMinYMargin;
-            web.hidden = YES;
-            [host addSubview:web positioned:NSWindowAbove relativeTo:nil];
+            viva_web_attach(host, web);
             viva_raise_watermark(host);
             [web release]; // the view hierarchy owns it
         } else {
@@ -850,13 +894,13 @@ void viva_web_eval(void *web, const char *script) {
 }
 
 void viva_web_set_top_corner_radius(void *web, double radius) {
-    viva_web_main(^{ [(VivaWebView *)web setTopCornerRadius:radius]; });
+    viva_web_main(^{ [(VivaWebViewport *)[(NSView *)web superview] setTopCornerRadius:radius]; });
 }
 
 void viva_web_focus(void *web) {
     viva_web_main(^{
         VivaWebView *view = (VivaWebView *)web;
-        if (!view.hidden) {
+        if (!view.hiddenOrHasHiddenAncestor) {
             [view.window makeFirstResponder:view];
         }
     });
@@ -1013,7 +1057,7 @@ void viva_web_close(void *web) {
         [view.configuration.userContentController removeScriptMessageHandlerForName:@"viva"];
         view.navigationDelegate = nil;
         view.UIDelegate = nil;
-        [view removeFromSuperview];
+        [view.superview removeFromSuperview];
     });
 }
 
@@ -1026,23 +1070,23 @@ void viva_web_cancel_scheme_tasks(void *web) {
 void viva_web_place(void *web, int shown, double x, double y, double width, double height,
                     const double *cuts, size_t visibleCount, size_t count) {
     viva_web_main(^{
-        VivaWebView *view = (VivaWebView *)web;
+        VivaWebViewport *view = (VivaWebViewport *)[(NSView *)web superview];
         NSView *host = view.superview;
         if (host == nil) {
             return;
         }
         CGFloat top = host.bounds.size.height;
         NSMutableArray<NSValue *> *rects = [NSMutableArray arrayWithCapacity:count];
-        NSMutableArray<NSValue *> *masks = [NSMutableArray arrayWithCapacity:visibleCount];
+        NSMutableArray<NSNumber *> *radii = [NSMutableArray arrayWithCapacity:visibleCount];
         for (size_t index = 0; index < count; index++) {
-            const double *cut = cuts + index * 4;
+            const double *cut = cuts + index * 5;
             NSValue *rect = [NSValue valueWithRect:NSMakeRect(cut[0], top - cut[1] - cut[3], cut[2], cut[3])];
             [rects addObject:rect];
             if (index < visibleCount) {
-                [masks addObject:rect];
+                [radii addObject:@(cut[4])];
             }
         }
-        [view setCutRects:rects masks:masks];
+        [view setCutRects:rects radii:radii];
         if (!shown) {
             view.hidden = YES;
             return;

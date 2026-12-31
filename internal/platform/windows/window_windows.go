@@ -23,7 +23,6 @@ const (
 	wmDestroy          = 2
 	wmMove             = 3
 	wmSize             = 5
-	wmShowWindowEvent  = 0x0018 // WM_SHOWWINDOW: the window is being shown or hidden
 	wmKillFocus        = 8
 	wmSetFocus         = 7
 	wmPaint            = 15
@@ -33,6 +32,7 @@ const (
 	wmErase            = 20
 	wmSetCursor        = 32
 	wmGetObject        = 61
+	wmWindowPosChanged = 0x0047
 	wmNCCreate         = 129
 	wmDisplayChange    = 126
 	wmNCHitTest        = 132
@@ -70,6 +70,8 @@ const (
 	wmRedraw           = 32771
 	wmSetSize          = 0x8052
 	wsOverlappedWindow = 0x00cf0000
+	swpShow            = 0x0040
+	swpHide            = 0x0080
 )
 
 const (
@@ -91,9 +93,12 @@ type windowState struct {
 	fullscreenChanging bool
 	// fullscreenSpan is whether the fullscreen window covers every monitor.
 	fullscreenSpan      bool
+	fullscreenDisplay   uintptr
 	fullscreenStyle     uint32
 	fullscreenPlacement windowPlacement
 	backdropState
+	transparency                                 platform.WindowTransparency
+	transparencyChanged                          func(bool)
 	application                                  *windowsApplication
 	config                                       platform.Config
 	renderer                                     renderer
@@ -103,12 +108,20 @@ type windowState struct {
 	redrawRequested, paintPending, resizePending bool
 	resizeTimerInterval                          uintptr
 	resizeMonitor, resizeMonitorInterval         uintptr // the monitor resizeMonitorInterval was queried for
-	minimized                                    bool
-	trimArmed                                    bool      // the idle timer that trims driver memory is running
-	lastPresent                                  time.Time // when the window last presented a frame
+	// resizeMonitorFrame is the refresh period of resizeMonitor, and
+	// resizeServed when a drag last laid the window out (see wmSize).
+	resizeMonitorFrame time.Duration
+	resizeServed       time.Time
+	minimized          bool
+	trimArmed          bool      // the idle timer that trims driver memory is running
+	lastPresent        time.Time // when the window last presented a frame
 	// hiddenByShow is set while ShowWindow has the window hidden; shownVisible is the last
-	// visibility reported to OnVisibility, with ok set once one has been.
+	// visibility reported to OnVisibility, with ok set once one has been. A window opened
+	// with StartHidden begins with hiddenByShow set, as if ShowWindow had hidden it.
 	hiddenByShow, shownVisible, shownKnown bool
+	// startMaximized is set when StartHidden withheld the SW_SHOWMAXIMIZED that
+	// opens a Maximized window: the first Show applies it instead.
+	startMaximized                         bool
 	maximized                              bool
 	lastFrame                              gfx.Rect
 	scale                                  float32
@@ -164,7 +177,7 @@ type windowState struct {
 	pendingKey                   pendingKey
 	deadKey                      bool
 	icons                        [2]uintptr
-	taskbarIconSet               bool
+	taskbarPropertiesSet         uint8
 	drop                         *dropTarget
 	wheel                        wheelSettings
 	devices                      platform.DeviceRecovery
@@ -172,8 +185,7 @@ type windowState struct {
 	imeTarget                    text.Range
 	imeHasTarget                 bool
 	titlebarThemed, titlebarDark bool
-	// borderColored says the window's border was given an application color,
-	// and borderColor is that color; see applyBorderColor.
+	// borderColored records a DWM override, including DWMWA_COLOR_NONE.
 	borderColored bool
 	borderColor   uint32
 	web           *webHost
@@ -352,9 +364,19 @@ func (application *windowsApplication) OpenWindow(config platform.Config) (platf
 		return nil, err
 	}
 	state := &windowState{application: application, config: config, scale: 1, started: time.Now()}
+	state.transparency = config.DynamicTransparency()
+	if state.transparency.Enabled() {
+		state.transparencyChanged = config.OnTransparentChange
+		state.config.ClearColor = state.transparency.Clear()
+	}
 	if err := state.initializeText(); err != nil {
 		return nil, err
 	}
+	// The live window owns its current frame. Do not pin the launch
+	// snapshot through the callbacks' configuration after a page switch.
+	state.config.Rectangles, state.config.TextLabels = nil, nil
+	state.config.Accessibility, state.config.NativeViews = nil, nil
+	state.config.TextInput = nil
 	title, err := syscall.UTF16PtrFromString(config.Title)
 	if err != nil {
 		state.closeText()
@@ -435,8 +457,12 @@ func (application *windowsApplication) OpenWindow(config platform.Config) (platf
 		}
 	}
 	state.configureBackdropRenderer()
-	state.renderer.lowMemoryUploads = config.D3D11LowMemoryUploads
-	if err := state.renderer.initialize(state.window, config.ClearColor); err != nil {
+	if state.transparency.Enabled() && !state.renderer.composition {
+		// The desktop cannot show through an ordinary window: keep it opaque.
+		state.config.ClearColor = state.transparency.Opaque()
+	}
+	state.renderer.lowMemoryUploads = !config.D3D11LegacyUploads
+	if err := state.renderer.initialize(state.window, state.config.ClearColor); err != nil {
 		destroyWindow.Call(state.window)
 		return nil, err
 	}
@@ -454,7 +480,9 @@ func (application *windowsApplication) OpenWindow(config platform.Config) (platf
 	}
 	state.installFrame()
 	state.applyTransparent()
-	if config.Transparent && config.OnTransparentChange != nil {
+	if state.transparency.Enabled() && state.transparencyChanged != nil {
+		state.transparencyChanged(state.renderer.composition && state.transparency.Active())
+	} else if config.Transparent && config.OnTransparentChange != nil {
 		config.OnTransparentChange(state.renderer.composition)
 	}
 	if config.SetFrameInterval != nil {
@@ -483,6 +511,15 @@ func (application *windowsApplication) OpenWindow(config platform.Config) (platf
 		state.paintPending = true
 		showWindow.Call(state.window, swShowNoActivate)
 		invalidateRect.Call(state.window, 0, 0)
+	} else if config.StartHidden {
+		// CreateWindowEx made the window hidden and nothing has shown it. Leave
+		// it that way: a launch at login opens its window in the status area
+		// without flashing a window or taking the foreground first. Report
+		// the initial hidden state so the painter holds its wakes back until
+		// the position change that makes the window visible.
+		state.hiddenByShow = true
+		state.startMaximized = config.Maximized
+		state.reportVisibility()
 	} else if config.Maximized {
 		showWindow.Call(state.window, swShowMaximized)
 		setForegroundWindow.Call(state.window)
@@ -518,8 +555,9 @@ func (application *windowsApplication) closeAll() {
 		}
 		return true
 	})
-	// The one cursor this package made — the closed hand Win32 does not ship —
-	// is destroyed once no window can still be showing it.
+	// The cursors this package made — the open and closed hands Win32 does not
+	// ship — are destroyed once no window can still be showing them.
+	closeGrabCursor()
 	closeGrabbingCursor()
 }
 
@@ -566,7 +604,7 @@ func windowProc(window, kind, first, second uintptr) (result uintptr) {
 		state.beginSystemDrag(int(first))
 		return 0
 	case wmFullscreen:
-		state.setFullscreen(first != fullscreenOff, first == fullscreenAllMonitors)
+		state.setFullscreen(first != fullscreenOff, first == fullscreenAllMonitors, second)
 		return 0
 	case wmSetWatermark:
 		state.applyWatermark()
@@ -641,6 +679,14 @@ func windowProc(window, kind, first, second uintptr) (result uintptr) {
 			showWindow.Call(window, swShowNoActivate)
 			return 0
 		}
+		if state.startMaximized {
+			// The first Show of a maximized StartHidden window opens it the way
+			// OpenWindow opens a Maximized one that was shown at creation.
+			state.startMaximized = false
+			showWindow.Call(window, swShowMaximized)
+			setForegroundWindow.Call(window)
+			return 0
+		}
 		showOrRaise(window)
 		return 0
 	case wmClose:
@@ -662,7 +708,7 @@ func windowProc(window, kind, first, second uintptr) (result uintptr) {
 		}
 		return 0
 	case wmErase:
-		return 1
+		return state.eraseBackground(first)
 	case wmApplyCursor:
 		if cursor := state.cursor.Load(); cursor != 0 {
 			setCursorNative.Call(cursor)
@@ -883,12 +929,13 @@ func windowProc(window, kind, first, second uintptr) (result uintptr) {
 			state.web.moved()
 		}
 		return 0
-	case wmShowWindowEvent:
-		// wParam is whether the window is being shown; lParam says why, and zero is a call to
-		// ShowWindow. The other reasons (an owner minimizing or restoring) leave the window's
-		// own state, which wmSize follows.
-		if second == 0 {
-			state.hiddenByShow = first == 0
+	case wmWindowPosChanged:
+		// The position flags report visibility even when ShowWindow maximizes
+		// a hidden window without sending WM_SHOWWINDOW. DefWindowProc below
+		// still delivers WM_MOVE and WM_SIZE, which handle the size and minimize.
+		flags := (*windowPosition)(pointer(second)).Flags
+		if flags&(swpShow|swpHide) != 0 {
+			state.hiddenByShow = flags&swpHide != 0
 			if err := state.syncWatermark(); err != nil {
 				platform.ReportFault("window watermark", err)
 			}
@@ -931,13 +978,21 @@ func windowProc(window, kind, first, second uintptr) (result uintptr) {
 				timeBeginPeriod.Call(1)
 				state.timerPeriodSet = true
 			}
+			// A drag lays out on the size that ends a refresh period, at once:
+			// Windows makes WM_TIMER only when no input is waiting, so a pointer
+			// that moves on every report held the timer to about half the sizes
+			// Windows sends. The sizes within a period wait for the next, and the
+			// timer lays out the last one when the pointer stops.
+			if state.sizingMove && !state.sizing && resizeClock().Sub(state.resizeServed) >= state.resizeFrame() {
+				state.serviceResize()
+			}
 			return 0
 		}
 		state.presentClientSize(int(uint16(second)), int(uint16(second>>16)))
 		return 0
 	case wmEnterSizeMove:
 		state.sizingMove = true
-		state.renderer.resizeHeadroom = true
+		state.resizeServed = time.Time{} // the first size of a drag is laid out at once
 		state.refreshResizeTimer()
 		return 0
 	case wmExitSizeMove:
@@ -947,8 +1002,6 @@ func windowProc(window, kind, first, second uintptr) (result uintptr) {
 		}
 		killTimer.Call(window, resizeTimerID)
 		state.sizingMove = false
-		// The drag is over: the next present sizes the chain to the client exactly.
-		state.renderer.resizeHeadroom = false
 		state.resizeTimerInterval = 0
 		state.serviceResize()
 		state.reportFrame()
@@ -1118,6 +1171,9 @@ func windowProc(window, kind, first, second uintptr) (result uintptr) {
 			break // IME candidate keys must not submit or dismiss the surrounding form.
 		}
 		modifiers := modifiers()
+		if state.altF4ClosesWindow(first, modifiers) {
+			break // let DefWindowProc close the window
+		}
 		if !offered && !state.imeComposing && state.offerShortcut(first, second, modifiers) {
 			return 0
 		}
@@ -1265,16 +1321,33 @@ type displayMode struct {
 func (state *windowState) resizeInterval() uintptr {
 	monitor, _, _ := monitorFromWindow.Call(state.window, 2)
 	if monitor != state.resizeMonitor || state.resizeMonitorInterval == 0 {
+		hertz := monitorRefresh(monitor)
 		state.resizeMonitor = monitor
-		state.resizeMonitorInterval = monitorResizeInterval(monitor)
+		state.resizeMonitorInterval = resizeTimerPeriod(hertz)
+		state.resizeMonitorFrame = time.Second / time.Duration(hertz)
 	}
 	return state.resizeMonitorInterval
 }
 
-// monitorResizeInterval queries the current mode of monitor, not the primary
-// display. SetTimer has a 10 ms minimum; unavailable display information falls
-// back to 60 Hz.
-func monitorResizeInterval(monitor uintptr) uintptr {
+// resizeFrame is the refresh period of the monitor the window is on: the
+// shortest time a drag waits between two layouts.
+func (state *windowState) resizeFrame() time.Duration {
+	state.resizeInterval()
+	return state.resizeMonitorFrame
+}
+
+// resizeClock is time.Now, and a test's own clock.
+var resizeClock = time.Now
+
+// resizeTimerPeriod is the drag timer interval in milliseconds for a refresh
+// rate: its period rounded up, and no less than SetTimer's 10 ms minimum.
+func resizeTimerPeriod(hertz uint32) uintptr {
+	return uintptr(max(10, (1000+hertz-1)/hertz))
+}
+
+// monitorRefresh is the refresh rate of monitor's current mode, not the primary
+// display's. Unavailable display information falls back to 60 Hz.
+func monitorRefresh(monitor uintptr) uint32 {
 	var info struct {
 		monitorInfo
 		Device [32]uint16
@@ -1287,7 +1360,7 @@ func monitorResizeInterval(monitor uintptr) uintptr {
 			frequency = mode.Frequency
 		}
 	}
-	return uintptr(max(10, (1000+frequency-1)/frequency))
+	return frequency
 }
 
 func (state *windowState) invalidatePendingFrame() {
@@ -1316,6 +1389,7 @@ func (state *windowState) serviceResize() {
 		state.sizing = false
 		state.invalidatePendingFrame()
 	}()
+	state.resizeServed = resizeClock()
 	redraw := state.redrawRequested
 	state.redrawRequested, state.resizePending = false, false
 	state.paintPending = true
@@ -1424,9 +1498,11 @@ func (state *windowState) frameWithTextAndCancel(frame platform.Frame, err error
 		state.syncMenuKeyboard()
 	}
 	views := frame.NativeViews
+	transparencyChanged := false
 	if err == nil {
+		transparencyChanged = state.applyTransparency()
 		state.applyBackdrop()
-		state.applyBorderColor()
+		borderChanged := state.applyBorderColor()
 		var dirty bool
 		frame, dirty, err = state.prepareFrameWithCancel(frame, nativeVisualChanged, cancelNative)
 		if err == errSupersededTextFrame {
@@ -1444,7 +1520,7 @@ func (state *windowState) frameWithTextAndCancel(frame platform.Frame, err error
 			err = state.applyFrame(frame)
 		}
 		if err == nil {
-			if dirty {
+			if dirty || transparencyChanged || borderChanged {
 				state.paintPending = true
 				invalidateRect.Call(state.window, 0, 0)
 			} else if !state.paintPending && !state.sizing && !state.resizePending {
@@ -1521,7 +1597,7 @@ func (state *windowState) destroyed(window uintptr) {
 		state.config.Waker.Unbind()
 	}
 	state.destroyIcons()
-	state.clearTaskbarIcon()
+	state.clearTaskbarProperties()
 	removeNotificationIcon(window)
 	release()
 	if state.application.firstErr == nil && state.err != nil {

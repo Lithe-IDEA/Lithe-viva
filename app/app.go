@@ -54,6 +54,13 @@ const (
 	WindowNotification WindowMode = WindowMode(platform.WindowNotification)
 )
 
+// WindowChrome controls the decorations of a WindowCustomTitlebar window.
+// HideControls hides the window buttons (including macOS traffic lights) and
+// makes the canvas's titlebar height and insets zero. HideBorder hides Viva's
+// inner stroke or the Windows system border, not system shadows or rounding.
+// The two flags are independent; the zero value keeps both defaults.
+type WindowChrome = platform.WindowChrome
+
 // Config describes the initial native window.
 type Config struct {
 	Title string
@@ -62,6 +69,11 @@ type Config struct {
 	// the taskbar shows the application's icon. Empty means the executable's file
 	// name, which is what viva package writes into the entry.
 	Class string
+	// TaskbarRelaunchName gives the Windows taskbar a stable display name and
+	// makes it relaunch the current executable without arguments. Set this with
+	// Class for an app that can run without a registered shell shortcut. Empty
+	// leaves relaunching to the shell. Other platforms ignore it.
+	TaskbarRelaunchName string
 	// Icon is the application's picture where the desktop shows one for a window:
 	// the taskbar and Alt+Tab on Windows, the taskbar and title bar on X11. A
 	// packaged application has its icon in its bundle, installer or launcher
@@ -92,8 +104,17 @@ type Config struct {
 	// and Linux, while keeping Width, Height and Origin as its restored floating
 	// bounds. Opening maximized reports it through OnMaximize, like maximizing
 	// later does. Ignored on macOS, web, and WindowPanel.
-	Maximized  bool
-	WindowMode WindowMode
+	Maximized bool
+	// StartHidden opens the window off screen, as Hide takes it there: it is
+	// not shown, has no taskbar button, and takes no foreground until Show puts
+	// it on screen. Window.Hidden reports true until then, Hide does nothing,
+	// and the first Show runs OnShow. It is for an application started at login
+	// that lives in the status area. Windows honors it (see
+	// CapabilityWindowStartHidden); other platforms open the window shown. It
+	// is ignored for WindowPanel and WindowNotification, and by Run and
+	// RunCanvas, which return no Window to call Show on.
+	StartHidden bool
+	WindowMode  WindowMode
 	// TitlebarHeight is the height in logical pixels of the strip the
 	// application paints under a custom titlebar's traffic lights, where the
 	// window buttons Viva draws sit and on macOS the traffic lights are centered.
@@ -112,31 +133,40 @@ type Config struct {
 	// change. Nil, or a zero field, takes a color that suits ClearColor. Use
 	// TitlebarInsets to keep your own content clear of the buttons.
 	WindowControls func() WindowControlsStyle
+	// WindowChrome is sampled on the window thread before each repaint of a
+	// WindowCustomTitlebar window opened with RunCanvas or Application.OpenWindow.
+	// Request a repaint after changing its result. Run samples it once on startup.
+	// It does not change window bounds, move regions or fullscreen state. With
+	// controls hidden the top edge stays resizable over content unless a hit
+	// claims the edge. Nil keeps the usual controls and border.
+	WindowChrome func() WindowChrome
 	// Anchor places a WindowPanel or WindowNotification beside a status item.
 	// Without one, a WindowPanel is centered on the screen.
 	Anchor     StatusAnchor
 	ClearColor Color
-	// D3D11LowMemoryUploads uses a reusable upload buffer for rectangles and
-	// maps drawing constants and mutable label textures. This can reduce the
-	// private working set on some Windows graphics drivers. The default uses
-	// UpdateSubresource. Windows reads this option when the window opens.
-	// Other platforms ignore it.
-	D3D11LowMemoryUploads bool
+	// D3D11LegacyUploads uses UpdateSubresource for rectangles, drawing
+	// constants and mutable label textures. The default uses a reusable
+	// upload buffer and mapped writes to reduce driver memory overhead.
+	// Windows reads this option when opening the window. Other platforms
+	// ignore it.
+	D3D11LegacyUploads bool
 	// Transparent composites the window over the desktop: the part of the canvas
 	// left at ClearColor's alpha shows what is behind the window. It makes a
 	// ClearColor of zero mean fully transparent instead of the default fill, and
 	// is how a window asks for per-pixel transparency at creation. Ask
 	// CapabilityTransparentWindow first; where it is missing the window is
 	// opaque and takes the default fill. On Linux the window must be a
-	// WindowCustomTitlebar one and a compositing manager must own the screen;
-	// OnTransparentChange says whether it did.
+	// WindowCustomTitlebar one. X11 requires XCB and a compositing manager.
+	// OnTransparentChange reports whether transparency is active.
 	Transparent bool
 	// WindowTransparency selects per-pixel transparency at creation and after
 	// each requested paint, on the window thread. It takes precedence over
 	// Transparent on titled and custom-titlebar windows with
 	// CapabilityDynamicWindowTransparency; other windows ignore it. A true
 	// result uses a fully transparent clear. A false result uses ClearColor
-	// as an opaque fill. On macOS the transparent mode omits the native shadow.
+	// as an opaque fill. On macOS the transparent mode omits the native shadow;
+	// on Windows it uses a DirectComposition surface, and text uses ClearType
+	// again while the clear is opaque.
 	WindowTransparency func() bool
 	// OnTransparentChange reports whether the desktop really shows through
 	// once the window exists and when its transparency changes. It reports
@@ -146,11 +176,15 @@ type Config struct {
 	// then paints as if it were opaque. It runs on the window thread; update
 	// paint state without blocking, and schedule a repaint.
 	OnTransparentChange func(active bool)
-	// WindowBorderColor is read on the window thread at every paint. Windows 11
-	// uses it for the system border around a custom-titlebar window; macOS draws
-	// a one-point border just inside the content edge. Nil uses ClearColor. A
-	// transparent color leaves the system's border on Windows and draws no
-	// border on macOS. Other platforms ignore it.
+	// WindowBorderColor is read on the window thread when painting a visible
+	// border. Windows 11 uses it for the custom titlebar's system border; Windows 10
+	// draws a one-device-pixel border, macOS a one-point border, and Linux a
+	// canvas.BorderWidth(1) border (one device pixel at 100%-150%, two at 200%)
+	// just inside the content edge while neither maximized nor fullscreen. Nil
+	// uses ClearColor on Windows and draws no border on macOS or Linux. A
+	// transparent or non-opaque color leaves the system's border on Windows 11
+	// and draws no inner border on Windows 10, macOS or Linux. Other platforms
+	// ignore it.
 	WindowBorderColor func() Color
 	// WindowBackdrop is read on the window thread after each paint. Windows
 	// 11 22H2+ supports all materials; Windows 10 1809 through 11 21H2 supports
@@ -164,14 +198,15 @@ type Config struct {
 	// WindowBlur asks the platform to blur what lies behind the window. It is
 	// read on the window thread after each paint: Radius is in points where
 	// CapabilityWindowBlurRadius is present (macOS), and elsewhere a positive
-	// radius selects the system's own blur: Windows draws Acrylic, and Linux asks
-	// a compositor that understands blur-behind. The window must also composite
-	// (see Transparent) for the blur to show. Nil leaves the window unblurred.
+	// radius selects the system's own blur. Windows uses blur behind on older
+	// builds and system Acrylic from Windows 11 22H2. Linux asks the compositor
+	// for blur behind. The window must composite over the desktop for the blur
+	// to show (see Transparent). Nil leaves the window unblurred.
 	//
 	// A non-nil callback opts a Windows window into composition at creation even
-	// while it returns zero, so the blur can be turned on later. On Windows it
-	// selects Acrylic only while WindowBackdrop is nil; an explicit material
-	// wins, and OnBackdropChange reports what the system made of it.
+	// while it returns zero, so the blur can be turned on later. On Windows
+	// WindowBackdrop takes precedence. High contrast, disabled transparency
+	// and battery saver suppress blur. OnBackdropChange reports activation.
 	WindowBlur func() BlurStyle
 	// Watermark is an input-transparent native overlay above all content, including
 	// web views. Unsupported native platforms ignore it; see CapabilityWindowWatermark.
@@ -424,14 +459,30 @@ func (config Config) normalize() (Config, error) {
 	if !Supports(CapabilityTransparentWindow) {
 		config.Transparent = false
 	}
+	config.StartHidden = startsHidden(config)
 	color := config.ClearColor
 	if color == (Color{}) && config.WindowMode != windowPreview && !config.Transparent {
-		config.ClearColor = Color{Red: 0.055, Green: 0.065, Blue: 0.09, Alpha: 1}
+		config.ClearColor = Color(platform.DefaultClearColor())
 	} else if !validColor(color) {
 		return Config{}, fmt.Errorf("app: clear color components must be between 0 and 1")
 	}
 
 	return config, nil
+}
+
+// startsHidden reports whether a window opened with config stays off screen
+// until Show: Config.StartHidden where the build honors it, for a window mode
+// that is not shown on its own. Window.Hidden and the platform adapter must
+// agree on this, so both ask here.
+func startsHidden(config Config) bool {
+	if !config.StartHidden || !Supports(CapabilityWindowStartHidden) {
+		return false
+	}
+	switch config.WindowMode {
+	case WindowPanel, WindowNotification, windowPreview:
+		return false
+	}
+	return true
 }
 
 func validColor(color Color) bool {

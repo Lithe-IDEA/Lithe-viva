@@ -33,6 +33,10 @@ func nativeSetClipboardText(value string) error {
 	return linuxSystemError(linuxplatform.SetClipboardText(value))
 }
 
+func nativeSetClipboardTextWithSequence(value string) (uint32, error) {
+	return 0, linuxSystemError(linuxplatform.SetClipboardText(value))
+}
+
 func nativeHasClipboardImage() bool { return linuxplatform.HasClipboardImage() }
 
 func nativeClipboardFiles() ([]string, error) {
@@ -65,6 +69,10 @@ func nativeSetClipboardImage(png []byte) error {
 	return linuxSystemError(linuxplatform.SetClipboardImage(png))
 }
 
+func nativeSetClipboardImageWithSequence(png []byte) (uint32, error) {
+	return 0, linuxSystemError(linuxplatform.SetClipboardImage(png))
+}
+
 func nativeSetCursor(cursor Cursor) error {
 	return linuxSystemError(linuxplatform.SetCursorShape(uint8(cursor)))
 }
@@ -79,7 +87,8 @@ func nativeOpenFiles(options OpenFileOptions) ([]string, error) {
 		filters[index] = linuxplatform.FileFilter{Name: filter.Name, Pattern: filter.Pattern}
 	}
 	paths, canceled, err := linuxplatform.OpenFiles(linuxplatform.OpenFileOptions{
-		Title: options.Title, Filters: filters, AllowMultiple: options.AllowMultiple,
+		Title: options.Title, InitialDirectory: options.InitialDirectory,
+		Filters: filters, AllowMultiple: options.AllowMultiple,
 	})
 	if canceled {
 		return nil, ErrCanceled
@@ -186,6 +195,9 @@ func nativeShowFatalError(title, message string) { linuxplatform.ShowFatalError(
 
 func nativeMonospaceFamilies() []string { return linuxplatform.MonospaceFamilies() }
 func nativeFontFamilies() []string      { return linuxplatform.FontFamilies() }
+func nativeFontFamilyInfos() []FontFamilyInfo {
+	return convertFontFamilyInfos(linuxplatform.FontFamilyInfos())
+}
 
 func nativeFontWeights(family string) []int { return linuxplatform.FontWeights(family) }
 func nativeMonoFaceWeights(face gfx.MonoFace) []int {
@@ -197,3 +209,10 @@ func nativeAppearance() Appearance { return appearanceOf(linuxplatform.DarkAppea
 func nativeWatchAppearance() {} // the event loop listens while an observer is set (platform.DesktopWatched)
 
 func nativeSetAppearance(Appearance) {} // Viva draws the window buttons
+
+func nativeMoveToTrash(path string) (string, error) {
+	trashed, err := linuxplatform.MoveToTrash(path)
+	return trashed, linuxSystemError(err)
+}
+
+func nativeClipboardSequence() uint32 { return 0 }

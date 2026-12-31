@@ -1,5 +1,3 @@
-//go:build !ios
-
 #import <AppKit/AppKit.h>
 #import <CoreServices/CoreServices.h>
 #import <UserNotifications/UserNotifications.h>
@@ -223,8 +221,9 @@ int viva_system_clipboard_text(char **text, char **error_message) {
     return 0;
 }
 
-int viva_system_set_clipboard_text(const char *text, char **error_message) {
+int viva_system_set_clipboard_text(const char *text, uint32_t *sequence, char **error_message) {
     __block int status = 0;
+    __block uint32_t written_sequence = 0;
     __block char *failure = NULL;
     viva_on_main_sync(^{
         @autoreleasepool {
@@ -235,11 +234,14 @@ int viva_system_set_clipboard_text(const char *text, char **error_message) {
                 return;
             }
             NSPasteboard *pasteboard = NSPasteboard.generalPasteboard;
-            [pasteboard clearContents];
+            // Capture the count when taking ownership, before another app can replace the data.
+            NSInteger count = [pasteboard clearContents];
             if (![pasteboard setString:value forType:NSPasteboardTypeString]) {
                 failure = viva_copy_utf8(@"AppKit refused clipboard text");
                 status = -1;
+                return;
             }
+            written_sequence = (uint32_t)count + 1;
         }
     });
     if (status != 0) {
@@ -248,6 +250,8 @@ int viva_system_set_clipboard_text(const char *text, char **error_message) {
         } else {
             free(failure);
         }
+    } else if (sequence != NULL) {
+        *sequence = written_sequence;
     }
     return status;
 }
@@ -257,6 +261,24 @@ static NSPasteboard *viva_pasteboard_named(const char *name) {
         return NSPasteboard.generalPasteboard;
     }
     return [NSPasteboard pasteboardWithName:viva_string(name)];
+}
+
+uint32_t viva_system_pasteboard_sequence(const char *pasteboard) {
+    __block uint32_t sequence = 0;
+    dispatch_block_t operation = ^{
+        @autoreleasepool {
+            NSPasteboard *board = viva_pasteboard_named(pasteboard);
+            if (board != nil) {
+                sequence = (uint32_t)board.changeCount + 1;
+            }
+        }
+    };
+    if (pasteboard == NULL) {
+        viva_on_main_sync(operation);
+    } else {
+        operation();
+    }
+    return sequence;
 }
 
 int viva_system_pasteboard_put_sensitive_text(const char *pasteboard, const char *text, long *change_count, char **error_message) {
@@ -608,8 +630,9 @@ int viva_system_pasteboard_put_image(const char *pasteboard, const uint8_t *png,
 // public.tiff conversion, the pair an image copy leaves: a reader that knows PNG
 // takes the original bytes, and an application that asks only for TIFF (Mail,
 // TextEdit, Notes) still pastes the picture.
-int viva_system_pasteboard_put_image_flavours(const char *pasteboard, const uint8_t *png, size_t length) {
+int viva_system_pasteboard_put_image_flavours(const char *pasteboard, const uint8_t *png, size_t length, uint32_t *sequence) {
     __block char *failure = NULL;
+    __block uint32_t written_sequence = 0;
     dispatch_block_t operation = ^{
         @autoreleasepool {
             NSData *bytes = [NSData dataWithBytes:png length:length];
@@ -620,7 +643,7 @@ int viva_system_pasteboard_put_image_flavours(const char *pasteboard, const uint
                 return;
             }
             NSPasteboard *board = viva_pasteboard_named(pasteboard);
-            [board clearContents];
+            NSInteger count = [board clearContents];
             if (![board setData:bytes forType:NSPasteboardTypePNG]) {
                 failure = viva_copy_utf8(@"AppKit refused clipboard PNG");
                 return;
@@ -628,6 +651,7 @@ int viva_system_pasteboard_put_image_flavours(const char *pasteboard, const uint
             // The conversion is the flavour older readers ask for; the PNG stays
             // the original, so a refusal here only costs that compatibility.
             [board setData:tiff forType:NSPasteboardTypeTIFF];
+            written_sequence = (uint32_t)count + 1;
         }
     };
     if (pasteboard == NULL) {
@@ -638,6 +662,9 @@ int viva_system_pasteboard_put_image_flavours(const char *pasteboard, const uint
     if (failure != NULL) {
         free(failure);
         return -1;
+    }
+    if (sequence != NULL) {
+        *sequence = written_sequence;
     }
     return 0;
 }
@@ -782,6 +809,8 @@ static NSCursor *viva_cursor(uint8_t shape, NSString **error) {
             return nil;
         case 9:
             return NSCursor.operationNotAllowedCursor;
+        case 13:
+            return NSCursor.openHandCursor;
         case 10:
             return NSCursor.closedHandCursor;
         case 11: {
@@ -1255,6 +1284,36 @@ int viva_system_open_url(const char *target, char **error_message) {
         }
     }
     return status;
+}
+
+// viva_system_move_to_trash asks the file manager's own trash to take an item,
+// so Finder can put it back. NSFileManager is safe off the main thread, and
+// the move can take as long as the volume does, so it runs on the caller's.
+int viva_system_move_to_trash(const char *path, char **trashed_path, char **error_message) {
+    @autoreleasepool {
+        NSString *value = viva_string(path);
+        if (value == nil) {
+            if (error_message != NULL) {
+                *error_message = viva_copy_utf8(@"file path is not valid UTF-8");
+            }
+            return -1;
+        }
+        NSURL *url = [NSURL fileURLWithPath:value];
+        NSURL *resulting = nil;
+        NSError *error = nil;
+        if (![NSFileManager.defaultManager trashItemAtURL:url resultingItemURL:&resulting error:&error]) {
+            if (error_message != NULL) {
+                NSString *reason = error.localizedDescription ?: @"the item could not be moved to the Trash";
+                *error_message = viva_copy_utf8(reason);
+            }
+            // NSFeatureUnsupportedError: the volume has no Trash.
+            return (error != nil && [error.domain isEqualToString:NSCocoaErrorDomain] && error.code == NSFeatureUnsupportedError) ? -2 : -1;
+        }
+        if (trashed_path != NULL) {
+            *trashed_path = resulting.path != nil ? viva_copy_utf8(resulting.path) : NULL;
+        }
+        return 0;
+    }
 }
 
 int viva_system_reveal_path(const char *path, char **error_message) {

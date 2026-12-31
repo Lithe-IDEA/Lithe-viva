@@ -388,6 +388,7 @@ func textFieldOf[T TextValue](Value T, Label, placeholder string, Base bool, nam
 
 	p := c.page
 	field, id := namedFieldOf(p, pkField, Value, named)
+	field.selectAllOnFocus = selectAllOf(opts)
 	maxRunes, count := limitsOf(opts)
 	field.limit(maxRunes)
 	var b Box
@@ -418,6 +419,16 @@ func TextArea[T TextValue](Value T, Label, placeholder string, opts ...Option) B
 	maxRunes, count := limitsOf(opts)
 	field.limit(maxRunes)
 	b := c.f.FieldArea(field, id, Label, placeholder)
+	for _, o := range opts {
+		if o.scrollbar {
+			if field.area.bar == nil {
+				field.area.bar = new(ScrollState)
+			}
+			bar := field.area.bar
+			bar.ID, bar.bars, bar.barsAlways = id, true, true
+			break
+		}
+	}
 	if count {
 		WidgetsOf(c.f).textareas[b.N().Aux].Count = field.countText()
 	}
@@ -490,15 +501,15 @@ func popoverHeader(spec PopoverSpec) {
 	// The panel's gap is GapItem; a header is a surface padding above its body, as
 	// components.Popover has it.
 	gap := c.f.Palette.Metrics
-	padding := spec.Padding
-	if padding <= 0 {
-		padding = gap.PadSurface
+	bodyGap := spec.Padding
+	if spec.NoPadding || bodyGap <= 0 {
+		bodyGap = gap.PadSurface
 	}
 	weight := spec.TitleWeight
 	if weight == 0 {
 		weight = gfx.WeightMedium
 	}
-	Column().FillWidth().Gap(4).MarginBottom(padding - gap.GapItem).Children(func() {
+	Column().FillWidth().Gap(4).MarginBottom(bodyGap - gap.GapItem).Children(func() {
 		if spec.Title != "" {
 			Text(spec.Title).Weight(weight)
 		}

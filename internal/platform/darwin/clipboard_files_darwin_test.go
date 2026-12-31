@@ -1,5 +1,3 @@
-//go:build darwin && !ios
-
 package darwin
 
 import (
@@ -69,5 +67,20 @@ func TestPasteboardWithOnlyTextHoldsNoFiles(t *testing.T) {
 	}
 	if _, err := privatePasteboardFiles(name); !errors.Is(err, platform.ErrNoClipboardFiles) {
 		t.Fatalf("after the files were replaced: %v, want ErrNoClipboardFiles", err)
+	}
+}
+
+func TestPasteboardSequence(t *testing.T) {
+	name := privateName(t)
+	previous := privatePasteboardSequence(name)
+	for range 2 {
+		if err := putPrivatePasteboardFiles(name, []string{"/tmp/example"}); err != nil {
+			t.Fatal(err)
+		}
+		next := privatePasteboardSequence(name)
+		if next == 0 || next == previous || next != privatePasteboardSequence(name) {
+			t.Fatalf("sequence after copy = %d, previous %d", next, previous)
+		}
+		previous = next
 	}
 }

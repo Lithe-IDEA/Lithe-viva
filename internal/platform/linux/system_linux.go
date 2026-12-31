@@ -1,11 +1,10 @@
-//go:build !android
-
 package linux
 
 import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -15,6 +14,8 @@ import (
 	"unicode/utf8"
 	"unsafe"
 
+	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/internal/dbus"
 	"github.com/vivaui/viva/internal/platform"
 )
 
@@ -42,9 +43,11 @@ type FileFilter struct {
 }
 
 type OpenFileOptions struct {
-	Title         string
-	Filters       []FileFilter
-	AllowMultiple bool
+	Title string
+	// InitialDirectory is the starting folder. Empty uses the platform default.
+	InitialDirectory string
+	Filters          []FileFilter
+	AllowMultiple    bool
 }
 
 type OpenDirectoryOptions struct {
@@ -680,10 +683,9 @@ func SetCursorShape(shape uint8) error {
 	if hooks := shellHooks.Load(); hooks != nil {
 		return hooks.setCursorShape(shape)
 	}
-	// Keep the font fallback aligned with all visible gfx cursor shapes,
-	// including Grabbing (10), used while panning images and dragging cards.
-	glyphs := [...]uint16{68, 152, 60, 34, 150, 108, 116, 134, 136, 88, 58}
-	if int(shape) >= len(glyphs) && shape != cursorHidden {
+	// The cursor font has only one hand for grab and grabbing.
+	glyphs := [len(cursorNames)]uint16{68, 152, 60, 34, 150, 108, 116, 134, 136, 88, 58, gfx.PointerCursorGrab: 58}
+	if !validCursorShape(shape) {
 		return fmt.Errorf("linux: invalid cursor %d", shape)
 	}
 	win := activeWindow.Load()
@@ -755,14 +757,59 @@ func SetCursorShape(shape uint8) error {
 	return nil
 }
 
-func OpenFiles(options OpenFileOptions) ([]string, bool, error) {
+// portalChoose shows the portal's file chooser and waits for the user. canceled is true
+// when the user dismissed it. An error wrapping errServiceMissing means no dialog was
+// shown and the caller may use another way.
+func portalChoose(request portalFileRequest) (paths []string, canceled bool, err error) {
+	paths, _, canceled, err = portalChooseWithChoices(request, preferNativeOpenDialog)
+	return paths, canceled, err
+}
+
+// Older FileChooser implementations drop current_folder from OpenFile. Use a
+// desktop helper when it can honor the hint and provide the requested selection.
+func preferNativeOpenDialog(conn portalCaller, request portalFileRequest) bool {
+	if request.method != "OpenFile" || request.currentFolder == "" {
+		return false
+	}
+	// Keep using the portal in a sandbox or when portal use was requested.
+	if _, err := os.Stat("/.flatpak-info"); !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	if os.Getenv("SNAP") != "" || os.Getenv("GTK_USE_PORTAL") == "1" {
+		return false
+	}
+	backend, _, err := fileDialogBackend()
+	if err != nil || backend == "kdialog" && request.directory && request.multiple {
+		return false
+	}
+	var args dbus.Encoder
+	args.String(portalChooser)
+	args.String("version")
+	reply, err := conn.Call(portalName, portalPath, "org.freedesktop.DBus.Properties", "Get", "ss", args.Bytes())
+	if err != nil {
+		return false
+	}
+	version := readPortalNumber(reply.Args())
+	return version.kind == 'u' && version.number > 0 && version.number < 4
+}
+
+func openFilePortalRequest(options OpenFileOptions, parent string) (portalFileRequest, error) {
 	filters, err := portalFilters(options.Filters)
+	if err != nil {
+		return portalFileRequest{}, err
+	}
+	return portalFileRequest{
+		method: "OpenFile", parent: parent, title: options.Title, multiple: options.AllowMultiple,
+		filters: filters, currentFolder: options.InitialDirectory,
+	}, nil
+}
+
+func OpenFiles(options OpenFileOptions) ([]string, bool, error) {
+	request, err := openFilePortalRequest(options, portalParent())
 	if err != nil {
 		return nil, false, err
 	}
-	paths, canceled, err := portalChoose(portalFileRequest{
-		method: "OpenFile", parent: portalParent(), title: options.Title, multiple: options.AllowMultiple, filters: filters,
-	})
+	paths, canceled, err := portalChoose(request)
 	if !errors.Is(err, errServiceMissing) {
 		return paths, canceled, err
 	}
@@ -869,7 +916,7 @@ func SaveFileWithCheckbox(options SaveFileOptions, label string, initial bool) (
 	paths, choices, canceled, err := portalChooseWithChoices(portalFileRequest{
 		method: "SaveFile", parent: portalParent(), title: options.Title, filters: filters,
 		currentName: name, checkboxLabel: label, checkboxChecked: initial,
-	})
+	}, nil)
 	path, checked, canceled, err := portalSaveCheckboxResult(paths, choices, canceled, err)
 	if errors.Is(err, errServiceMissing) {
 		return "", false, false, unsupported("save checkbox requires a file chooser portal supporting choices")
@@ -1025,6 +1072,7 @@ func openDialogArguments(backend string, options OpenFileOptions) ([]string, str
 		if options.AllowMultiple {
 			arguments = append(arguments, "--multiple", "--separator="+dialogSeparator)
 		}
+		arguments = appendZenityInitialDirectory(arguments, options.InitialDirectory)
 		arguments = append(arguments, filter...)
 		separator := "\n"
 		if options.AllowMultiple {
@@ -1032,7 +1080,7 @@ func openDialogArguments(backend string, options OpenFileOptions) ([]string, str
 		}
 		return arguments, separator, nil
 	case "kdialog":
-		arguments := []string{"--getopenfilename", "", strings.Join(filter, "\n")}
+		arguments := []string{"--getopenfilename", options.InitialDirectory, strings.Join(filter, "\n")}
 		if options.AllowMultiple {
 			arguments = append(arguments, "--multiple", "--separate-output")
 		}
@@ -1055,10 +1103,7 @@ func openDirectoryDialogArguments(backend string, options OpenDirectoryOptions, 
 		if options.Title != "" {
 			arguments = append(arguments, "--title="+options.Title)
 		}
-		if options.InitialDirectory != "" {
-			arguments = append(arguments, "--filename="+strings.TrimRight(options.InitialDirectory, "/")+"/")
-		}
-		return arguments, nil
+		return appendZenityInitialDirectory(arguments, options.InitialDirectory), nil
 	case "kdialog":
 		arguments := []string{"--getexistingdirectory", options.InitialDirectory}
 		if options.Title != "" {
@@ -1068,6 +1113,13 @@ func openDirectoryDialogArguments(backend string, options OpenDirectoryOptions, 
 	default:
 		return nil, fmt.Errorf("linux: unknown file dialog backend %q", backend)
 	}
+}
+
+func appendZenityInitialDirectory(arguments []string, directory string) []string {
+	if directory == "" {
+		return arguments
+	}
+	return append(arguments, "--filename="+strings.TrimRight(directory, "/")+"/")
 }
 
 func saveDialogArguments(backend string, options SaveFileOptions) ([]string, error) {
@@ -1378,9 +1430,8 @@ func (win *window) checkRequest(action string, cookie xcbVoidCookie) error {
 	return fmt.Errorf("linux: %s: X11 error %d for request %d.%d on resource %d", action, errorCode, majorCode, minorCode, resourceID)
 }
 
-// cursorHidden is the shape a surface that draws its own pointer asks for: app.CursorHidden,
-// after the eleven shapes of the cursor font and the theme.
-const cursorHidden uint8 = 11
+// cursorHidden is the shape a surface that draws its own pointer asks for.
+const cursorHidden = uint8(gfx.PointerCursorHidden)
 
 // applyHiddenCursor makes a fully transparent cursor: a 1x1 bitmap, cleared to zero, as both the
 // source and the mask of the cursor, so no pixel of the pointer shows. The contents of a new

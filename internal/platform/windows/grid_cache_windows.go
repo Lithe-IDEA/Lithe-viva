@@ -2,7 +2,6 @@ package windows
 
 import (
 	"fmt"
-	"syscall"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -26,6 +25,7 @@ type gridFormatKey struct {
 	italic   bool
 	fallback uintptr
 	fonts    uint32
+	language string // the BCP 47 tag the format is made with (textServices.language)
 }
 
 // gridFormatLimit bounds the formats kept. A terminal uses a handful of weights
@@ -76,7 +76,7 @@ func (rasterizer *directRasterizer) gridFormat(family string, size, weight float
 	customFonts.RUnlock()
 	key := gridFormatKey{
 		family: family, size: size, weight: rasterizer.services.monoWeight(weight),
-		italic: italic, fallback: fallback, fonts: fonts,
+		italic: italic, fallback: fallback, fonts: fonts, language: rasterizer.services.language,
 	}
 	if format, ok := rasterizer.formats[key]; ok {
 		return key, format, nil
@@ -125,15 +125,12 @@ func (rasterizer *directRasterizer) gridShaped(format gridFormatKey, handle uint
 // layoutGridRun makes the same layout for the renderer and fitted caret
 // measurement. The caller owns the returned COM layout.
 func (rasterizer *directRasterizer) layoutGridRun(handle uintptr, piece string, run gfx.TextRun, pitch float32) (*gridLayout, error) {
-	units, err := syscall.UTF16FromString(piece)
-	if err != nil {
-		return nil, err
-	}
+	units := layoutUnits(piece)
 	var layout uintptr
-	if err := hresult(rasterizer.services.createLayout(rasterizer.services.write, &units[0], uint32(len(units)-1), handle, 1<<20, 1<<20, &layout)); err != nil {
+	if err := hresult(rasterizer.services.createLayout(rasterizer.services.write, unsafe.SliceData(units), uint32(len(units)), handle, 1<<20, 1<<20, &layout)); err != nil {
 		return nil, fmt.Errorf("windows: lay out grid text: %w", err)
 	}
-	shaped := &gridLayout{layout: layout, chars: uint32(len(units) - 1)}
+	shaped := &gridLayout{layout: layout, chars: uint32(len(units))}
 	ok := false
 	defer func() {
 		if !ok {

@@ -23,6 +23,12 @@ type Color struct {
 	Alpha float64
 }
 
+// WindowChrome is the custom titlebar visibility sampled for one frame.
+type WindowChrome struct {
+	HideControls bool
+	HideBorder   bool
+}
+
 // Config contains the data needed to create a native window.
 type Config struct {
 	Watermark Watermark
@@ -31,6 +37,8 @@ type Config struct {
 	// windows of one application together under a launcher entry (the X11
 	// WM_CLASS). Empty means the executable's file name.
 	Class string
+	// TaskbarRelaunchName supplies the display name for Windows taskbar relaunch.
+	TaskbarRelaunchName string
 	// Icon is the application's picture where the desktop shows one for a
 	// window: the taskbar and Alt+Tab on Windows, the taskbar and the title
 	// bar on X11. Zero means none.
@@ -47,15 +55,21 @@ type Config struct {
 	// Maximized asks the window manager to open the window maximized on
 	// platforms that support maximization, keeping Width, Height and Origin as
 	// its restored floating bounds.
-	Maximized  bool
-	WindowMode WindowMode
+	Maximized bool
+	// StartHidden opens an ordinary window off screen: it is never shown, takes
+	// no foreground and reports itself invisible through OnVisibility until
+	// Show puts it on screen. Maximized still applies when the first Show opens
+	// it. It has no effect on WindowPanel, WindowNotification or WindowPreview.
+	// Only Windows honors it; other platforms ignore it.
+	StartHidden bool
+	WindowMode  WindowMode
 	// TitlebarHeight is the height in logical pixels of the strip a custom
 	// titlebar leaves for the application. Zero means DefaultTitlebarHeight.
 	TitlebarHeight    float32
 	TrafficLightScale float32
 	ClearColor        Color
-	// D3D11LowMemoryUploads selects the Windows renderer's upload path at creation.
-	D3D11LowMemoryUploads bool
+	// D3D11LegacyUploads selects the UpdateSubresource upload path on Windows.
+	D3D11LegacyUploads bool
 	// Transparent asks for a window composited over the desktop: ClearColor's
 	// alpha is what shows what is behind it. Adapters that cannot composite
 	// ignore it, and app.Config only sets it where they report the capability.
@@ -76,11 +90,16 @@ type Config struct {
 	// WindowBorderColor is read on the window thread with every frame and names
 	// the color of the border around a custom-titlebar window. Windows 11 uses
 	// its system border, which composites against what is behind the window;
-	// macOS draws a one-point border just inside the content edge. A color that
-	// matches the window's own edge makes either border continuous. Nil uses
-	// ClearColor. A non-opaque color leaves the Windows system border and draws
-	// no macOS border. Adapters without a border ignore it.
+	// Windows 10 draws a one-device-pixel border, macOS a one-point border, and
+	// Linux a canvas.BorderWidth(1) border (in package app) just inside the
+	// content edge while neither maximized nor fullscreen. A color that matches
+	// the window's own edge makes either border continuous. Nil uses ClearColor
+	// on Windows and draws no border on macOS or Linux. A non-opaque color
+	// leaves the Windows system border and draws no inner border. Adapters
+	// without a border ignore it.
 	WindowBorderColor func() Color
+	// WindowChrome points to the painter's latest snapshot, read only on the window thread.
+	WindowChrome *WindowChrome
 	WindowMaterials
 	Rectangles    []render.Rectangle
 	TextLabels    []TextLabel
@@ -361,10 +380,16 @@ var ErrFullscreenUnsupported = errors.New("platform: fullscreen is unsupported")
 // no way to span outputs, and a window kind may have no fullscreen at all.
 var ErrFullscreenAllMonitorsUnsupported = errors.New("platform: fullscreen on all monitors is unsupported")
 
+// ErrMonitorUnavailable reports that a display ID is no longer present.
+var ErrMonitorUnavailable = errors.New("platform: monitor is unavailable")
+
 // Monitor is one display of the desktop, in device pixels of the virtual
 // screen: the primary display's top-left corner is the origin, so a display
 // left of or above it has a negative X or Y.
 type Monitor struct {
+	// ID identifies this display on the current computer. It can be saved
+	// across launches. An empty ID means the display cannot be targeted.
+	ID                  string
 	X, Y, Width, Height int
 	// Scale is the display's device pixels per logical pixel.
 	Scale float32
@@ -1273,15 +1298,25 @@ type TextInput struct {
 	// DisableIME keeps the host's input method off the window while this input
 	// is focused, the way a remote-desktop client does: the keys the method
 	// would take, and the hotkeys that switch it, belong to the machine on the
-	// other side of the surface, which runs its own input method. Text events
-	// still arrive if a method commits anyway, so a paste keeps working.
-	// Implemented on macOS and Windows; Linux still offers its keys to the
-	// input method.
+	// other side of the surface, which runs its own input method. The runtime
+	// also sets it while a Secure field is masked, so keys reach a password
+	// as the keyboard layout types them. Text events still arrive if a method
+	// commits anyway, so a paste keeps working. Implemented on macOS, Windows
+	// and Linux.
 	DisableIME bool
 	// NavigationKeys asks Up, Down, PageUp and PageDown to reach the
 	// application as raw key events while the field is focused, while
 	// cursor placement, selection, Home/End and IME remain native.
 	NavigationKeys bool
+	// EnterRouting asks Return to reach the application as a raw key event
+	// while the field is focused, instead of inserting a line break: a
+	// completion popup open over the field takes it to choose a candidate.
+	// The field stays multi-line, so its layout, painting, paste folding and
+	// accessibility are unchanged, and an input method still owns Return
+	// while it composes. An application toggles it per frame while the
+	// popup is open and off again when the popup closes, so newline editing
+	// resumes.
+	EnterRouting bool
 	// Placed says the field lays its rows out itself (gfx.TextPlacement): the
 	// application places the caret from the pointer, so the platform editor must
 	// not (it knows one line only), and the keys that move between rows (Up,
