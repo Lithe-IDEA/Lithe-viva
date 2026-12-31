@@ -158,7 +158,7 @@ type Scene struct {
 func GrowShapes[T any](items []T, extra int) []T {
 	const maxSpareShapes = 256
 	needed := len(items) + extra
-	if len(items) > 1 && needed > 2*cap(items) {
+	if cap(items) > 1 && needed > 2*cap(items) {
 		extra += min(needed/16, maxSpareShapes)
 	}
 	return slices.Grow(items, extra)

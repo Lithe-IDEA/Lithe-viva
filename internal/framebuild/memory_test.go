@@ -43,6 +43,37 @@ func BenchmarkLargeSteadyFrame(b *testing.B) {
 	}
 }
 
+func TestGrowingFrameKeepsSpaceForVisibleTriangles(t *testing.T) {
+	var canvas gfx.Canvas
+	builder := New(&canvas)
+	build := func(visible int) {
+		t.Helper()
+		fillMemoryFrame(&canvas, visible+4096)
+		for i := range canvas.Triangles() {
+			face := &canvas.Triangles()[i]
+			face.EdgeMask = 0
+			face.HasClip = true
+			face.ClipOf = gfx.Rect{Width: float32(visible), Height: 1}
+		}
+		if _, err := builder.Build(); err != nil {
+			t.Fatal(err)
+		}
+		if got := len(builder.ClippedTriangles()); got != 2*visible {
+			t.Fatalf("kept %d triangles, want %d", got, 2*visible)
+		}
+	}
+	build(390)
+	build(2250)
+	page := builder.ClippedTriangles()
+	if cap(page) >= len(canvas.Triangles()) {
+		t.Fatal("reserved the clipped rows")
+	}
+	build(2350)
+	if &page[0] != &builder.ClippedTriangles()[0] {
+		t.Fatal("scrolling a few more rows copied the entire triangle buffer")
+	}
+}
+
 func TestLargeFrameReleasesOldGeometryOnTrim(t *testing.T) {
 	var canvas gfx.Canvas
 	builder := New(&canvas)
