@@ -123,6 +123,9 @@ type ParseOptions struct {
 	// link length bound, and free of whitespace or control bytes) are still
 	// enforced before AllowLink is called. When nil, SafeLink is used.
 	AllowLink func(dest string) bool
+	// PreserveHTML leaves tags and comments in the Markdown text for a
+	// caller that interprets HTML after parsing the document.
+	PreserveHTML bool
 }
 
 // Document is a parsed text. The zero value is empty and ready for Parse.
@@ -144,9 +147,10 @@ type Document struct {
 	// before the line that opened the last block of it. A text that begins with
 	// src is parsed from mark: a message that is still arriving costs its last
 	// block, the only one more text can change, and not the whole text again.
-	src    string
-	mark   parseMark
-	parsed bool
+	src          string
+	mark         parseMark
+	parsed       bool
+	preserveHTML bool
 	// droppedAtMark is what the line a mark was taken before was dropping:
 	// parsing a grown text from that mark restores d.dropped from it.
 	droppedAtMark string
@@ -182,10 +186,10 @@ func (d *Document) Source() string { return d.src }
 
 // IncrementalSource returns the source text when successive parses can reuse
 // completed blocks based on their source prefix. It returns an empty string
-// for built documents and after a parse with a custom link policy, whose
-// results may change even when the source prefix is identical.
+// for built documents and non-default policies, where the source alone
+// does not identify the rendered content.
 func (d *Document) IncrementalSource() string {
-	if d.parsed {
+	if d.parsed && !d.preserveHTML {
 		return d.src
 	}
 	return ""
@@ -240,7 +244,7 @@ func (d *Document) Parse(src string) {
 
 // ParseWithOptions replaces the content of d with the blocks of src using opts.
 // A custom AllowLink may depend on mutable state, so every call rechecks
-// the whole document. Only the default policy can reuse a parsed prefix.
+// the whole document. Reusing a prefix also requires the same HTML policy.
 func (d *Document) ParseWithOptions(src string, opts ParseOptions) {
 	var (
 		code       bool // inside a fenced block
@@ -258,7 +262,7 @@ func (d *Document) ParseWithOptions(src string, opts ParseOptions) {
 	)
 
 	mark := parseMark{open: -1}
-	if d.parsed && opts.AllowLink == nil && len(src) >= len(d.src) && src[:len(d.src)] == d.src {
+	if d.parsed && opts.AllowLink == nil && d.preserveHTML == opts.PreserveHTML && strings.HasPrefix(src, d.src) {
 		mark = d.mark
 		// The drop state rides with the mark: a longer text parses from the
 		// mark with what the lines before it were dropping.
@@ -269,6 +273,7 @@ func (d *Document) ParseWithOptions(src string, opts ParseOptions) {
 		d.dropped, d.droppedAtMark = "", ""
 	}
 	d.allowLink = opts.AllowLink
+	d.preserveHTML = opts.PreserveHTML
 	d.Blocks = d.Blocks[:mark.blocks]
 	d.spans = d.spans[:mark.spans]
 	d.cells = d.cells[:mark.cells]
