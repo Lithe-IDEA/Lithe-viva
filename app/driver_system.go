@@ -108,12 +108,18 @@ func driverClipboardText() (string, error, bool) {
 }
 
 func driverSetClipboardText(value string) (error, bool) {
+	_, err, handled := driverSetClipboardTextWithSequence(value)
+	return err, handled
+}
+
+func driverSetClipboardTextWithSequence(value string) (uint32, error, bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return hostedWrite(func(services *HostedServices) func(string) error { return services.SetClipboardText }, value)
+		err, handled := hostedWrite(func(services *HostedServices) func(string) error { return services.SetClipboardText }, value)
+		return 0, err, handled
 	}
 	system.driver.SetClipboard(value)
-	return nil, true
+	return uint32(system.driver.clipboardGeneration) + 1, nil, true
 }
 
 func driverSetSensitiveClipboardText(value string) (func() (bool, error), error, bool) {
@@ -184,11 +190,20 @@ func driverSetClipboardFiles(paths []string) (error, bool) {
 // rectangular marker, as the system clipboard takes the same copy. A PNG the
 // driver refuses, one above the cap, replaces nothing and reports its error.
 func driverSetClipboardImage(png []byte) (error, bool) {
+	_, err, handled := driverSetClipboardImageWithSequence(png)
+	return err, handled
+}
+
+func driverSetClipboardImageWithSequence(png []byte) (uint32, error, bool) {
 	system := activeDriverSystem.Load()
 	if system == nil {
-		return hostedWrite(func(services *HostedServices) func([]byte) error { return services.SetClipboardImage }, png)
+		err, handled := hostedWrite(func(services *HostedServices) func([]byte) error { return services.SetClipboardImage }, png)
+		return 0, err, handled
 	}
-	return system.driver.SetClipboardImage(png), true
+	if err := system.driver.SetClipboardImage(png); err != nil {
+		return 0, err, true
+	}
+	return uint32(system.driver.clipboardGeneration) + 1, nil, true
 }
 
 // driverStartFileDrag answers a drag of files out of a driver-backed run: the

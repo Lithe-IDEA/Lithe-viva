@@ -23,6 +23,12 @@ type Color struct {
 	Alpha float64
 }
 
+// WindowChrome is the custom titlebar visibility sampled for one frame.
+type WindowChrome struct {
+	HideControls bool
+	HideBorder   bool
+}
+
 // Config contains the data needed to create a native window.
 type Config struct {
 	Watermark Watermark
@@ -49,15 +55,21 @@ type Config struct {
 	// Maximized asks the window manager to open the window maximized on
 	// platforms that support maximization, keeping Width, Height and Origin as
 	// its restored floating bounds.
-	Maximized  bool
-	WindowMode WindowMode
+	Maximized bool
+	// StartHidden opens an ordinary window off screen: it is never shown, takes
+	// no foreground and reports itself invisible through OnVisibility until
+	// Show puts it on screen. Maximized still applies when the first Show opens
+	// it. It has no effect on WindowPanel, WindowNotification or WindowPreview.
+	// Only Windows honors it; other platforms ignore it.
+	StartHidden bool
+	WindowMode  WindowMode
 	// TitlebarHeight is the height in logical pixels of the strip a custom
 	// titlebar leaves for the application. Zero means DefaultTitlebarHeight.
 	TitlebarHeight    float32
 	TrafficLightScale float32
 	ClearColor        Color
-	// D3D11LowMemoryUploads selects the Windows renderer's upload path at creation.
-	D3D11LowMemoryUploads bool
+	// D3D11LegacyUploads selects the UpdateSubresource upload path on Windows.
+	D3D11LegacyUploads bool
 	// Transparent asks for a window composited over the desktop: ClearColor's
 	// alpha is what shows what is behind it. Adapters that cannot composite
 	// ignore it, and app.Config only sets it where they report the capability.
@@ -86,6 +98,8 @@ type Config struct {
 	// leaves the Windows system border and draws no inner border. Adapters
 	// without a border ignore it.
 	WindowBorderColor func() Color
+	// WindowChrome points to the painter's latest snapshot, read only on the window thread.
+	WindowChrome *WindowChrome
 	WindowMaterials
 	Rectangles    []render.Rectangle
 	TextLabels    []TextLabel

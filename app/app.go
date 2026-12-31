@@ -54,6 +54,13 @@ const (
 	WindowNotification WindowMode = WindowMode(platform.WindowNotification)
 )
 
+// WindowChrome controls the decorations of a WindowCustomTitlebar window.
+// HideControls hides the window buttons (including macOS traffic lights) and
+// makes the canvas's titlebar height and insets zero. HideBorder hides Viva's
+// inner stroke or the Windows system border, not system shadows or rounding.
+// The two flags are independent; the zero value keeps both defaults.
+type WindowChrome = platform.WindowChrome
+
 // Config describes the initial native window.
 type Config struct {
 	Title string
@@ -97,8 +104,17 @@ type Config struct {
 	// and Linux, while keeping Width, Height and Origin as its restored floating
 	// bounds. Opening maximized reports it through OnMaximize, like maximizing
 	// later does. Ignored on macOS, web, and WindowPanel.
-	Maximized  bool
-	WindowMode WindowMode
+	Maximized bool
+	// StartHidden opens the window off screen, as Hide takes it there: it is
+	// not shown, has no taskbar button, and takes no foreground until Show puts
+	// it on screen. Window.Hidden reports true until then, Hide does nothing,
+	// and the first Show runs OnShow. It is for an application started at login
+	// that lives in the status area. Windows honors it (see
+	// CapabilityWindowStartHidden); other platforms open the window shown. It
+	// is ignored for WindowPanel and WindowNotification, and by Run and
+	// RunCanvas, which return no Window to call Show on.
+	StartHidden bool
+	WindowMode  WindowMode
 	// TitlebarHeight is the height in logical pixels of the strip the
 	// application paints under a custom titlebar's traffic lights, where the
 	// window buttons Viva draws sit and on macOS the traffic lights are centered.
@@ -117,16 +133,23 @@ type Config struct {
 	// change. Nil, or a zero field, takes a color that suits ClearColor. Use
 	// TitlebarInsets to keep your own content clear of the buttons.
 	WindowControls func() WindowControlsStyle
+	// WindowChrome is sampled on the window thread before each repaint of a
+	// WindowCustomTitlebar window opened with RunCanvas or Application.OpenWindow.
+	// Request a repaint after changing its result. Run samples it once on startup.
+	// It does not change window bounds, move regions or fullscreen state. With
+	// controls hidden the top edge stays resizable over content unless a hit
+	// claims the edge. Nil keeps the usual controls and border.
+	WindowChrome func() WindowChrome
 	// Anchor places a WindowPanel or WindowNotification beside a status item.
 	// Without one, a WindowPanel is centered on the screen.
 	Anchor     StatusAnchor
 	ClearColor Color
-	// D3D11LowMemoryUploads uses a reusable upload buffer for rectangles and
-	// maps drawing constants and mutable label textures. This can reduce the
-	// private working set on some Windows graphics drivers. The default uses
-	// UpdateSubresource. Windows reads this option when the window opens.
-	// Other platforms ignore it.
-	D3D11LowMemoryUploads bool
+	// D3D11LegacyUploads uses UpdateSubresource for rectangles, drawing
+	// constants and mutable label textures. The default uses a reusable
+	// upload buffer and mapped writes to reduce driver memory overhead.
+	// Windows reads this option when opening the window. Other platforms
+	// ignore it.
+	D3D11LegacyUploads bool
 	// Transparent composites the window over the desktop: the part of the canvas
 	// left at ClearColor's alpha shows what is behind the window. It makes a
 	// ClearColor of zero mean fully transparent instead of the default fill, and
@@ -153,8 +176,8 @@ type Config struct {
 	// then paints as if it were opaque. It runs on the window thread; update
 	// paint state without blocking, and schedule a repaint.
 	OnTransparentChange func(active bool)
-	// WindowBorderColor is read on the window thread at every paint. Windows 11
-	// uses it for the system border around a custom-titlebar window; Windows 10
+	// WindowBorderColor is read on the window thread when painting a visible
+	// border. Windows 11 uses it for the custom titlebar's system border; Windows 10
 	// draws a one-device-pixel border, macOS a one-point border, and Linux a
 	// canvas.BorderWidth(1) border (one device pixel at 100%-150%, two at 200%)
 	// just inside the content edge while neither maximized nor fullscreen. Nil
@@ -436,6 +459,7 @@ func (config Config) normalize() (Config, error) {
 	if !Supports(CapabilityTransparentWindow) {
 		config.Transparent = false
 	}
+	config.StartHidden = startsHidden(config)
 	color := config.ClearColor
 	if color == (Color{}) && config.WindowMode != windowPreview && !config.Transparent {
 		config.ClearColor = Color(platform.DefaultClearColor())
@@ -444,6 +468,21 @@ func (config Config) normalize() (Config, error) {
 	}
 
 	return config, nil
+}
+
+// startsHidden reports whether a window opened with config stays off screen
+// until Show: Config.StartHidden where the build honors it, for a window mode
+// that is not shown on its own. Window.Hidden and the platform adapter must
+// agree on this, so both ask here.
+func startsHidden(config Config) bool {
+	if !config.StartHidden || !Supports(CapabilityWindowStartHidden) {
+		return false
+	}
+	switch config.WindowMode {
+	case WindowPanel, WindowNotification, windowPreview:
+		return false
+	}
+	return true
 }
 
 func validColor(color Color) bool {

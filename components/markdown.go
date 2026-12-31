@@ -55,7 +55,9 @@ type MarkdownStyle struct {
 	// BlockHidden reports whether a document block should be skipped during layout
 	// (for example, blocks inside a folded section). Skipped blocks keep their
 	// original Document.Blocks indices for CodeBlock, HeadingBlock and BlockAnchorTop.
-	// Layout again after changing visibility. Disables incremental LayoutAppend.
+	// Return consistent visibility throughout the layout, including its
+	// measurement passes. Layout again after changing visibility.
+	// Disables incremental LayoutAppend.
 	BlockHidden func(int) bool
 	// DecorateSpan, when set, is asked for each inline span while laying out.
 	// A decoration with ok true draws the span as an inline badge: its box
@@ -911,7 +913,7 @@ func (v *MarkdownView) layout(canvas *gfx.Canvas, style MarkdownStyle, doc *mark
 			t.color = mdColMuted
 		}
 		l.blockBreak()
-		blkSpan := mdBlockSpan{block: index, kind: b.Kind, y: top, blockBox: -1, markerPiece: -1, suffixPiece: -1}
+		blkSpan := mdBlockSpan{block: int32(index), kind: b.Kind, y: top, blockBox: -1, markerPiece: -1, suffixPiece: -1}
 		l.top, l.rowLo, l.markerPiece, l.spanOffset = top, int32(len(v.rowSpans)), -1, 0
 		switch b.Kind {
 		case markdown.Paragraph:
@@ -955,9 +957,11 @@ func (v *MarkdownView) layout(canvas *gfx.Canvas, style MarkdownStyle, doc *mark
 			if hopt.FoldedBadge != "" && blkSpan.rowHi > blkSpan.rowLo {
 				lastRow := &v.rowSpans[blkSpan.rowHi-1]
 				endX := hx
-				if lastRow.pieceHi > lastRow.pieceLo {
-					lp := &v.pieces[lastRow.pieceHi-1]
-					endX = lp.x + lp.w
+				for _, piece := range v.pieces[lastRow.pieceLo:lastRow.pieceHi] {
+					endX = max(endX, piece.x+piece.w)
+				}
+				for _, image := range v.images[lastRow.imageLo:lastRow.imageHi] {
+					endX = max(endX, image.x+image.w)
 				}
 				bSize := max(ht.size*0.85, 10)
 				bStyle := gfx.TextStyle{Size: bSize, Weight: gfx.WeightMedium, Face: l.style.Face}
@@ -972,12 +976,7 @@ func (v *MarkdownView) layout(canvas *gfx.Canvas, style MarkdownStyle, doc *mark
 					})
 				}
 			}
-			v.headings = append(v.headings, MarkdownHeading{
-				Block:      index,
-				Level:      b.Level,
-				Bounds:     gfx.Rect{X: x0, Y: top, Width: w, Height: max(y-top, ht.line)},
-				LineHeight: ht.line,
-			})
+			v.recordHeading(&blkSpan, b.Level, x0, w, y, ht.line)
 		case markdown.Item:
 			indent := float32(b.Level)*markdownListStep + markdownMarkerW
 			blkSpan.markerPiece = int32(len(v.pieces))
@@ -1016,8 +1015,10 @@ func (v *MarkdownView) layout(canvas *gfx.Canvas, style MarkdownStyle, doc *mark
 				maxLabel := float32(0)
 				end := index
 				for end < len(doc.Blocks) && doc.Blocks[end].Kind == markdown.Labeled && doc.Blocks[end].Quote == b.Quote {
-					if ls := doc.LabelSpans(&doc.Blocks[end]); len(ls) > 0 {
-						maxLabel = max(maxLabel, l.natural(ls, labelFont))
+					if style.BlockHidden == nil || end == index || !style.BlockHidden(end) {
+						if spans := doc.LabelSpans(&doc.Blocks[end]); len(spans) > 0 {
+							maxLabel = max(maxLabel, l.natural(spans, labelFont))
+						}
 					}
 					end++
 				}
@@ -1044,8 +1045,9 @@ func (v *MarkdownView) layout(canvas *gfx.Canvas, style MarkdownStyle, doc *mark
 	v.resume.decorate = style.DecorateSpan != nil
 	v.resume.codeImage = style.CodeImage != nil
 	v.resume.tabWidth = style.TabWidth
-	v.resume.src = doc.IncrementalSource()
-	if style.customBlocks() {
+	if !style.customBlocks() {
+		v.resume.src = doc.IncrementalSource()
+	} else {
 		v.resume.src = ""
 	}
 	v.resume.after = mdMark{}
@@ -1402,7 +1404,7 @@ func (l *mdLayout) resumeInline(m *mdMark, body mdFont) float32 {
 	}
 	spans := doc.Spans(b)[m.span:]
 	l.top, l.rowLo, l.markerPiece, l.spanOffset = m.top, m.rowLo, m.markerPiece, m.span
-	blkSpan := mdBlockSpan{block: m.block, kind: b.Kind, y: m.top, blockBox: -1, markerPiece: m.markerPiece, suffixPiece: -1, rowLo: m.rowLo}
+	blkSpan := mdBlockSpan{block: int32(m.block), kind: b.Kind, y: m.top, blockBox: -1, markerPiece: m.markerPiece, suffixPiece: -1, rowLo: m.rowLo}
 	y := m.y
 	switch b.Kind {
 	case markdown.Paragraph:
@@ -1416,12 +1418,8 @@ func (l *mdLayout) resumeInline(m *mdMark, body mdFont) float32 {
 		ht := l.heading(b.Level, t)
 		l.appendSpans(spans)
 		y = l.inline(spans, x0, w, y, ht, l.style.HeadingAlign)
-		v.headings = append(v.headings, MarkdownHeading{
-			Block:      m.block,
-			Level:      b.Level,
-			Bounds:     gfx.Rect{X: x0, Y: m.top, Width: w, Height: max(y-m.top, ht.line)},
-			LineHeight: ht.line,
-		})
+		blkSpan.rowHi = int32(len(v.rowSpans))
+		v.recordHeading(&blkSpan, b.Level, x0, w, y, ht.line)
 	case markdown.Item:
 		indent := float32(b.Level)*markdownListStep + markdownMarkerW
 		l.appendSpans(spans)
@@ -1436,6 +1434,21 @@ func (l *mdLayout) resumeInline(m *mdMark, body mdFont) float32 {
 	return y
 }
 
+// recordHeading exports the laid-out first row's height. A heading without
+// a row still has the height of its font.
+func (v *MarkdownView) recordHeading(block *mdBlockSpan, level int, x, width, bottom, lineHeight float32) {
+	if block.rowLo < block.rowHi {
+		row := v.rowSpans[block.rowLo]
+		lineHeight = row.bottom - row.y
+	}
+	v.headings = append(v.headings, MarkdownHeading{
+		Block:      int(block.block),
+		Level:      level,
+		Bounds:     gfx.Rect{X: x, Y: block.y, Width: width, Height: max(bottom-block.y, lineHeight)},
+		LineHeight: lineHeight,
+	})
+}
+
 // resumeCode lays out what is left of the Code block a mark stopped inside and
 // records the block itself, as the loop does for a block it lays out whole.
 func (l *mdLayout) resumeCode(m *mdMark, body mdFont) float32 {
@@ -1447,7 +1460,7 @@ func (l *mdLayout) resumeCode(m *mdMark, body mdFont) float32 {
 	if b.Quote > 0 {
 		t.color = mdColMuted
 	}
-	blkSpan := mdBlockSpan{block: m.block, kind: b.Kind, y: m.top, blockBox: -1, markerPiece: -1, suffixPiece: -1, rowLo: m.rowLo}
+	blkSpan := mdBlockSpan{block: int32(m.block), kind: b.Kind, y: m.top, blockBox: -1, markerPiece: -1, suffixPiece: -1, rowLo: m.rowLo}
 	l.top, l.rowLo = m.top, m.rowLo
 	y := l.code(m.block, b, x0, w, m.y, m.at, m.top, m.codeLines)
 	blkSpan.rowHi = int32(len(v.rowSpans))

@@ -54,9 +54,11 @@ type FileFilter struct {
 }
 
 type OpenFileOptions struct {
-	Title         string
-	Filters       []FileFilter
-	AllowMultiple bool
+	Title string
+	// InitialDirectory is the starting folder. Empty uses the platform default.
+	InitialDirectory string
+	Filters          []FileFilter
+	AllowMultiple    bool
 }
 
 type OpenDirectoryOptions struct {
@@ -107,6 +109,7 @@ var messageBeep = user.NewProc("MessageBeep")
 var messageBox = user.NewProc("MessageBoxW")
 var openClipboard = user.NewProc("OpenClipboard")
 var closeClipboard = user.NewProc("CloseClipboard")
+var getClipboardOwner = user.NewProc("GetClipboardOwner")
 var emptyClipboard = user.NewProc("EmptyClipboard")
 var clipboardData = user.NewProc("GetClipboardData")
 var setClipboardData = user.NewProc("SetClipboardData")
@@ -355,12 +358,21 @@ func clipboardBytes(format uintptr, limit int) ([]byte, error) {
 	return append([]byte(nil), unsafe.Slice((*byte)(pointer(memory)), int(size))...), nil
 }
 
-func SetClipboardText(value string) error { return setClipboardText(value, false) }
+func SetClipboardText(value string) error {
+	_, err := SetClipboardTextWithSequence(value)
+	return err
+}
 
-func setClipboardText(value string, rectangular bool) error {
+// SetClipboardTextWithSequence writes value to the clipboard and returns the
+// sequence identifying that write, or zero if it cannot be determined.
+func SetClipboardTextWithSequence(value string) (uint32, error) {
+	return setClipboardText(value, false)
+}
+
+func setClipboardText(value string, rectangular bool) (uint32, error) {
 	encoded, err := syscall.UTF16FromString(value)
 	if err != nil {
-		return fmt.Errorf("windows: encode clipboard text: %w", err)
+		return 0, fmt.Errorf("windows: encode clipboard text: %w", err)
 	}
 	lockClipboardThread()
 	defer unlockClipboardThread()
@@ -368,11 +380,11 @@ func setClipboardText(value string, rectangular bool) error {
 	if rectangular {
 		columnFormat, borlandFormat, err = rectangularClipboardFormats()
 		if err != nil {
-			return err
+			return 0, err
 		}
 		columnMarker, err = allocateColumnClipboardMarker(0)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		defer func() {
 			if columnMarker != 0 {
@@ -381,7 +393,7 @@ func setClipboardText(value string, rectangular bool) error {
 		}()
 		borlandMarker, err = allocateColumnClipboardMarker(0x02)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		defer func() {
 			if borlandMarker != 0 {
@@ -392,7 +404,7 @@ func setClipboardText(value string, rectangular bool) error {
 	bytes := uintptr(len(encoded) * 2)
 	handle, _, callErr := globalAlloc.Call(globalMoveable|globalZeroInit, bytes)
 	if handle == 0 {
-		return windowsCallError("allocate clipboard text", callErr)
+		return 0, windowsCallError("allocate clipboard text", callErr)
 	}
 	transferred := false
 	defer func() {
@@ -402,33 +414,61 @@ func setClipboardText(value string, rectangular bool) error {
 	}()
 	memory, _, callErr := globalLock.Call(handle)
 	if memory == 0 {
-		return windowsCallError("lock clipboard text", callErr)
+		return 0, windowsCallError("lock clipboard text", callErr)
 	}
 	copy(unsafe.Slice((*uint16)(pointer(memory)), len(encoded)), encoded)
 	globalUnlock.Call(handle)
 	owner := activeOwnerWindow()
 	if opened, _, callErr := openClipboard.Call(owner); opened == 0 {
-		return windowsCallError("open clipboard", callErr)
+		return 0, windowsCallError("open clipboard", callErr)
 	}
-	defer closeClipboard.Call()
+	closed := false
+	defer func() {
+		if !closed {
+			closeClipboard.Call()
+		}
+	}()
 	if emptied, _, callErr := emptyClipboard.Call(); emptied == 0 {
-		return windowsCallError("empty clipboard", callErr)
+		return 0, windowsCallError("empty clipboard", callErr)
 	}
 	if result, _, callErr := setClipboardData.Call(clipboardUnicodeText, handle); result == 0 {
-		return windowsCallError("write clipboard", callErr)
+		return 0, windowsCallError("write clipboard", callErr)
 	}
 	transferred = true
 	if rectangular {
 		if result, _, err := setClipboardData.Call(columnFormat, columnMarker); result == 0 {
-			return windowsCallError("write column clipboard marker", err)
+			return 0, windowsCallError("write column clipboard marker", err)
 		}
 		columnMarker = 0
 		if result, _, err := setClipboardData.Call(borlandFormat, borlandMarker); result == 0 {
-			return windowsCallError("write Borland clipboard marker", err)
+			return 0, windowsCallError("write Borland clipboard marker", err)
 		}
 		borlandMarker = 0
 	}
-	return nil
+	closed = true
+	return closeClipboardAndSequence(owner), nil
+}
+
+// closeClipboardAndSequence closes the clipboard and returns the sequence
+// number identifying the write just completed. When CloseClipboard advances
+// the sequence for synthesized formats, it requires the same non-zero owner
+// window and an unchanged sequence after the owner check; otherwise it fails
+// closed and returns 0.
+func closeClipboardAndSequence(owner uintptr) uint32 {
+	openSequence := clipboardSequence()
+	closeClipboard.Call()
+	closedSequence := clipboardSequence()
+	if closedSequence == openSequence {
+		return openSequence
+	}
+	if owner == 0 || closedSequence == 0 {
+		return 0
+	}
+	ownerNow, _, _ := getClipboardOwner.Call()
+	if ownerNow != owner || clipboardSequence() != closedSequence {
+		return 0
+	}
+	return closedSequence
 }
 
 // SetClipboardFiles makes paths the files the clipboard holds, as Explorer does
@@ -526,6 +566,9 @@ func OpenFiles(options OpenFileOptions) ([]string, bool, error) {
 			flags |= allowMultiSelect
 		}
 		if err := configureFileDialog(dialog, options.Title, options.Filters, flags, 0); err != nil {
+			return err
+		}
+		if err := setFileDialogDirectory(dialog, options.InitialDirectory); err != nil {
 			return err
 		}
 		status := uint32(comCall1(dialog, 3, dialogOwner()))
@@ -839,6 +882,11 @@ func notificationIconData(host, icon uintptr, title, body string) notifyIconData
 		BalloonIcon: icon,
 	}
 	copyUTF16(data.Tip[:], title)
+	// NIF_INFO with an empty szInfo withdraws a balloon instead of showing one,
+	// so a title-only notification is shown as the balloon's text.
+	if body == "" {
+		title, body = "", title
+	}
 	copyUTF16(data.InfoTitle[:], title)
 	copyUTF16(data.Info[:], body)
 	return data

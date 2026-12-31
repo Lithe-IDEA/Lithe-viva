@@ -19,6 +19,10 @@ func nativeClipboardImagePNG() ([]byte, error) { return windowsplatform.Clipboar
 
 func nativeSetClipboardImage(png []byte) error { return windowsplatform.SetClipboardImage(png) }
 
+func nativeSetClipboardImageWithSequence(png []byte) (uint32, error) {
+	return windowsplatform.SetClipboardImageWithSequence(png)
+}
+
 func nativeClipboardFiles() ([]string, error) { return windowsplatform.ClipboardFiles() }
 
 func nativeSetClipboardFiles(paths []string) error { return windowsplatform.SetClipboardFiles(paths) }
@@ -46,6 +50,10 @@ func nativeSetClipboardText(value string) error {
 	return windowsplatform.SetClipboardText(value)
 }
 
+func nativeSetClipboardTextWithSequence(value string) (uint32, error) {
+	return windowsplatform.SetClipboardTextWithSequence(value)
+}
+
 func nativeOnClipboardChange(notify func()) error {
 	return windowsplatform.OnClipboardChange(notify)
 }
@@ -58,7 +66,8 @@ func nativeOpenFiles(options OpenFileOptions) ([]string, error) {
 		filters[index] = windowsplatform.FileFilter{Name: filter.Name, Pattern: filter.Pattern}
 	}
 	paths, canceled, err := windowsplatform.OpenFiles(windowsplatform.OpenFileOptions{
-		Title: options.Title, Filters: filters, AllowMultiple: options.AllowMultiple,
+		Title: options.Title, InitialDirectory: options.InitialDirectory,
+		Filters: filters, AllowMultiple: options.AllowMultiple,
 	})
 	if canceled {
 		return nil, ErrCanceled

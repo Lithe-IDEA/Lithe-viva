@@ -43,7 +43,7 @@ type mdTableRowSpan struct {
 // mdBlockSpan indexes one top-level block of the laid-out document. Blocks are
 // strictly disjoint and monotonically ordered by y.
 type mdBlockSpan struct {
-	block                  int // original index in Document.Blocks
+	block                  int32 // original index in Document.Blocks
 	kind                   markdown.Kind
 	y, bottom              float32
 	rowLo, rowHi           int32
@@ -95,15 +95,16 @@ func (v *MarkdownView) BlockAnchorTop(index int) (float32, bool) {
 // BlockAnchorBounds returns the laid-out vertical top and bottom coordinates of
 // top-level document block index, or (0, 0, false) if index is hidden or out of range.
 func (v *MarkdownView) BlockAnchorBounds(index int) (top, bottom float32, ok bool) {
-	if index < 0 || len(v.blockSpans) == 0 {
+	if index < 0 || len(v.blockSpans) == 0 || index > int(v.blockSpans[len(v.blockSpans)-1].block) {
 		return 0, 0, false
 	}
-	if index < len(v.blockSpans) && v.blockSpans[index].block == index {
+	want := int32(index)
+	if index < len(v.blockSpans) && v.blockSpans[index].block == want {
 		s := v.blockSpans[index]
 		return s.y, s.bottom, true
 	}
-	i := sort.Search(len(v.blockSpans), func(k int) bool { return v.blockSpans[k].block >= index })
-	if i < len(v.blockSpans) && v.blockSpans[i].block == index {
+	i := sort.Search(len(v.blockSpans), func(k int) bool { return v.blockSpans[k].block >= want })
+	if i < len(v.blockSpans) && v.blockSpans[i].block == want {
 		s := v.blockSpans[i]
 		return s.y, s.bottom, true
 	}

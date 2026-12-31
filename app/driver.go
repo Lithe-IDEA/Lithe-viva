@@ -1415,6 +1415,8 @@ type Snapshot struct {
 	Focused gfx.ID
 	Hovered gfx.ID
 	Cursor  Cursor
+	// WindowChrome is the custom titlebar state sampled for this frame.
+	WindowChrome WindowChrome
 	// CursorImage is the picture shown as the pointer while Cursor is CursorImage.
 	CursorImage *gfx.CursorImage
 	Now         time.Duration
@@ -1454,7 +1456,7 @@ func (driver *Driver) Snapshot() Snapshot {
 	}
 	snapshot := Snapshot{
 		Title: driver.config.Title, Width: int(painter.size.Width), Height: int(painter.size.Height),
-		Clear:    driver.config.ClearColor,
+		Clear: driver.config.ClearColor, WindowChrome: painter.chrome,
 		Texts:    append([]gfx.Text(nil), painter.canvas.Texts()...),
 		Images:   append([]gfx.Image(nil), painter.canvas.Images()...),
 		Runs:     append([]gfx.TextRun(nil), painter.canvas.AllTextRuns()...),

@@ -29,10 +29,12 @@ type FileFilter struct {
 }
 
 type OpenFileOptions struct {
-	Title           string
-	Filters         []FileFilter
-	AllowMultiple   bool
-	ShowHiddenFiles bool
+	Title string
+	// InitialDirectory is the starting folder. Empty uses the platform default.
+	InitialDirectory string
+	Filters          []FileFilter
+	AllowMultiple    bool
+	ShowHiddenFiles  bool
 }
 
 type OpenDirectoryOptions struct {
@@ -85,16 +87,24 @@ func vivaSystemClipboardChanged() {
 }
 
 func SetClipboardText(value string) error {
+	_, err := SetClipboardTextWithSequence(value)
+	return err
+}
+
+// SetClipboardTextWithSequence writes value to the general pasteboard and
+// returns the sequence from taking ownership of the pasteboard for that write.
+func SetClipboardTextWithSequence(value string) (uint32, error) {
 	nativeValue, err := systemCString("clipboard text", value)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer C.free(unsafe.Pointer(nativeValue))
+	var sequence C.uint32_t
 	var nativeError *C.char
-	if C.viva_system_set_clipboard_text(nativeValue, &nativeError) != 0 {
-		return systemError("set clipboard", nativeError)
+	if C.viva_system_set_clipboard_text(nativeValue, &sequence, &nativeError) != 0 {
+		return 0, systemError("set clipboard", nativeError)
 	}
-	return nil
+	return uint32(sequence), nil
 }
 
 // HasClipboardImage reports whether the general pasteboard holds public.png or
@@ -238,6 +248,11 @@ func OpenFiles(options OpenFileOptions) ([]string, bool, error) {
 		return nil, false, err
 	}
 	defer C.free(unsafe.Pointer(title))
+	directory, err := systemCString("initial directory", options.InitialDirectory)
+	if err != nil {
+		return nil, false, err
+	}
+	defer C.free(unsafe.Pointer(directory))
 	extensions, err := allowedExtensions(options.Filters)
 	if err != nil {
 		return nil, false, err
@@ -251,7 +266,7 @@ func OpenFiles(options OpenFileOptions) ([]string, bool, error) {
 	var nativeError *C.char
 	status := C.viva_system_open_files(
 		title,
-		nil,
+		directory,
 		nativeStringPointer(nativeExtensions),
 		C.size_t(len(nativeExtensions)),
 		C.int(systemBoolInt(options.AllowMultiple)),

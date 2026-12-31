@@ -2,6 +2,7 @@ package framebuild
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 	"testing"
 
@@ -17,6 +18,16 @@ func opaqueBitmap(id uint64, version uint32, width, height int) gfx.Bitmap {
 		pixels[index] = 255
 	}
 	return gfx.Bitmap{Pix: pixels, Width: width, Height: height, Stride: width * 4, ID: id, Version: version}
+}
+
+func TestBackdropWithoutTextOrOtherImages(t *testing.T) {
+	var canvas gfx.Canvas
+	bounds := gfx.Rect{Width: 4, Height: 4}
+	canvas.DrawBackdrop(opaqueBitmap(7, 1, 4, 4), bounds, bounds)
+	frame, err := New(&canvas).Build()
+	if err != nil || len(frame.TextLabels) != 1 || frame.TextLabels[0].BitmapID != 7 {
+		t.Fatalf("backdrop-only frame: labels=%+v err=%v", frame.TextLabels, err)
+	}
 }
 
 func platformColor(color gfx.Color) platform.Color {
@@ -930,6 +941,41 @@ func TestTriangleRunsRespectPaintOrderAndClip(t *testing.T) {
 		}
 		if !c.Triangles()[0].HasClip || b.ClippedTriangles()[0].HasClip || !b.ClippedTriangles()[3].HasClip {
 			t.Fatal("incorrect clip on source or output")
+		}
+	}
+}
+
+// Fractional line heights (such as 18.5 for 11.5pt text) must reach the
+// backends intact so Ceil(Height * scale) and platform.TextBaseline agree with
+// gfx.Canvas.LabelBaseline at every display scale.
+func TestTextLabelPreservesFractionalHeightForBaseline(t *testing.T) {
+	white := gfx.RGB(255, 255, 255)
+	for _, scale := range []float32{1, 1.25, 1.5, 1.75, 2} {
+		for _, size := range []float32{11, 11.5, 12, 12.5} {
+			var canvas gfx.Canvas
+			canvas.SetPixelScale(scale)
+			bounds := gfx.Rect{X: 10, Y: 7.25, Width: 60, Height: size + 7}
+			style := gfx.TextStyle{Size: size, Color: white}
+			canvas.Label("88%", bounds, style)
+
+			builder := New(&canvas)
+			if _, err := builder.Build(); err != nil {
+				t.Fatalf("scale %v size %v Build: %v", scale, size, err)
+			}
+			labels := builder.Labels()
+			if len(labels) != 1 {
+				t.Fatalf("scale %v size %v: labels = %d, want 1", scale, size, len(labels))
+			}
+			got := labels[0]
+			if got.Height != bounds.Height {
+				t.Fatalf("scale %v size %v: label.Height = %v, want %v", scale, size, got.Height, bounds.Height)
+			}
+			rows := int(math.Ceil(float64(got.Height * scale)))
+			renderedRow := platform.TextBaseline(got, rows, scale)
+			layoutRow := int(math.Round(float64(canvas.LabelBaseline(gfx.Rect{Height: bounds.Height}, style) * scale)))
+			if renderedRow != layoutRow {
+				t.Errorf("scale %v size %v: rendered baseline row %d != layout baseline row %d (rows=%d)", scale, size, renderedRow, layoutRow, rows)
+			}
 		}
 	}
 }
