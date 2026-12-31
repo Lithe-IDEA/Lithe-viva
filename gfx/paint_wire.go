@@ -48,6 +48,8 @@ const (
 	wireItalic
 	wireBackdrop
 	wireDevicePixels
+	wireTabularNums
+	wireTinted
 )
 
 const (
@@ -69,6 +71,10 @@ type sentPicture struct {
 // PaintEncoder writes the paint of one canvas after another for one receiver. It
 // remembers which pictures the receiver has. The zero value is ready.
 type PaintEncoder struct {
+	// LegacyStyles keeps the original frame layout for receivers that have
+	// not advertised support for tabular numerals and bitmap tint.
+	LegacyStyles bool
+
 	pictures map[pictureKey]*sentPicture
 	next     uint32
 	frame    uint64
@@ -167,10 +173,16 @@ func (encoder *PaintEncoder) Encode(canvas *Canvas, assets, frame []byte) (newAs
 		if image.DevicePixels {
 			flags |= wireDevicePixels
 		}
+		if image.Tinted && !encoder.LegacyStyles {
+			flags |= wireTinted
+		}
 		frame = appendHead(frame, image.Layer, image.Order, flags, image.ClipOf, image.HasClip)
 		frame = append32(frame, number)
 		frame = appendRect(appendRect(frame, image.Source), image.Bounds)
 		frame = appendFloat(appendFloat(frame, image.Radius), image.Fade)
+		if flags&wireTinted != 0 {
+			frame = appendColor(frame, image.Tint)
+		}
 		images++
 	}
 	binary.LittleEndian.PutUint32(frame[countAt:], images)
@@ -194,6 +206,9 @@ func (encoder *PaintEncoder) Encode(canvas *Canvas, assets, frame []byte) (newAs
 		}
 		if text.Style.Italic {
 			flags |= wireItalic
+		}
+		if text.Style.TabularNums && !encoder.LegacyStyles {
+			flags |= wireTabularNums
 		}
 		frame = appendHead(frame, text.Layer, text.Order, flags, text.ClipOf, text.HasClip)
 		frame = appendText(frame, text.Value)
@@ -414,6 +429,9 @@ func (decoder *PaintDecoder) decode(frame []byte, base, over *Canvas) error {
 		number := reader.uint32()
 		item.Source, item.Bounds = reader.rect(), reader.rect()
 		item.Radius, item.Fade = reader.float(), reader.float()
+		if flags&wireTinted != 0 {
+			item.Tinted, item.Tint = true, reader.color()
+		}
 		item.Backdrop, item.DevicePixels = flags&wireBackdrop != 0, flags&wireDevicePixels != 0
 		if reader.err != nil {
 			return reader.err
@@ -450,6 +468,7 @@ func (decoder *PaintDecoder) decode(frame []byte, base, over *Canvas) error {
 		item.Style.Face, item.Style.MonoFace = FontFace(decoder.face(face)), decoder.face(mono)
 		item.Style.Direction = TextDirection(reader.byte())
 		item.Style.Mono, item.Style.Italic = flags&wireMono != 0, flags&wireItalic != 0
+		item.Style.TabularNums = flags&wireTabularNums != 0
 		item.CellWidth, item.Baseline = reader.float(), reader.float()
 		item.RunFirst, item.RunCount = int32(reader.uint32()), int32(reader.uint32())
 		item.Identity.Owner, item.Identity.Item = reader.uint32(), reader.uint64()

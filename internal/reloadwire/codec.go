@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	ProtocolVersion = 37
+	ProtocolVersion = 39
 	MaxFrameBytes   = 32 << 20
 	MaxStateBytes   = 8 << 20
 	maxItems        = 200_000
@@ -590,6 +590,10 @@ func encodeCanvas(value CanvasSnapshot) ([]byte, error) {
 		encodeRect(&result, image.Bounds)
 		result.f32(image.Radius)
 		result.f32(image.Fade)
+		result.bool(image.Tinted)
+		if image.Tinted {
+			encodeColor(&result, image.Tint)
+		}
 		result.u16(image.Layer)
 		encodeRect(&result, image.ClipOf)
 		result.bool(image.HasClip)
@@ -613,6 +617,7 @@ func encodeCanvas(value CanvasSnapshot) ([]byte, error) {
 		result.f32(text.Style.Size)
 		result.f32(text.Style.Weight)
 		result.bool(text.Style.Italic)
+		result.bool(text.Style.TabularNums)
 		encodeFontFace(&result, text.Style.Face)
 		encodeColor(&result, text.Style.Color)
 		result.bool(text.Style.Mono)
@@ -752,11 +757,15 @@ func decodeCanvas(data []byte) (CanvasSnapshot, error) {
 			Pix: pixels, Width: int(value.u32()), Height: int(value.u32()), Stride: int(value.u32()),
 			ID: value.u64(), Version: value.u32(),
 		}
-		result.Images[index] = gfx.Image{
+		image := gfx.Image{
 			Bitmap: bitmap, Source: decodeRect(&value), Bounds: decodeRect(&value),
-			Radius: value.f32(), Fade: value.f32(), Layer: value.u16(),
-			ClipOf: decodeRect(&value), HasClip: value.bool(), Order: value.u32(),
+			Radius: value.f32(), Fade: value.f32(), Tinted: value.bool(),
 		}
+		if image.Tinted {
+			image.Tint = decodeColor(&value)
+		}
+		image.Layer, image.ClipOf, image.HasClip, image.Order = value.u16(), decodeRect(&value), value.bool(), value.u32()
+		result.Images[index] = image
 		invalid := bitmap.Width <= 0 || bitmap.Height <= 0 || bitmap.Width > MaxFrameBytes/4 || bitmap.Stride < bitmap.Width*4
 		if !invalid {
 			invalid = len(bitmap.Pix) < bitmap.Width*4 || bitmap.Height-1 > len(bitmap.Pix)/bitmap.Stride ||
@@ -782,7 +791,7 @@ func decodeCanvas(data []byte) (CanvasSnapshot, error) {
 	for index := range result.Texts {
 		text := gfx.Text{
 			Value: value.string(), Bounds: decodeRect(&value),
-			Style: gfx.TextStyle{Size: value.f32(), Weight: value.f32(), Italic: value.bool(), Face: decodeFontFace(&value), Color: decodeColor(&value)},
+			Style: gfx.TextStyle{Size: value.f32(), Weight: value.f32(), Italic: value.bool(), TabularNums: value.bool(), Face: decodeFontFace(&value), Color: decodeColor(&value)},
 		}
 		text.Style.Mono = value.bool()
 		text.Style.MonoFace = gfx.MonoFace(value.u16())

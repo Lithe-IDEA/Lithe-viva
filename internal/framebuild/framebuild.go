@@ -1030,6 +1030,7 @@ func (builder *Builder) appendImageLabel(index int, shapesBefore uint32) {
 		Bitmap:       bitmap.Pix[offset : offset+length], BitmapWidth: right - left, BitmapHeight: bottom - top,
 		BitmapStride: bitmap.Stride, BitmapID: bitmap.ID, BitmapVersion: bitmap.Version,
 		ImageRadius: image.Radius, ImageFade: image.Fade,
+		ImageTint: image.Tint, HasImageTint: image.Tinted,
 		BitmapUpload: builder.bitmapUpload(image, index),
 	})
 	builder.labelImage = append(builder.labelImage, int32(index))
@@ -1115,7 +1116,7 @@ func (builder *Builder) textLabel(label gfx.Text, fontGeneration uint32, shapesB
 		X:        float32(x), Y: float32(RoundPosition(label.Bounds.Y)),
 		Width: float32(width), Height: label.Bounds.Height,
 		OriginX: originX, OriginY: RoundingRemainder(label.Bounds.Y),
-		FontSize: label.Style.Size, Weight: label.Style.Weight, Italic: label.Style.Italic, Face: label.Style.Face,
+		FontSize: label.Style.Size, Weight: label.Style.Weight, Italic: label.Style.Italic, TabularNums: label.Style.TabularNums, Face: label.Style.Face,
 		Color: platform.Color{
 			Red: float64(label.Style.Color.Red), Green: float64(label.Style.Color.Green),
 			Blue: float64(label.Style.Color.Blue), Alpha: float64(label.Style.Color.Alpha),
@@ -1633,7 +1634,7 @@ func sameImages(left, right []gfx.Image) bool {
 		if a.Texture != nil && (a.HasClip != b.HasClip || a.HasClip && a.ClipOf != b.ClipOf) {
 			return false
 		}
-		if a.Bounds != b.Bounds || a.Source != b.Source || a.Layer != b.Layer || a.Order != b.Order || a.Backdrop != b.Backdrop || a.DevicePixels != b.DevicePixels || a.Radius != b.Radius || a.Fade != b.Fade || a.Bitmap.Width != b.Bitmap.Width ||
+		if a.Bounds != b.Bounds || a.Source != b.Source || a.Layer != b.Layer || a.Order != b.Order || a.Backdrop != b.Backdrop || a.DevicePixels != b.DevicePixels || a.Radius != b.Radius || a.Fade != b.Fade || a.Tinted != b.Tinted || (a.Tinted && a.Tint != b.Tint) || a.Bitmap.Width != b.Bitmap.Width ||
 			a.Bitmap.Height != b.Bitmap.Height || a.Bitmap.Stride != b.Bitmap.Stride || a.Bitmap.ID != b.Bitmap.ID ||
 			a.Bitmap.Version != b.Bitmap.Version || len(a.Bitmap.Pix) != len(b.Bitmap.Pix) {
 			return false
