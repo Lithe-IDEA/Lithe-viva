@@ -19,6 +19,7 @@ import (
 	"github.com/vivaui/viva/internal/lineengine"
 	"github.com/vivaui/viva/internal/platform"
 	"github.com/vivaui/viva/internal/render"
+	"github.com/vivaui/viva/keymap"
 )
 
 // Config describes the browser deployment.
@@ -792,7 +793,12 @@ func (runtime *runtime) bindEvents() {
 		runtime.painter.tap.Cancel()
 		shortcut := strings.ToLower(keyName)
 		enter := keyName == "Enter"
-		if runtime.config.OnShortcut != nil && !composing &&
+		// Let the browser dispatch copy, cut and paste to its focused text
+		// editor. Preventing the key here would suppress those events entirely.
+		textClipboard := runtime.a11y.text.activeElement(event.Get("target")) &&
+			!runtime.painter.textInputID.IsZero() && !runtime.painter.textInput.Terminal &&
+			clipboardTextChord(shortcut, modifiers, keymap.Primary)
+		if runtime.config.OnShortcut != nil && !composing && !textClipboard &&
 			(!enter || modifiers&(gfx.ModifierControl|gfx.ModifierMeta) != 0) && (enter || utf8.RuneCountInString(shortcut) == 1) {
 			chord := gfx.KeyEvent{Modifiers: modifiers, Repeat: repeat, Text: shortcut}
 			if enter {
@@ -863,10 +869,15 @@ func (runtime *runtime) bindEvents() {
 					runtime.requestFrame()
 				}
 			}
-			// Escape and Enter still reach the application while a field has the
-			// keyboard: Escape dismisses an overlay behind the field, and Enter
-			// is what the field's form or list acts on. Enter is not prevented,
-			// so a multiline field still gets its newline.
+			// A completion popup owns plain Return. Prevent the browser from
+			// also inserting a newline, and keep Shift+Return in the editor.
+			if !composing && keyName == "Enter" && runtime.painter.textInput.EnterRouting {
+				if modifiers == 0 {
+					event.Call("preventDefault")
+				} else if modifiers&gfx.ModifierShift != 0 {
+					return nil
+				}
+			}
 			if !composing && (keyName == "Escape" || keyName == "Enter") {
 				if keyName == "Escape" {
 					event.Call("preventDefault")

@@ -1,6 +1,7 @@
 package windows
 
 import (
+	"syscall"
 	"unicode"
 	"unicode/utf16"
 	"unsafe"
@@ -152,8 +153,8 @@ func (state *windowState) keyDown(first, second uintptr, mods input.Modifiers) b
 	}
 	code := keyCode(first, second)
 	if key := normalizedKey(first); key != input.KeyUnknown && !spaceIsText(first, mods) {
-		if key == input.KeyF4 && mods&input.ModifierAlt != 0 && !state.shortcuts.Load() {
-			return false // Alt+F4 closes the window
+		if state.altF4ClosesWindow(first, mods) {
+			return false
 		}
 		state.sendKey(platform.KeyEvent{Key: key, Modifiers: mods, Repeat: repeat, Code: code, Win32: win32Key(first, second, 0, uint16(second&0xffff))})
 		return true
@@ -204,6 +205,11 @@ func (state *windowState) textKey(first, second uintptr, mods input.Modifiers) b
 	}
 	repeat := second&(1<<30) != 0
 	editKey := platform.KeyEvent{Key: normalizedKey(first), Modifiers: mods, Repeat: repeat, Text: shortcutText(first)}
+	// Leave plain Return for the window key handler. Shift+Return
+	// continues through textCommandWith, and the IME owns composition.
+	if editKey.Key == input.KeyEnter && mods == 0 && state.textInput.EnterRouting {
+		return false
+	}
 	if action := platform.TextClipboardAction(editKey); action != 0 {
 		window, revision, policyGeneration := state.window, state.textRevision, state.textPolicyGeneration
 		input := state.textInput
@@ -253,6 +259,13 @@ func (state *windowState) textKey(first, second uintptr, mods input.Modifiers) b
 	return false
 }
 
+// altF4ClosesWindow reports whether Alt+F4 is the system's close gesture for
+// this window. A window that captures the system shortcuts takes Alt+F4 as an
+// ordinary key instead, so a remote desktop can close its own window.
+func (state *windowState) altF4ClosesWindow(first uintptr, mods input.Modifiers) bool {
+	return normalizedKey(first) == input.KeyF4 && mods&input.ModifierAlt != 0 && !state.shortcuts.Load()
+}
+
 // terminalKeyEvent is the raw event a key means to a terminal: a named key, or
 // a control chord. Backspace, Delete, the arrows and Enter are named keys here,
 // so a terminal passes them to the program instead of editing text it does not
@@ -260,6 +273,9 @@ func (state *windowState) textKey(first, second uintptr, mods input.Modifiers) b
 // arrives. Alt is not a chord, because AltGr arrives as Control+Alt and types a
 // character.
 func (state *windowState) terminalKeyEvent(first, second uintptr, mods input.Modifiers) (platform.KeyEvent, bool) {
+	if state.altF4ClosesWindow(first, mods) {
+		return platform.KeyEvent{}, false
+	}
 	repeat := second&(1<<30) != 0
 	if key := normalizedKey(first); key != input.KeyUnknown && !spaceIsText(first, mods) {
 		return platform.KeyEvent{Key: key, Modifiers: mods, Repeat: repeat, Code: keyCode(first, second), Win32: win32Key(first, second, 0, uint16(second&0xffff))}, true
@@ -335,15 +351,20 @@ func (state *windowState) focusLost() {
 // win32ControlState is the console control-key-state bitset of a key message.
 // It names left and right modifiers and the lock toggles exactly, which the
 // normalized input.Modifiers cannot carry.
-func win32ControlState(second uintptr) uint16 {
+func win32ControlState(second uintptr, keys *[256]byte) uint16 {
 	var state uint16
 	down := func(vk uintptr) bool {
-		value, _, _ := getKeyState.Call(vk)
-		return value&0x8000 != 0
+		if keys == nil {
+			return keyIsDown(vk)
+		}
+		return keys[vk]&0x80 != 0
 	}
 	toggled := func(vk uintptr) bool {
-		value, _, _ := getKeyState.Call(vk)
-		return value&1 != 0
+		if keys == nil {
+			value, _, _ := getKeyState.Call(vk)
+			return value&1 != 0
+		}
+		return keys[vk]&1 != 0
 	}
 	if down(0xa5) { // VK_RMENU
 		state |= 0x0001
@@ -392,19 +413,22 @@ func win32KeyRecord(first, second uintptr, unicode, repeat uint16, altGr bool) g
 	if repeat == 0 {
 		repeat = 1
 	}
-	if unicode == 0 && !(altGr && printableKey(first)) {
-		// Named keys and control chords are dispatched at WM_KEYDOWN, before
-		// WM_CHAR. ConPTY still needs their character (CR for Enter, for
-		// example), including on release. Preserve characters supplied by
-		// WM_CHAR and translate the others without consuming a pending dead key.
-		var keys [256]byte
-		if ok, _, _ := getKeyboardState.Call(uintptr(unsafe.Pointer(&keys[0]))); ok != 0 {
+	// Snapshot the thread's keyboard once. Read the control bits before
+	// consoleKeyCharacter removes Alt for character translation.
+	var keys [256]byte
+	var control uint16
+	if ok, _, _ := syscall.SyscallN(getKeyboardState.Addr(), uintptr(unsafe.Pointer(&keys[0]))); ok != 0 {
+		control = win32ControlState(second, &keys)
+		if unicode == 0 && !(altGr && printableKey(first)) {
 			unicode = consoleKeyCharacter(first, scan, &keys)
 		}
+	} else {
+		// Keep the individual GetKeyState lookups as a fallback.
+		control = win32ControlState(second, nil)
 	}
 	return gfx.Win32Key{
 		VirtualKey: uint16(first), ScanCode: scan, Unicode: unicode,
-		ControlState: win32ControlState(second), Repeat: repeat,
+		ControlState: control, Repeat: repeat,
 	}
 }
 
@@ -422,8 +446,8 @@ func consoleKeyCharacter(vk uintptr, scan uint16, keys *[256]byte) uint16 {
 		keys[vkMenu], keys[vkLeftMenu], keys[vkRightMenu] = 0, 0, 0
 	}
 	var typed [8]uint16
-	layout, _, _ := getKeyboardLayout.Call(0)
-	count, _, _ := toUnicodeEx.Call(vk, uintptr(scan), uintptr(unsafe.Pointer(&keys[0])),
+	layout, _, _ := syscall.SyscallN(getKeyboardLayout.Addr(), 0)
+	count, _, _ := syscall.SyscallN(toUnicodeEx.Addr(), vk, uintptr(scan), uintptr(unsafe.Pointer(&keys[0])),
 		uintptr(unsafe.Pointer(&typed[0])), uintptr(len(typed)), toUnicodeKeepState, layout)
 	if int32(count) == 1 {
 		return typed[0]

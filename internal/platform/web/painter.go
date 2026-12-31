@@ -564,7 +564,7 @@ func (p *painter) syncTextInput() {
 	}
 	context := TextInputContext{
 		ID: field.ID, Bounds: field.Bounds, Layer: field.Layer, Multiline: field.Multiline,
-		ReadOnly: field.ReadOnly, Secure: field.Secure, NavigationKeys: field.NavigationKeys,
+		ReadOnly: field.ReadOnly, Secure: field.Secure, NavigationKeys: field.NavigationKeys, EnterRouting: field.EnterRouting,
 		Terminal: field.Role == gfx.RoleTerminal, TypeAhead: field.TypeAhead && field.Role != gfx.RoleTerminal,
 		TextBounds: text.Bounds, FontSize: text.Size, FontWeight: text.Weight, Face: text.Face, TextColor: text.Color, Alignment: text.Alignment,
 		HideNativeOverlays: field.HideNativeOverlays,
@@ -589,6 +589,7 @@ func (p *painter) syncTextInput() {
 	p.textInput.PointerPlacement = field.HideNativeOverlays && !p.textInput.Terminal
 	p.textInput.Secure = field.Secure
 	p.textInput.NavigationKeys = input.NavigationKeys || context.NavigationKeys
+	p.textInput.EnterRouting = input.EnterRouting || context.EnterRouting
 	p.textInput.HideNativeOverlays = input.HideNativeOverlays || field.HideNativeOverlays
 	if p.textInput.Width == 0 && p.textInput.Height == 0 {
 		bounds := text.Bounds
@@ -775,19 +776,15 @@ func (p *painter) endPress(event gfx.PointerEvent) bool {
 // pointerStep is one pass of a pointer event through hit testing, the press
 // state, the application and the controls' event pass.
 func (p *painter) pointerStep(event gfx.PointerEvent) (result gfx.EventResult, focusChanged, placed bool) {
-	p.pointer.SetHovered(gfx.ID{})
-	p.pointer.SetHoveredRole(gfx.Role(0))
-	p.pointer.SetHoveredDisabled(gfx.ID{})
-	p.onSurface = false
+	var hit input.PointerHit
 	if event.Kind != gfx.PointerExit {
-		p.pointer.SetHoveredDisabled(p.focus.Router().DisabledAt(event.X, event.Y))
 		secondaryPress := event.Kind == gfx.PointerDown && event.Button == gfx.PointerButtonSecondary
-		if target, ok, onSurface := p.focus.Router().PointerAt(event.X, event.Y, secondaryPress); ok || onSurface {
-			p.pointer.SetHovered(target.Target)
-			p.pointer.SetHoveredRole(target.Role)
-			p.onSurface = onSurface
-		}
+		hit = p.focus.Router().PointerAt(event.X, event.Y, secondaryPress)
 	}
+	p.pointer.SetHovered(hit.Target)
+	p.pointer.SetHoveredRole(hit.Role)
+	p.pointer.SetHoveredDisabled(hit.HoveredDisabled)
+	p.onSurface = hit.OnSurface
 	if event.Kind == gfx.PointerDown {
 		p.pointer.Down(event.Button)
 		p.focus.PointerDown(event.X, event.Y, p.pointer.Hovered())

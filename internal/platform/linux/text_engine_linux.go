@@ -1,16 +1,17 @@
-//go:build !android
-
 package linux
 
 import (
 	"fmt"
 	"runtime"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"unicode/utf8"
 
 	"github.com/vivaui/viva/gfx"
+	"github.com/vivaui/viva/internal/bidi"
 	"github.com/vivaui/viva/internal/grapheme"
 	"github.com/vivaui/viva/internal/platform"
 	"github.com/vivaui/viva/internal/textcache"
@@ -66,14 +67,18 @@ type textEngine struct {
 	// alias, which is the desktop's own interface font. Guarded by mu; a change
 	// forgets the cache.
 	family string
+	// fallbacks are explicit proportional fallback families appended after the
+	// interface family and before Pango/Fontconfig system fallbacks.
+	fallbacks []string
 	// generation moves whenever a line shapes differently from before (gfx.FontFamilyAware).
 	generation atomic.Uint32
 
 	strong, weak, cell pangoRectangle
+	clusters           []pangoCluster // scratch for clusterTablesLocked
 }
 
 func newTextEngine() (*textEngine, error) {
-	services, err := newTextServices()
+	services, err := newTextServicesWithFontMap(engineFontMap)
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +110,8 @@ var systemEngine struct {
 }
 
 var _ gfx.FontFamilyAware = (*textEngine)(nil)
+var _ gfx.FontFallbackAware = (*textEngine)(nil)
+var _ gfx.TextLanguageAware = (*textEngine)(nil)
 var _ gfx.FontWeightAware = (*textEngine)(nil)
 var _ gfx.MonoWeightAware = (*textEngine)(nil)
 var _ gfx.TextRasterizer = (*textEngine)(nil)
@@ -127,7 +134,11 @@ func (engine *textEngine) FittedMonoCarets(dst []gfx.FittedMonoCaret, value stri
 	}
 	fit := float64(span) / float64(metrics.Width) / pangoScale
 	var trailing float32
-	for at := 0; at < len(value); at = grapheme.Next(value, at) {
+	base := len(dst)
+	multi := false
+	for at := 0; at < len(value); {
+		next := grapheme.Next(value, at)
+		multi = multi || multipleRunes(value[at:next])
 		services.layoutIndexToPos(services.layout, int32(at), &engine.cell)
 		leading := float32(float64(engine.cell.X) * fit)
 		if at == 0 {
@@ -136,8 +147,24 @@ func (engine *textEngine) FittedMonoCarets(dst []gfx.FittedMonoCaret, value stri
 		dst = append(dst, gfx.FittedMonoCaret{Offset: at, Leading: leading, Trailing: trailing})
 		// A Pango cell's width is signed: a RTL cluster ends to the left.
 		trailing = float32(float64(engine.cell.X+engine.cell.Width) * fit)
+		at = next
 	}
-	return append(dst, gfx.FittedMonoCaret{Offset: len(value), Leading: trailing, Trailing: trailing}), true
+	dst = append(dst, gfx.FittedMonoCaret{Offset: len(value), Leading: trailing, Trailing: trailing})
+	if multi {
+		cells := dst[base:]
+		engine.extraGlyphs(services.layout, value, func(at int, r pangoRectangle) {
+			i := sort.Search(len(cells), func(i int) bool { return cells[i].Offset >= at })
+			if i == 0 || i >= len(cells) || cells[i].Offset == at {
+				return
+			}
+			edge := clusterEdges{cells[i-1].Leading, cells[i].Trailing}
+			edge.include(r, fit)
+			cells[i-1].Leading, cells[i].Trailing = edge.leading, edge.trailing
+		})
+		dst[base].Trailing = dst[base].Leading
+		dst[len(dst)-1].Leading = dst[len(dst)-1].Trailing
+	}
+	return dst, true
 }
 
 // RasterizeText implements gfx.TextRasterizer using the same Pango shaped line
@@ -150,7 +177,7 @@ func (engine *textEngine) RasterizeText(value string, style gfx.TextStyle, scale
 			Red: float64(style.Color.Red), Green: float64(style.Color.Green),
 			Blue: float64(style.Color.Blue), Alpha: float64(style.Color.Alpha),
 		},
-	}, scale, 0, width, height, false)
+	}, scale, 0, width, height, false, nil)
 	if err != nil {
 		return gfx.Bitmap{}, err
 	}
@@ -171,6 +198,71 @@ func (engine *textEngine) SetFontFamily(family string) {
 	engine.cache.Clear()
 	if engine.italicCache != nil {
 		engine.italicCache.Clear()
+	}
+	engine.generation.Add(1)
+}
+
+func validFallbackFamily(raw string) string {
+	name := strings.TrimSpace(raw)
+	if name == "" || len(name) > 96 {
+		return ""
+	}
+	for _, r := range name {
+		if r < 0x20 || r == 0x7f || r == ',' {
+			return ""
+		}
+	}
+	return name
+}
+
+// SetFontFallbacks implements gfx.FontFallbackAware: explicit fallback families
+// appended to the Pango family list after the interface family.
+func (engine *textEngine) SetFontFallbacks(families ...string) {
+	clean := make([]string, 0, len(families))
+	for _, raw := range families {
+		name := validFallbackFamily(raw)
+		if name == "" || slices.Contains(clean, name) {
+			continue
+		}
+		clean = append(clean, name)
+	}
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	if slices.Equal(clean, engine.fallbacks) {
+		return
+	}
+	engine.fallbacks = clean
+	engine.cache.Clear()
+	if engine.italicCache != nil {
+		engine.italicCache.Clear()
+	}
+	if engine.services.inkCache != nil {
+		clear(engine.services.inkCache)
+	}
+	engine.generation.Add(1)
+}
+
+// SetTextLanguage implements gfx.TextLanguageAware: the language the text is
+// written in, as a BCP 47 tag, or "" for the desktop's own. Pango lays a line out
+// with that language, which chooses the fonts that draw what the face lacks (a
+// Traditional Chinese label gets Noto Sans CJK TC or the like, not the system
+// locale's Simplified fallback) and the language-specific shaping. What was shaped
+// in another language is forgotten.
+func (engine *textEngine) SetTextLanguage(language string) {
+	language = strings.TrimSpace(language)
+	if currentTextLanguage() == language {
+		return
+	}
+	activeTextLanguage.Store(&language)
+	engine.mu.Lock()
+	defer engine.mu.Unlock()
+	engine.services.useLanguage(language)
+	engine.cache.Clear()
+	if engine.italicCache != nil {
+		engine.italicCache.Clear()
+	}
+	if engine.services.inkCache != nil {
+		clear(engine.services.inkCache)
 	}
 	engine.generation.Add(1)
 }
@@ -306,8 +398,14 @@ func (engine *textEngine) shapeFace(value string, size, weight float32, italic b
 	if family == "" {
 		family = proportionalFamily
 	}
-	for _, fallback := range gfx.FontFallbacks(face) {
+	faceFallbacks := gfx.FontFallbacks(face)
+	for _, fallback := range faceFallbacks {
 		family += "," + fallback
+	}
+	for _, fallback := range engine.fallbacks {
+		if !slices.Contains(faceFallbacks, fallback) {
+			family += "," + fallback
+		}
 	}
 	description, err := services.description(family, size, weight, italic)
 	if err != nil {
@@ -333,21 +431,162 @@ func (engine *textEngine) shapeFace(value string, size, weight float32, italic b
 	}, nil
 }
 
+func multipleRunes(value string) bool {
+	if len(value) <= 1 {
+		return false
+	}
+	_, n := utf8.DecodeRuneInString(value)
+	return n < len(value)
+}
+
+// Font fallback can split one grapheme across several shaping clusters.
+// index_to_pos then covers only part of its advance. Read the additional
+// logical rectangles from the actual layout, in either visual direction.
+func (engine *textEngine) extraGlyphs(layout uintptr, value string, visit func(int, pangoRectangle)) {
+	s := engine.services
+	iter := s.layoutGetIter(layout)
+	if iter == 0 {
+		return
+	}
+	defer s.iterFree(iter)
+	for {
+		at := int(s.iterIndex(iter))
+		if at > 0 && at < len(value) && !grapheme.Boundary(value, at) {
+			s.iterClusterExtents(iter, nil, &engine.cell)
+			visit(at, engine.cell)
+		}
+		if s.iterNextCluster(iter) == 0 {
+			return
+		}
+	}
+}
+
+func (edge *clusterEdges) include(r pangoRectangle, scale float64) {
+	left, right := edge.bounds()
+	left = min(left, float32(float64(r.X)*scale))
+	right = max(right, float32(float64(r.X+r.Width)*scale))
+	if edge.leading > edge.trailing {
+		edge.leading, edge.trailing = right, left
+	} else {
+		edge.leading, edge.trailing = left, right
+	}
+}
+
 // tablesLocked reads the carets and the extents of the characters of value from its layout.
 func (engine *textEngine) tablesLocked(line *shapedLine, value string) {
 	if line.hasTables {
 		return
 	}
-	services := engine.services
 	line.offsets = append(line.offsets[:0], 0)
 	for at := 0; at < len(value); {
 		at = grapheme.Next(value, at)
 		line.offsets = append(line.offsets, int32(at))
 	}
+	if !engine.clusterTablesLocked(line, value) {
+		engine.searchTablesLocked(line, value)
+	}
+	line.hasTables = true
+}
+
+// pangoCluster is a cluster of a layout as its iterator walks it: where its text
+// starts, and the x and width of its logical extents, in Pango units.
+type pangoCluster struct{ start, x, width int32 }
+
+// clusterTablesLocked fills the tables of a left-to-right line from one walk over
+// its clusters. Asking Pango for the caret and the extents of each character
+// instead walks the line from its start every time: typing in a line of a hundred
+// thousand characters took all of the time. A character that shares a cluster
+// with another, as the letters of a ligature do, is asked for on its own, as
+// Pango divides the cluster between them. It reports false for a line it leaves
+// to searchTablesLocked: one with right-to-left text, or invalid UTF-8, which the
+// layout holds replaced.
+func (engine *textEngine) clusterTablesLocked(line *shapedLine, value string) bool {
+	if value == "" || !utf8.ValidString(value) || bidi.NeedsBidi(value) {
+		return false
+	}
+	services := engine.services
+	iter := services.layoutGetIter(line.layout)
+	if iter == 0 {
+		return false
+	}
+	clusters := engine.clusters[:0]
+	for {
+		services.iterClusterExtents(iter, nil, &engine.cell)
+		start := services.iterIndex(iter)
+		if len(clusters) > 0 && start <= clusters[len(clusters)-1].start {
+			services.iterFree(iter)
+			return false // not in logical order
+		}
+		clusters = append(clusters, pangoCluster{start: start, x: engine.cell.X, width: engine.cell.Width})
+		if services.iterNextCluster(iter) == 0 {
+			break
+		}
+	}
+	services.iterFree(iter)
+	if cap(clusters) <= 1<<12 {
+		engine.clusters = clusters // a huge line's scratch is not kept
+	}
+	if clusters[0].start != 0 {
+		return false
+	}
+	line.carets, line.edges, line.hasRTL = line.carets[:0], line.edges[:0], false
+	next := 0 // the first cluster at or after the character's start
+	characters := len(line.offsets) - 1
+	for index := range characters {
+		start, end := line.offsets[index], line.offsets[index+1]
+		for next < len(clusters) && clusters[next].start < start {
+			next++
+		}
+		last := next // past the clusters that start inside the character
+		for last < len(clusters) && clusters[last].start < end {
+			last++
+		}
+		after := int32(len(value)) // where the clusters inside the character end
+		if last < len(clusters) {
+			after = clusters[last].start
+		}
+		if next < len(clusters) && clusters[next].start == start && after == end {
+			// The character is whole clusters: its caret is where the first starts.
+			first, final := clusters[next], clusters[last-1]
+			line.carets = append(line.carets, float32(first.x)/pangoScale)
+			line.edges = append(line.edges, clusterEdges{
+				leading:  float32(first.x) / pangoScale,
+				trailing: float32(final.x+final.width) / pangoScale,
+			})
+			continue
+		}
+		engine.strong, engine.weak = pangoRectangle{}, pangoRectangle{}
+		services.layoutGetCursorPos(line.layout, start, &engine.strong, &engine.weak)
+		line.carets = append(line.carets, float32(engine.strong.X)/pangoScale)
+		engine.cell = pangoRectangle{}
+		services.layoutIndexToPos(line.layout, start, &engine.cell)
+		edge := clusterEdges{
+			leading:  float32(engine.cell.X) / pangoScale,
+			trailing: float32(engine.cell.X+engine.cell.Width) / pangoScale,
+		}
+		if multipleRunes(value[start:end]) {
+			for _, inside := range clusters[next:last] {
+				if inside.start > start {
+					edge.include(pangoRectangle{X: inside.x, Width: inside.width}, 1.0/pangoScale)
+				}
+			}
+		}
+		line.edges = append(line.edges, edge)
+	}
+	final := clusters[len(clusters)-1]
+	line.carets = append(line.carets, float32(final.x+final.width)/pangoScale)
+	return true
+}
+
+// searchTablesLocked fills the tables by asking Pango for the caret and the
+// extents of each character, which handles every direction.
+func (engine *textEngine) searchTablesLocked(line *shapedLine, value string) {
+	services := engine.services
 	clusters := len(line.offsets) - 1
 	line.carets = line.carets[:0]
 	line.edges = line.edges[:0]
 	line.hasRTL = false
+	multi := false
 	for index, offset := range line.offsets {
 		engine.strong = pangoRectangle{}
 		engine.weak = pangoRectangle{}
@@ -356,6 +595,7 @@ func (engine *textEngine) tablesLocked(line *shapedLine, value string) {
 		if index == clusters {
 			break
 		}
+		multi = multi || multipleRunes(value[offset:line.offsets[index+1]])
 		engine.cell = pangoRectangle{}
 		services.layoutIndexToPos(line.layout, offset, &engine.cell)
 		line.hasRTL = line.hasRTL || engine.cell.Width < 0
@@ -364,7 +604,12 @@ func (engine *textEngine) tablesLocked(line *shapedLine, value string) {
 			trailing: float32(engine.cell.X+engine.cell.Width) / pangoScale,
 		})
 	}
-	line.hasTables = true
+	if multi {
+		engine.extraGlyphs(line.layout, value, func(at int, r pangoRectangle) {
+			i := line.boundary(at)
+			line.edges[i].include(r, 1.0/pangoScale)
+		})
+	}
 }
 
 // shaped is the line of value at the logical size, with its tables, or nil when Pango

@@ -31,8 +31,16 @@ const hoverOnlyReasons = frametrace.Pointer | frametrace.Animation | frametrace.
 // native label list, so an unchanged repaint performs no renderer work.
 type painter struct {
 	fullscreen bool
+	painting   bool
+	// handlingPointer says the application is handling a pointer event now, and
+	// handlingKind which: a platform starts a drag out of the window only from
+	// the handler of the press or the move that drags (see pressHandler).
+	handlingPointer bool
+	handlingKind    gfx.PointerEventKind
 	// reasons are the causes of the repaint being painted, or zero outside one.
 	reasons frametrace.Reason
+	// deferredReasons collects repaints requested inside the paint callback.
+	deferredReasons frametrace.Reason
 	// touch reads a finger's presses, pans and flings (touch.go).
 	touch touchState
 	// customTitlebar says the page draws the window's titlebar strip itself
@@ -75,6 +83,22 @@ type painter struct {
 	placeAnchor    int
 	placeUnit      int
 	placeUnitRange text.Range
+	// placeAll is the press that entered a field asking for SelectAllOnFocus
+	// (HitOptions.SelectAllOnFocus) and has not dragged since: its release keeps
+	// the whole value selected instead of placing the press's caret.
+	placeAll bool
+	// enteredText is the text field the keyboard last entered, so a paint after a
+	// Tab or an initial focus selects the whole value of one that asked for it
+	// once (see enterTextFocus). enteredSelectAll is whether that field's hit
+	// asked for it then: a hit that starts as another region with the same
+	// identity and becomes the field is an entry too.
+	enteredText      gfx.ID
+	enteredSelectAll bool
+	// pressModifiers and pressClicks are the press being held: what select-all
+	// on entry checks so that a Shift-click or a multi-click press that entered
+	// the field keeps the selection it extends from, or the word it takes.
+	pressModifiers gfx.Modifiers
+	pressClicks    int
 	nativeText     platform.TextInput
 	// keys follows the keys of a terminal that asked for releases (see
 	// TextInput.KeyReleases).
@@ -125,6 +149,10 @@ type painter struct {
 	// controls draws the window buttons of a custom titlebar, on platforms where
 	// Viva does; it is nil otherwise.
 	controls *windowControls
+	// windowBorderColor is read on each paint to outline a custom-titlebar
+	// window on platforms where Viva draws the border (Linux).
+	windowBorderColor func() Color
+	maximized         bool
 	// edge is the window edge the pointer is over, for the resize cursor, on a
 	// window whose frame Viva draws (the system supplies the cursor elsewhere).
 	edge platform.WindowEdge
@@ -163,8 +191,22 @@ type painter struct {
 	noteFrameStart func()
 	// Native input joins the same paced wake as background work. A
 	// headless driver has no event loop and paints synchronously.
-	inputWaker       *platform.Waker
-	setClipboardText func(string)
+	inputWaker *platform.Waker
+	// pendingCapturedMove is the latest captured pointer move waiting for the
+	// next frame. A coalescing window paints that position once, instead of
+	// running a full event-pass paint for every motion the device reports.
+	// pendingCapturedInput is the platform event it came from, kept so the
+	// deferred placement runs with the same coordinates the synchronous path
+	// would have seen; pendingCapturedSeq tells a newer move from the one a
+	// flush delivered.
+	pendingCapturedMove    gfx.PointerEvent
+	pendingCapturedInput   platform.PointerEvent
+	pendingCapturedSeq     uint64
+	hasPendingCapturedMove bool
+	// flushingCapturedMove says a flush is delivering the pending move now, so
+	// a reentrant event cannot start a second pass over it.
+	flushingCapturedMove bool
+	setClipboardText     func(string)
 	// clipboardReader reads the system clipboard's text, for a menu's Paste.
 	clipboardReader func() (string, error)
 	// textMenu is the words of the system's text menu; nil asks for none.
@@ -194,6 +236,7 @@ func newPainterWithClock(canvas *gfx.Canvas, config *Config, clock func() time.D
 	}
 	painter := &painter{
 		paint:           config.Paint,
+		maximized:       config.Maximized,
 		onPointer:       config.OnPointer,
 		onKey:           config.OnKey,
 		onDeactivate:    config.OnDeactivate,
@@ -236,6 +279,7 @@ func newPainterWithClock(canvas *gfx.Canvas, config *Config, clock func() time.D
 	painter.customTitlebar = config.WindowMode == WindowCustomTitlebar
 	if painter.customTitlebar {
 		painter.titlebarStrip = (platform.Config{TitlebarHeight: config.TitlebarHeight}).TitlebarStrip()
+		painter.windowBorderColor = config.WindowBorderColor
 		if controlsDrawnByViva {
 			painter.controls = newWindowControls(config)
 		}
@@ -338,6 +382,9 @@ func (painter *painter) pointerInput(event platform.PointerEvent) (platform.Fram
 // pointerInputOf is pointerInput, and says in handled whether the application
 // took the press.
 func (painter *painter) pointerInputOf(event platform.PointerEvent, handled *bool) (platform.Frame, error) {
+	if event.Kind != platform.PointerMove {
+		painter.flushCapturedMove()
+	}
 	painter.pointerAt = gfx.Point{X: event.X, Y: event.Y}
 	if event.Kind == platform.PointerDown {
 		painter.tap.Cancel()
@@ -378,7 +425,7 @@ func (painter *painter) pointerInputOf(event platform.PointerEvent, handled *boo
 			event.Button == gfx.PointerButtonPrimary && painter.focus.Router().PassesPrimary(event.X, event.Y))
 	result, focusChanged, edgeChanged := painter.pointerStep(event)
 	*handled = result.Handled
-	if passes {
+	if passes && !painter.painting {
 		if !result.Handled && painter.deliverClick(painter.pointer.Hovered(), pointerClickInfo(event)) {
 			result.Handled = true
 		}
@@ -458,6 +505,7 @@ func (painter *painter) pointerStep(event platform.PointerEvent) (result gfx.Eve
 
 	focusedBefore := painter.focus.Focused()
 	if event.Kind == platform.PointerDown {
+		painter.pressModifiers, painter.pressClicks = gfx.Modifiers(event.Modifiers), event.ClickCount
 		painter.pointer.Down(event.Button)
 		painter.focus.PointerDown(event.X, event.Y, painter.pointer.Hovered())
 	}
@@ -468,20 +516,34 @@ func (painter *painter) pointerStep(event platform.PointerEvent) (result gfx.Eve
 		X: event.X, Y: event.Y, ScreenX: event.ScreenX, ScreenY: event.ScreenY, Viewport: painter.size, Target: target, Captured: captured,
 		OnSurface: painter.onSurface, ClickCount: event.ClickCount, Device: event.Device, PointerID: event.PointerID,
 	}
+	// Saved and restored: a handler can be reentered by the events a native
+	// drag's own loop dispatches.
+	wasHandling, wasKind := painter.handlingPointer, painter.handlingKind
+	painter.handlingPointer, painter.handlingKind = true, delivery.Kind
 	if painter.onPointer != nil {
 		result = painter.onPointer(delivery)
 	}
+	deferred := false
 	if !result.Handled && pointerIsDelivered(event.Kind, target, captured) {
-		if painter.deliverPointer(delivery) {
+		if painter.deferCapturedMove(delivery, event) {
+			// The event pass decides whether a control consumes the move, and
+			// so whether it is handled and whether default placement runs:
+			// flushCapturedMove does both when it delivers the move.
+			result.Repaint = true
+			deferred = true
+		} else if consumed, _ := painter.deliverPointer(delivery); consumed {
 			result.Handled, result.Repaint = true, true
 		}
 	}
-	painter.pointer.NoteHandled(gfx.PointerEventKind(event.Kind), result.Handled)
+	painter.handlingPointer, painter.handlingKind = wasHandling, wasKind
+	if !deferred {
+		painter.pointer.NoteHandled(gfx.PointerEventKind(event.Kind), result.Handled)
+	}
 	focusChanged = painter.applyEventResult(result)
 	if result.Handled {
 		// A handler owns this selection; the default drag must not resume.
-		painter.placing = false
-	} else if painter.placeCaret(event, event.Kind == platform.PointerDown && painter.focus.Focused() != focusedBefore) {
+		painter.placing, painter.placeAll = false, false
+	} else if !deferred && painter.placeCaret(event, event.Kind == platform.PointerDown && painter.focus.Focused() != focusedBefore) {
 		result.Repaint = true
 	}
 	return result, focusChanged, edgeChanged
@@ -495,15 +557,11 @@ func (painter *painter) pointerAtInside() bool {
 // updateHover resolves the pointer against the current routing regions. Press
 // capture and application pointer events are independent of this lookup.
 func (painter *painter) updateHover(inside, secondaryPress bool) bool {
-	var hit input.Region
-	var onSurface bool
+	var hit input.PointerHit
 	if inside {
-		hit, _, onSurface = painter.focus.Router().PointerAt(painter.pointerAt.X, painter.pointerAt.Y, secondaryPress)
+		hit = painter.focus.Router().PointerAt(painter.pointerAt.X, painter.pointerAt.Y, secondaryPress)
 	}
-	var disabled gfx.ID
-	if inside {
-		disabled = painter.focus.Router().DisabledAt(painter.pointerAt.X, painter.pointerAt.Y)
-	}
+	onSurface, disabled := hit.OnSurface, hit.HoveredDisabled
 	changed := painter.pointer.Hovered() != hit.Target || painter.pointer.HoveredRole() != hit.Role || painter.onSurface != onSurface ||
 		painter.pointer.HoveredDisabled() != disabled
 	painter.pointer.SetHovered(hit.Target)
@@ -519,10 +577,9 @@ func (painter *painter) updateHover(inside, secondaryPress bool) bool {
 // puts the caret there and a drag extends the selection from it; a Shift press
 // stretches the selection's fixed end to the click, from the caret when nothing
 // is selected. A finger's press places it in any field: the platform editor reads
-// the mouse only, and a phone has none. A finger held on a field selects the word
-// under it, as a phone's text field does. A press that has just moved the focus
-// into a one-line field is placed here
-// too (focusing): the platform editor was installed for the previous owner when the press
+// only mouse events. Holding a finger on a field selects the word under it.
+// A press that just focused a one-line field is handled here too (focusing).
+// The platform editor was installed for the previous owner when the press
 // arrived, so it never saw that press and the caret would stay where the field's value
 // left it. Later presses on the field, and their drags, are the platform editor's again.
 // It reports whether the selection changed.
@@ -530,7 +587,7 @@ func (painter *painter) placeCaret(event platform.PointerEvent, focusing bool) b
 	touch := event.Device == gfx.PointerTouch
 	switch event.Kind {
 	case platform.PointerDown:
-		painter.placing = false
+		painter.placing, painter.placeAll = false, false
 		if painter.focus.Focused().IsZero() || painter.pointer.Hovered() != painter.focus.Focused() {
 			return false
 		}
@@ -546,15 +603,26 @@ func (painter *painter) placeCaret(event platform.PointerEvent, focusing bool) b
 			return false
 		}
 	case platform.PointerUp:
-		placing := painter.placing
-		painter.placing = false
+		placing, all := painter.placing, painter.placeAll
+		painter.placing, painter.placeAll = false, false
 		if !placing {
+			return false
+		}
+		if all {
+			// The press entered the field and did not drag: the whole value it
+			// selected stays selected.
 			return false
 		}
 	default:
 		return false
 	}
 	context, placement, _ := painter.focusedTextField()
+	if event.Kind == platform.PointerDown && focusing {
+		// The press put the keyboard in this field, and it decides the selection
+		// that entry makes: enterTextFocus must not replace a Shift-click or a
+		// multi-click the press itself took.
+		painter.enteredText, painter.enteredSelectAll = context.ID, context.SelectAllOnFocus
+	}
 	ownLine := placement == nil && event.Kind == platform.PointerDown && focusing && !context.Terminal && !context.TypeAhead
 	held := event.Kind != platform.PointerDown && painter.placing // a drag of a press this method took
 	pointerPlacement := placement != nil || context.HideNativeOverlays && !context.Terminal && !context.TypeAhead
@@ -570,6 +638,13 @@ func (painter *painter) placeCaret(event platform.PointerEvent, focusing bool) b
 	input := painter.textInput(context)
 	if !ok || input == nil {
 		return false
+	}
+	if event.Kind == platform.PointerMove && painter.placeAll {
+		// Native motion events can repeat the press or stay within one glyph.
+		if index == painter.placeAnchor {
+			return false
+		}
+		painter.placeAll = false
 	}
 	if input.Editor != nil {
 		input.State = TextStateOf(input.Editor)
@@ -589,6 +664,15 @@ func (painter *painter) placeCaret(event platform.PointerEvent, focusing bool) b
 			}
 			painter.placing, painter.placeAnchor = true, anchor
 			selection.Selection = TextRange{Start: anchor, End: index}
+			return applySelection(input, selection)
+		}
+		if focusing && context.SelectAllOnFocus && event.ClickCount <= 1 && event.Modifiers == 0 {
+			// The press entered a field that selects its whole value: select it, and
+			// hold the press so its release keeps the selection. A drag from here
+			// clears placeAll and is the user's selection; the caret press that
+			// follows in a field already entered takes the branch below.
+			painter.placing, painter.placeAnchor, painter.placeAll = true, index, true
+			selection.Selection = TextRange{Start: 0, End: utf8.RuneCountInString(value)}
 			return applySelection(input, selection)
 		}
 		painter.placing, painter.placeAnchor = true, index
@@ -723,6 +807,7 @@ func (painter *painter) shortcut(event platform.KeyEvent) (platform.Frame, bool,
 	if painter.trace != nil {
 		painter.trace.Event(frametrace.Key, "shortcut")
 	}
+	painter.flushCapturedMove()
 	painter.tap.Cancel()
 	if painter.onShortcut == nil {
 		return platform.Frame{}, false, nil
@@ -787,6 +872,9 @@ func (painter *painter) key(event platform.KeyEvent) (platform.Frame, error) {
 		}
 		painter.trace.Event(frametrace.Key, detail)
 	}
+	// A key handler reads the state the pointer's last move left, as the
+	// synchronous path already delivered it.
+	painter.flushCapturedMove()
 	if event.Release {
 		return painter.keyRelease(event)
 	}
@@ -816,6 +904,11 @@ func (painter *painter) key(event platform.KeyEvent) (platform.Frame, error) {
 	}
 	if modifier {
 		return painter.afterKeyResponse(response)
+	}
+	if response.ContinueTraversal && painter.painting {
+		// A native modal loop cannot traverse a partially declared page.
+		painter.applyEventResult(response)
+		return painter.repaint(frametrace.Key)
 	}
 	if response.ContinueTraversal {
 		// The application closed an overlay in this handler, so the same key has
@@ -980,6 +1073,11 @@ func (painter *painter) deactivate() (platform.Frame, error) {
 	if painter.trace != nil {
 		painter.trace.Event(frametrace.Focus, "deactivate")
 	}
+	// The pointer's last move happened before the activation went away: deliver
+	// it before the press ends, and drop it if it cannot be delivered now so a
+	// later repaint does not report an old captured move after the exit.
+	painter.flushCapturedMove()
+	painter.dropCapturedMove()
 	painter.canvas.SetWindowActive(false)
 	painter.tap.Cancel()
 	repaint := painter.releaseKeys()
@@ -1002,6 +1100,9 @@ func (painter *painter) focusLost() (platform.Frame, error) {
 	if painter.trace != nil {
 		painter.trace.Event(frametrace.Focus, "keyboard-lost")
 	}
+	// Deliver the last move before the press ends, and never after its exit.
+	painter.flushCapturedMove()
+	painter.dropCapturedMove()
 	painter.tap.Cancel()
 	repaint := painter.releaseKeys()
 	// A window manager's grab (Alt+Tab, a compositor gesture) takes the
@@ -1059,6 +1160,8 @@ func (painter *painter) scroll(event platform.ScrollEvent) (platform.Frame, erro
 	if painter.trace != nil {
 		painter.trace.Event(frametrace.Scroll, "")
 	}
+	// A scroll handler reads the state the pointer's last move left.
+	painter.flushCapturedMove()
 	painter.tap.Cancel()
 	painter.touch.StopFling() // a wheel or a touchpad takes over from a fling
 	if !painter.applyScroll(event) {
@@ -1138,7 +1241,7 @@ func (painter *painter) applyEventResult(result gfx.EventResult) bool {
 // canClick reports whether a click on a control has anywhere to go: whether the
 // last paint asked Clicked.
 func (painter *painter) canClick() bool {
-	return painter.paint != nil && painter.canvas.ListensForClicks()
+	return !painter.painting && painter.paint != nil && painter.canvas.ListensForClicks()
 }
 
 // deliverClick carries out a completed click on id and reports whether anything
@@ -1151,9 +1254,15 @@ func (painter *painter) deliverClick(id gfx.ID, info gfx.ClickInfo) bool {
 	if !painter.canClick() {
 		return false
 	}
-	painter.canvas.BeginEventPass(id, info)
-	painter.paintCanvas()
-	painter.canvas.EndEventPass()
+	if painter.canvas.ClickNeedsOnlyDeclaration(id) {
+		painter.canvas.BeginClickDeclaration(id, info)
+		painter.paintCanvas()
+		painter.canvas.EndClickDeclaration()
+	} else {
+		painter.canvas.BeginEventPass(id, info)
+		painter.paintCanvas()
+		painter.canvas.EndEventPass()
+	}
 	painter.canvas.RunAfterPaint()
 	painter.focus.Carry(painter.canvas)
 	return true
@@ -1178,27 +1287,94 @@ func pointerIsDelivered(kind platform.PointerEventKind, target gfx.ID, captured 
 	return false
 }
 
+// deferCapturedMove keeps the latest captured move for the next frame when the
+// window coalesces input. The control still reads that move in an event pass,
+// once, at the position the pointer ended on.
+func (painter *painter) deferCapturedMove(event gfx.PointerEvent, input platform.PointerEvent) bool {
+	if painter.inputWaker == nil || event.Kind != gfx.PointerMove || painter.paint == nil || !painter.canvas.ListensForPointer() {
+		return false
+	}
+	painter.pendingCapturedMove = event
+	painter.pendingCapturedInput = input
+	painter.pendingCapturedSeq++
+	painter.hasPendingCapturedMove = true
+	return true
+}
+
+// flushCapturedMove delivers the latest deferred captured move, if any. It
+// leaves the move pending when no event pass can run now (a paint is in flight
+// or the page stopped listening for pointer events), so the next frame or event
+// delivers it instead of losing it. A control that consumes the move marks the
+// press handled, so its release does not also click, and stops default caret
+// placement exactly as the synchronous path does.
+func (painter *painter) flushCapturedMove() {
+	if !painter.hasPendingCapturedMove || painter.flushingCapturedMove {
+		return
+	}
+	event, input, seq := painter.pendingCapturedMove, painter.pendingCapturedInput, painter.pendingCapturedSeq
+	painter.flushingCapturedMove = true
+	consumed, delivered := painter.deliverPointer(event)
+	painter.flushingCapturedMove = false
+	if !delivered {
+		return
+	}
+	if painter.pendingCapturedSeq == seq {
+		painter.hasPendingCapturedMove = false
+		painter.pendingCapturedMove = gfx.PointerEvent{}
+		painter.pendingCapturedInput = platform.PointerEvent{}
+	}
+	painter.pointer.NoteHandled(gfx.PointerMove, consumed)
+	if consumed {
+		// A control owns this selection; the default drag must not resume.
+		painter.placing, painter.placeAll = false, false
+	} else {
+		// Default placement runs at the position the move ended on; the repaint
+		// the move asked for shows the new selection.
+		painter.placeCaret(input, false)
+	}
+}
+
+// dropCapturedMove discards a deferred captured move that can no longer be
+// delivered, such as one stranded when the press is cancelled.
+func (painter *painter) dropCapturedMove() {
+	painter.hasPendingCapturedMove = false
+	painter.pendingCapturedMove = gfx.PointerEvent{}
+	painter.pendingCapturedInput = platform.PointerEvent{}
+	painter.pendingCapturedSeq++
+}
+
 // deliverPointer runs the paint once more as the event pass of a pointer event when
 // the last paint asked gfx.Canvas.PointerOn or PointerIn, and reports whether a
-// control consumed the event. Only presses, releases and the moves of a held press
-// are offered: hovering is read from Hovered, not delivered. A paint that never
-// asks costs nothing here.
-func (painter *painter) deliverPointer(event gfx.PointerEvent) bool {
-	if painter.paint == nil || !painter.canvas.ListensForPointer() {
-		return false
+// control consumed the event and whether the pass ran. Only presses, releases
+// and the moves of a held press are offered: hovering is read from Hovered, not
+// delivered. A paint that never asks costs nothing here.
+func (painter *painter) deliverPointer(event gfx.PointerEvent) (consumed, delivered bool) {
+	if painter.painting || painter.paint == nil || !painter.canvas.ListensForPointer() {
+		return false, false
 	}
 	painter.canvas.BeginPointerPass(event)
 	painter.paintCanvas()
-	consumed := painter.canvas.EndPointerPass()
+	consumed = painter.canvas.EndPointerPass()
 	painter.canvas.RunAfterPaint()
 	painter.focus.Carry(painter.canvas)
-	return consumed
+	return consumed, true
 }
 
 // repaint reruns the paint callback with current interaction state and
 // synchronizes the result with the retained renderer. The reason is what the
 // frame is painted for, as the frame trace reports it.
 func (painter *painter) repaint(reason frametrace.Reason) (platform.Frame, error) {
+	// A native dialog can pump focus and redraw messages while a click is
+	// still declaring the page. Resetting the canvas here would end that pass.
+	// Even posting a wake now could feed it straight back to the modal loop.
+	if painter.painting {
+		if reason == 0 {
+			reason = frametrace.System
+		}
+		painter.deferredReasons |= reason
+		return platform.Frame{}, nil
+	}
+	painter.flushCapturedMove()
 	if painter.trace != nil {
 		// A touch step below may paint the frame itself, through a repaint of
 		// its own: the reason goes with whichever paints it.
@@ -1369,7 +1545,11 @@ func (painter *painter) paintCanvas() {
 	if painter.paint == nil {
 		return
 	}
-	painter.canvas.Reset()
+	painter.enterTextFocus()
+	declaring := painter.canvas.DeclaringClick() // the last paint stays as it is
+	if !declaring {
+		painter.canvas.Reset()
+	}
 	if painter.scale > 0 {
 		painter.canvas.SetPixelScale(painter.scale)
 	}
@@ -1390,12 +1570,27 @@ func (painter *painter) paintCanvas() {
 	if painter.trace != nil {
 		started = time.Now()
 	}
-	painter.canvas.BeginFrame()
-	painter.paint(painter.canvas, painter.size)
-	if painter.controls != nil && !painter.fullscreen {
-		painter.controls.paint(painter.canvas, painter.size)
+	if !declaring {
+		painter.canvas.BeginFrame()
 	}
-	painter.canvas.EndFrame()
+	painter.painting = true
+	painter.paint(painter.canvas, painter.size)
+	if !declaring {
+		if windowBorderDrawnByViva && painter.customTitlebar && painter.windowBorderColor != nil {
+			paintWindowBorder(painter.canvas, painter.size, painter.windowBorderColor, painter.windowMaximized(), painter.fullscreen)
+		}
+		if painter.controls != nil && !painter.fullscreen {
+			painter.controls.paint(painter.canvas, painter.size)
+		}
+		painter.canvas.EndFrame()
+	}
+	painter.painting = false
+	if reasons := painter.deferredReasons; reasons != 0 {
+		painter.deferredReasons = 0
+		if painter.scheduleFrame != nil {
+			painter.scheduleFrame(0, reasons)
+		}
+	}
 	for range painter.canvas.Retries() {
 		frametrace.Retry()
 	}
@@ -1597,8 +1792,7 @@ func (painter *painter) applyCursor(next Cursor, image *gfx.CursorImage) error {
 			}
 		}
 	} else if painter.setCursor != nil {
-		// A target with no pointer to shape, a phone's, answers ErrUnsupported: there is
-		// nothing to show, and the window goes on.
+		// A backend without a cursor can decline the request.
 		if err := painter.setCursor(next); err != nil && !errors.Is(err, ErrUnsupported) {
 			return err
 		}
@@ -1627,6 +1821,8 @@ func cursorFromHit(cursor gfx.PointerCursor) Cursor {
 		return CursorResizeNESW
 	case gfx.PointerCursorNotAllowed:
 		return CursorNotAllowed
+	case gfx.PointerCursorGrab:
+		return CursorGrab
 	case gfx.PointerCursorGrabbing:
 		return CursorGrabbing
 	case gfx.PointerCursorHidden:
@@ -1649,12 +1845,46 @@ func (painter *painter) focusedTextField() (TextInputContext, gfx.TextPlacement,
 	context := TextInputContext{
 		ID: hit.ID, Bounds: hit.Bounds, Layer: hit.Layer, Terminal: hit.Role == gfx.RoleTerminal, TypeAhead: hit.TypeAhead && hit.Role != gfx.RoleTerminal,
 		Multiline: hit.Multiline, ReadOnly: hit.ReadOnly, Secure: hit.Secure,
-		NavigationKeys: hit.NavigationKeys,
-		TextBounds:     text.Bounds, FontSize: text.Size, FontWeight: text.Weight, Face: text.Face, TextColor: text.Color, Alignment: text.Alignment,
+		NavigationKeys: hit.NavigationKeys, SelectAllOnFocus: hit.SelectAllOnFocus, EnterRouting: hit.EnterRouting,
+		TextBounds: text.Bounds, FontSize: text.Size, FontWeight: text.Weight, Face: text.Face, TextColor: text.Color, Alignment: text.Alignment,
 		TextScroll:         text.Scroll,
 		HideNativeOverlays: hit.HideNativeOverlays,
 	}
 	return context, text.Placement, index
+}
+
+// enterTextFocus selects the whole value of a text field that asked for it
+// (HitOptions.SelectAllOnFocus) when the keyboard has just entered it, before
+// the paint that shows the field: a Tab, an initial focus, or a focus the
+// application moved. It reads the field from the hits of the last paint, which
+// declared it with its option; the press that enters a field is placed by
+// placeCaret, which selects there itself so that a drag or a Shift-click it
+// starts keeps the selection the user made.
+func (painter *painter) enterTextFocus() {
+	context, _, _ := painter.focusedTextField()
+	if context.ID == painter.enteredText && context.SelectAllOnFocus == painter.enteredSelectAll {
+		return
+	}
+	painter.enteredText, painter.enteredSelectAll = context.ID, context.SelectAllOnFocus
+	if context.ID.IsZero() || !context.SelectAllOnFocus || context.ReadOnly || painter.textInput == nil {
+		return
+	}
+	if painter.pointer.Pressed() == context.ID && (painter.pressModifiers != 0 || painter.pressClicks > 1) {
+		// The press that entered the field is the user's own selection: a
+		// Shift-click extends from the caret the field had before the keyboard
+		// left, and a multi-click takes a word or a line. placeCaret does that
+		// after this paint, and selecting the whole value here would replace the
+		// anchor it reads with 0.
+		return
+	}
+	input := painter.textInput(context)
+	if input == nil {
+		return
+	}
+	if input.Editor != nil {
+		input.State = TextStateOf(input.Editor)
+	}
+	applySelection(input, TextEvent{Kind: TextSetSelection, Selection: TextRange{Start: 0, End: utf8.RuneCountInString(input.State.Value)}})
 }
 
 func (painter *painter) menuCapturesKeys() bool {
@@ -1758,14 +1988,18 @@ func (painter *painter) syncTextInput() platform.TextInputUpdate {
 	} else {
 		alignment = snapshot.ResolveAlignment(alignment, input.State.Selection.End)
 	}
+	// A masked field keeps the host's input method off it, as a password
+	// is typed as the layout's keys rather than composed by that method.
+	// Revealing the field clears Secure and hands the method back.
 	native := platform.TextInput{
 		Target: context.ID,
 		X:      bounds.X, Y: bounds.Y,
 		Width: bounds.Width, Height: bounds.Height,
 		FontSize: fontSize, Weight: weight, Face: face, FontGeneration: painter.canvas.FontGeneration(),
 		Alignment: alignment, Layer: painter.frame.PlatformLayer(context.Layer), Multiline: context.Multiline, Secure: context.Secure, Terminal: context.Terminal || context.TypeAhead,
-		AltSendsEscape: input.AltSendsEscape, KeyReleases: context.Terminal && input.KeyReleases, DisableIME: input.DisableIME, MonoFace: input.MonoFace, CellWidth: cellWidth, Baseline: baseline,
+		AltSendsEscape: input.AltSendsEscape, KeyReleases: context.Terminal && input.KeyReleases, DisableIME: input.DisableIME || context.Secure, MonoFace: input.MonoFace, CellWidth: cellWidth, Baseline: baseline,
 		NavigationKeys:     input.NavigationKeys || context.NavigationKeys,
+		EnterRouting:       input.EnterRouting || context.EnterRouting,
 		CopyOverride:       input.CopyOverride,
 		CopyRectangular:    input.CopyRectangular,
 		CopyText:           painter.clipboardText,
@@ -1849,6 +2083,9 @@ func (painter *painter) tracedTextEvent(event platform.TextEvent) (platform.Text
 }
 
 func (painter *painter) applyTextEvent(event platform.TextEvent) (platform.TextState, error) {
+	// Input method edits apply to the selection and field the pointer's last
+	// move left, as the synchronous path already delivered it.
+	painter.flushCapturedMove()
 	painter.tap.Cancel()
 	active := painter.activeText
 	// The installed owner is the editor the platform has been told about, not
@@ -1937,7 +2174,7 @@ func samePlatformTextInput(left, right platform.TextInput) bool {
 		left.FontSize == right.FontSize && left.Weight == right.Weight && left.Face == right.Face && left.FontGeneration == right.FontGeneration &&
 		left.Alignment == right.Alignment && left.Layer == right.Layer && left.Multiline == right.Multiline && left.Secure == right.Secure && left.Terminal == right.Terminal && left.MonoFace == right.MonoFace && left.CellWidth == right.CellWidth && left.Baseline == right.Baseline &&
 		left.AltSendsEscape == right.AltSendsEscape && left.KeyReleases == right.KeyReleases && left.DisableIME == right.DisableIME &&
-		left.NavigationKeys == right.NavigationKeys &&
+		left.NavigationKeys == right.NavigationKeys && left.EnterRouting == right.EnterRouting &&
 		left.CopyOverride == right.CopyOverride && left.CopyRectangular == right.CopyRectangular &&
 		left.HideNativeOverlays == right.HideNativeOverlays && left.PointerPlacement == right.PointerPlacement &&
 		left.Placed == right.Placed && left.CaretX == right.CaretX && left.CaretY == right.CaretY &&

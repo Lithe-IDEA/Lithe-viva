@@ -180,16 +180,23 @@ type renderer struct {
 	// draws with the clear color to clear a damaged rectangle without clearing
 	// the whole target.
 	clearBuffer, clearView uintptr
+	// border is the inner window border drawn over the scene when the system
+	// cannot color a custom-titlebar window's own frame (Windows 10).
+	border struct {
+		visible bool
+		color   [4]float32
+	}
+	// borderBuffer and borderView hold the four edge instances of that border,
+	// and borderInstances their CPU copy.
+	borderBuffer, borderView uintptr
+	borderInstances          [windowBorderEdges]rectangleInstance
 	// dirtyRects is scratch for the dirty rectangles Present1 hands the system;
 	// dirtyRectsDisabled remembers that Present1 refused them.
-	dirtyRects         []scissorRect
-	dirtyRectsDisabled bool
-	// resizeHeadroom lets a modal drag keep a larger back buffer than the
-	// client area, so growing it does not reallocate on every pixel. It is off
-	// outside a drag: every other size change gets a chain of the exact size.
-	resizeHeadroom                                 bool
+	dirtyRects                                     []scissorRect
+	dirtyRectsDisabled                             bool
 	submissions, rebuilds, partials, labelRebuilds uint64
 	labelBatches                                   uint64
+	grid                                           gridBatch
 	// noLabelBatch makes a frame rasterize each changed label on its own, as
 	// before the batch path existed. Tests compare the two pixel by pixel.
 	noLabelBatch bool
@@ -280,9 +287,16 @@ func groupCompositingLayers(rectangles []render.Batch, labels []labelTexture, la
 
 func (renderer *renderer) initialize(window uintptr, color platform.Color) error {
 	renderer.window, renderer.color = window, color
-	// VIVA_SOFTWARE_RENDERING=1 skips the graphics driver and draws on the
-	// software rasterizer (WARP): a way to tell whether a fault is the driver's.
-	return renderer.createDeviceAndResources(os.Getenv("VIVA_SOFTWARE_RENDERING") == "1")
+	return renderer.createDeviceAndResources(false)
+}
+
+// Keep offscreen, composition, ordinary windows and recovery on the same
+// driver policy. A forced software run must never touch the hardware device.
+func d3dDrivers(software bool) []uintptr {
+	if software || os.Getenv("VIVA_SOFTWARE_RENDERING") == "1" {
+		return []uintptr{5}
+	}
+	return []uintptr{1, 5} // D3D_DRIVER_TYPE_HARDWARE, then WARP
 }
 
 // createDeviceAndResources makes the Direct3D device, the window's swap chain and
@@ -292,13 +306,9 @@ func (renderer *renderer) createDeviceAndResources(software bool) error {
 	if renderer.initializeComposition(software) {
 		return nil
 	}
-	drivers := []uintptr{1, 5} // D3D_DRIVER_TYPE_HARDWARE, then _WARP
-	if software {
-		drivers = drivers[1:]
-	}
 	var status uintptr
 	var failure error
-	for _, driver := range drivers {
+	for _, driver := range d3dDrivers(software) {
 		status = renderer.acquireWindowDevice(driver)
 		if err := hresult(status); err != nil {
 			failure = err
@@ -319,7 +329,7 @@ func (renderer *renderer) createDeviceAndResources(software bool) error {
 	if failure == nil {
 		failure = fmt.Errorf("no Direct3D driver type was tried")
 	}
-	return fmt.Errorf("create D3D11 device and swap chain, hardware and software (WARP) both failed: %w: %w", platform.ErrNoGraphics, failure)
+	return fmt.Errorf("create D3D11 device and swap chain with available drivers: %w: %w", platform.ErrNoGraphics, failure)
 }
 
 // createWindowSwapChain keeps the previous frame at its native size between
@@ -700,8 +710,7 @@ func (renderer *renderer) presentWithSync(width, height int, scale float32, sync
 	if width <= 0 || height <= 0 {
 		return nil
 	}
-	headroom := renderer.resizeHeadroom && sync == 0 && !renderer.usesComposition()
-	needResize, targetWidth, targetHeight := swapChainResize(renderer.bufferWidth, renderer.bufferHeight, width, height, renderer.target != 0, headroom)
+	needResize, targetWidth, targetHeight := swapChainResize(renderer.bufferWidth, renderer.bufferHeight, width, height, renderer.target != 0)
 	if needResize {
 		comCall3(renderer.context, 33, 0, 0, 0)
 		release(&renderer.target)
@@ -824,16 +833,11 @@ func (renderer *renderer) presentWholeFrame(sync uintptr) error {
 }
 
 // swapChainResize reports whether a present at width by height must resize the
-// swap chain, and to what size. With headroom (a modal drag's unsynced present)
-// a chain already at least the client size is reused and a growing one is
-// allocated in 64-pixel steps; otherwise the chain matches the client exactly.
-func swapChainResize(bufferWidth, bufferHeight, width, height int, hasTarget, headroom bool) (bool, int, int) {
-	if headroom {
-		if !hasTarget || bufferWidth < width || bufferHeight < height {
-			return true, max(width, (width+63)&^63), max(height, (height+63)&^63)
-		}
-		return false, bufferWidth, bufferHeight
-	}
+// swap chain, and to what size: always the client's own. While the window is
+// dragged to a new size, the desktop shows the new size once the window
+// presents a frame of that size; a larger chain kept to spare reallocations
+// made it wait each time, and the drag showed one frame in two.
+func swapChainResize(bufferWidth, bufferHeight, width, height int, hasTarget bool) (bool, int, int) {
 	if !hasTarget || bufferWidth != width || bufferHeight != height {
 		return true, width, height
 	}
@@ -911,6 +915,9 @@ func (renderer *renderer) drawOnce(width, height int, scale float32, damage rast
 			continue
 		}
 		if err := renderer.drawScene(width, height, scale, clip); err != nil {
+			return err
+		}
+		if err := renderer.drawWindowBorder(width, height, scale, clip); err != nil {
 			return err
 		}
 	}
@@ -1125,6 +1132,8 @@ func (renderer *renderer) releaseDevice() {
 	renderer.uploadCapacity = 0
 	release(&renderer.clearView)
 	release(&renderer.clearBuffer)
+	release(&renderer.borderView)
+	release(&renderer.borderBuffer)
 	// The new device's target holds nothing yet: the next draw paints it all.
 	renderer.markDamageAll()
 	renderer.presentDamage.Reset()

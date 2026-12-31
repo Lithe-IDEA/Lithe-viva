@@ -47,6 +47,7 @@ func nativeShowFatalError(string, string) {}
 
 func nativeMonospaceFamilies() []string        { return nil }
 func nativeFontFamilies() []string             { return nil }
+func nativeFontFamilyInfos() []FontFamilyInfo  { return nil }
 func nativeFontWeights(string) []int           { return nil }
 func nativeMonoFaceWeights(gfx.MonoFace) []int { return nil }
 
@@ -67,3 +68,5 @@ func nativeStartFileDrag([]string, FileDragEffect) error {
 func nativeStartFilePromiseDrag([]FilePromise) error {
 	return ErrUnsupported
 }
+
+func nativeMoveToTrash(string) (string, error) { return "", ErrUnsupported }

@@ -1,5 +1,3 @@
-//go:build !ios
-
 #import "core.h"
 #include <pthread.h>
 #include <stdlib.h>
@@ -411,7 +409,9 @@ extern int vivaShortcutEvent(
 // phase: 0 over, 1 leave, 2 drop. paths is the dropped paths joined by NUL, with
 // length bytes; the result is nonzero when the point takes files.
 extern void vivaOpenURL(const char *url);
+extern void vivaOpenURLs(const char *urls, size_t length);
 extern void vivaOpenFile(const char *path);
+extern void vivaOpenFiles(const char *paths, size_t length);
 extern int vivaApplicationQuitRequested(void);
 extern int vivaApplicationReopenRequested(void);
 extern int vivaFileDropEvent(
@@ -790,7 +790,11 @@ int viva_text_input_navigation_key_is_raw(int navigation_keys, int composing, in
 }
 
 int viva_text_input_should_interpret_key(int enabled, int multiline, int composing, int key) {
-    if (enabled == 0 || key == VIVA_KEY_TAB || (key == VIVA_KEY_ESCAPE && composing == 0)) {
+    return viva_text_input_should_interpret_key_ex(enabled, multiline, composing, 0, key);
+}
+
+int viva_text_input_should_interpret_key_ex(int enabled, int multiline, int composing, int enter_routing, int key) {
+    if (enabled == 0 || (composing == 0 && (key == VIVA_KEY_TAB || key == VIVA_KEY_ESCAPE))) {
         return 0;
     }
     // The function keys belong to the application, as they do on Windows and
@@ -799,6 +803,12 @@ int viva_text_input_should_interpret_key(int enabled, int multiline, int composi
     // (a Japanese conversion on F6-F10) holds the keyboard while it composes, so
     // they stay with the text system for as long as it does.
     if (composing == 0 && key >= VIVA_KEY_F1 && key <= VIVA_KEY_F1 + 11) {
+        return 0;
+    }
+    // A field that asked for Enter routing sends Return to the application as a
+    // raw key event (a completion popup takes it), while it stays multi-line and
+    // an input method that is composing keeps Return.
+    if (key == VIVA_KEY_ENTER && enter_routing != 0 && composing == 0) {
         return 0;
     }
     return key != VIVA_KEY_ENTER || multiline != 0 || composing != 0;
@@ -1022,6 +1032,13 @@ static NSString *viva_single_line_paste(NSString *value) {
 
 - (BOOL)nodeFocused {
     return _focused;
+}
+
+/* The view is the element's parent: assistive technology walks up from an
+   element to its window, and VoiceOver ignores a focus change on an element
+   it cannot place in one. The view owns its elements, so it outlives them. */
+- (id)accessibilityParent {
+    return (id)_view;
 }
 
 - (instancetype)initWithConfig:(viva_accessibility_node)config
@@ -1323,6 +1340,7 @@ static NSString *viva_single_line_paste(NSString *value) {
     BOOL _textPlaced;
     BOOL _textPointerPlacement;
     BOOL _textNavigationKeys;
+    BOOL _textEnterRouting;
     NSRect _textCaretFrame;
     BOOL _textSecure;
     BOOL _textCopyOverride;
@@ -1594,6 +1612,7 @@ static int viva_navigation_command(SEL selector) {
         _textPlaced = textInput.placed != 0;
         _textPointerPlacement = textInput.pointer_placement != 0;
         _textNavigationKeys = textInput.navigation_keys != 0;
+        _textEnterRouting = textInput.enter_routing != 0;
         _textLayer = textInput.layer;
         _textCaretFrame = NSMakeRect(textInput.caret_x, textInput.caret_y, textInput.caret_width, textInput.caret_height);
         _textSecure = textInput.secure != 0;
@@ -2427,7 +2446,7 @@ static int viva_navigation_command(SEL selector) {
     if (!_textDisableIME &&
         !viva_text_input_row_key_is_raw(_textInputEnabled && _textPlaced, _hasMarkedText, key, command) &&
         !viva_text_input_navigation_key_is_raw(_textInputEnabled && _textNavigationKeys, _hasMarkedText, key) &&
-        viva_text_input_should_interpret_key(_textInputEnabled, _textInputMultiline, _hasMarkedText, key)) {
+        viva_text_input_should_interpret_key_ex(_textInputEnabled, _textInputMultiline, _hasMarkedText, _textEnterRouting && viva_modifier_flags(event.modifierFlags) == 0, key)) {
         [self interpretKeyEvent:event];
         return;
     }
@@ -2519,6 +2538,16 @@ static int viva_navigation_command(SEL selector) {
     if (first != nil && first != self &&
         [first isKindOfClass:[NSView class]] && [(NSView *)first isDescendantOf:self]) {
         return [super performKeyEquivalent:event];
+    }
+    if (_textInputEnabled && _textTerminal && _keyEventsEnabled && _callbackHandle != 0 && !_hasMarkedText &&
+        (modifiers & NSEventModifierFlagControl) != 0 && (modifiers & NSEventModifierFlagCommand) == 0) {
+        // AppKit asks the main menu for key equivalents before keyDown. In a
+        // terminal, a Control chord belongs to the application's shortcut
+        // handler and then the terminal: a menu entry rebound to Control+C,
+        // for example, must not run Copy over the shell's interrupt. keyDown
+        // offers the shortcut and sends what it declines as a raw terminal key.
+        [self keyDown:event];
+        return YES;
     }
     if (_textInputEnabled && _textTerminal && modifiers == NSEventModifierFlagCommand) {
         // A terminal has no selection to edit yet; only paste is meant here.
@@ -3799,6 +3828,20 @@ static BOOL viva_window_paint_visible(NSWindow *window) {
     return _accessibilityElements;
 }
 
+// accessibilityFocusedUIElement answers where the keyboard is. Assistive
+// technology asks it when it hears FocusedUIElementChanged, walking from the
+// application through the key window and its first responder to this view:
+// without an answer here VoiceOver hears that the focus moved but not to what,
+// and its cursor stays where it was while Tab moves on.
+- (id)accessibilityFocusedUIElement {
+    for (VivaAccessibleElement *element in _accessibilityElements) {
+        if (element.nodeFocused) {
+            return element;
+        }
+    }
+    return [super accessibilityFocusedUIElement];
+}
+
 - (int)updateTextInput:(viva_text_input_config)textInput {
     return [self updateTextInput:textInput keepComposition:NO];
 }
@@ -3877,6 +3920,7 @@ static BOOL viva_window_paint_visible(NSWindow *window) {
         _textInputMultiline = NO;
         _textPlaced = NO;
         _textNavigationKeys = NO;
+        _textEnterRouting = NO;
         _textLayer = 0;
         _textCaretFrame = NSZeroRect;
         _caretVisible = NO;
@@ -3911,6 +3955,7 @@ static BOOL viva_window_paint_visible(NSWindow *window) {
     _textPlaced = textInput.placed != 0;
     _textPointerPlacement = textInput.pointer_placement != 0;
     _textNavigationKeys = textInput.navigation_keys != 0;
+    _textEnterRouting = textInput.enter_routing != 0;
     _textLayer = textInput.layer;
     _textCaretFrame = NSMakeRect(textInput.caret_x, textInput.caret_y, textInput.caret_width, textInput.caret_height);
     _textSecure = textInput.secure != 0;
@@ -4433,6 +4478,10 @@ static BOOL viva_window_paint_visible(NSWindow *window) {
         BOOL lineBreak = ([self returnKeyModifierFlags] & (NSEventModifierFlagShift | NSEventModifierFlagOption | NSEventModifierFlagControl)) != 0;
         command = lineBreak ? VIVA_TEXT_INSERT_LINE_BREAK : VIVA_TEXT_INSERT_NEWLINE;
     } else if (selector == @selector(insertTab:)) {
+        // If the input method declines Tab, do not replace a pending candidate.
+        if (_hasMarkedText) {
+            return;
+        }
         command = VIVA_TEXT_INSERT_TAB;
     } else if (selector == @selector(selectAll:)) {
         [self selectAll:nil];
@@ -4908,6 +4957,7 @@ static NSRect viva_screens_union(void) {
 - (void)setAlwaysOnTop:(BOOL)enabled;
 - (BOOL)isFullscreen;
 - (void)reopenWindow;
+- (void)reportPaintVisibility;
 - (BOOL)isPanel;
 - (BOOL)isHidden;
 - (BOOL)isMiniaturized;
@@ -5487,6 +5537,10 @@ static NSRect viva_screens_union(void) {
     if (_minimizeEventsEnabled && _running && _callbackHandle != 0) {
         vivaWindowMinimized(_callbackHandle, _window.contentView, 1);
     }
+    // AppKit does not always send an occlusion change for a Dock thumbnail
+    // click: the window may become key and deminiaturize while its last
+    // visibility report still says minimized, leaving the paint gate closed.
+    [self reportPaintVisibility];
 }
 
 - (void)windowDidDeminiaturize:(NSNotification *)notification {
@@ -5494,6 +5548,10 @@ static NSRect viva_screens_union(void) {
     if (_minimizeEventsEnabled && _running && _callbackHandle != 0) {
         vivaWindowMinimized(_callbackHandle, _window.contentView, 0);
     }
+    // Restoring from the Dock can deliver became-key and deminiaturized
+    // without a later occlusion notification; report the visible state so the
+    // window paints again.
+    [self reportPaintVisibility];
 }
 
 // windowDidChangeOcclusionState reports whether the window is worth painting.
@@ -5501,6 +5559,13 @@ static NSRect viva_screens_union(void) {
 // only a minimized, hidden or off-space window stops painting.
 - (void)windowDidChangeOcclusionState:(NSNotification *)notification {
     (void)notification;
+    [self reportPaintVisibility];
+}
+
+// reportPaintVisibility tells the runtime whether the window should paint now.
+// Minimize, restore and explicit Show call it too because AppKit can change
+// isMiniaturized or visibility without delivering an occlusion notification.
+- (void)reportPaintVisibility {
     BOOL visible = viva_window_paint_visible(_window);
     if (_visibilityEventsEnabled && _running && _callbackHandle != 0) {
         vivaWindowOccluded(_callbackHandle, _window.contentView, visible);
@@ -5913,6 +5978,9 @@ static NSRect viva_screens_union(void) {
         [NSApp activateIgnoringOtherApps:YES];
     }
     [_window makeKeyAndOrderFront:nil];
+    // Showing the window can deminiaturize or order it in without a later
+    // occlusion notification; keep the paint gate in step with the window.
+    [self reportPaintVisibility];
 }
 
 /* A Dock reopen must let the owner reset its hidden state before showing. */
@@ -6216,14 +6284,31 @@ static void viva_reset_profile_counters(void) {
     return NO;
 }
 
-/* A link the system opened this application with (a registered URL scheme). */
+static NSMutableData *viva_join_nul_strings(NSArray<NSString *> *items) {
+    NSMutableData *joined = [NSMutableData data];
+    for (NSString *item in items) {
+        const char *text = item.UTF8String;
+        if (text != NULL && text[0] != '\0') {
+            [joined appendBytes:text length:strlen(text) + 1];
+        }
+    }
+    return joined;
+}
+
+/* A link the system opened this application with (a registered URL scheme).
+ * AppKit also delivers opened documents here as file URLs, in one batch. */
 - (void)application:(NSApplication *)application openURLs:(NSArray<NSURL *> *)urls {
     (void)application;
+    NSMutableArray<NSString *> *strings = [NSMutableArray arrayWithCapacity:urls.count];
     for (NSURL *url in urls) {
-        const char *text = url.absoluteString.UTF8String;
-        if (text != NULL) {
-            vivaOpenURL(text);
+        NSString *absolute = url.absoluteString;
+        if (absolute.length > 0) {
+            [strings addObject:absolute];
         }
+    }
+    NSMutableData *joined = viva_join_nul_strings(strings);
+    if (joined.length > 0) {
+        vivaOpenURLs((const char *)joined.bytes, joined.length);
     }
 }
 
@@ -6241,11 +6326,9 @@ static void viva_reset_profile_counters(void) {
 
 - (void)application:(NSApplication *)application openFiles:(NSArray<NSString *> *)filenames {
     (void)application;
-    for (NSString *path in filenames) {
-        const char *text = path.UTF8String;
-        if (text != NULL) {
-            vivaOpenFile(text);
-        }
+    NSMutableData *joined = viva_join_nul_strings(filenames);
+    if (joined.length > 0) {
+        vivaOpenFiles((const char *)joined.bytes, joined.length);
     }
     [NSApp replyToOpenOrPrint:NSApplicationDelegateReplySuccess];
 }
@@ -6277,9 +6360,14 @@ int viva_application_begin(void) {
          * it on in the application's preferences. */
         [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"ApplePressAndHoldEnabled": @NO}];
         NSApplication *application = [NSApplication sharedApplication];
-        /* No Dock tile yet: the first window makes the program regular, after
-         * the startup callback had the chance to choose the application icon. */
-        application.activationPolicy = NSApplicationActivationPolicyAccessory;
+        /* Keep the Dock tile Launch Services already gave a regular app.
+         * Demoting it to accessory and back asynchronously rebuilds the tile
+         * from the bundle, even when applicationIconImage is already correct.
+         * A command-line process still waits for its first window to join
+         * the Dock. */
+        if (application.activationPolicy == NSApplicationActivationPolicyProhibited) {
+            application.activationPolicy = NSApplicationActivationPolicyAccessory;
+        }
         if (application.delegate == nil) {
             viva_application_delegate = [[VivaApplicationDelegate alloc] init];
             application.delegate = viva_application_delegate;
@@ -6313,9 +6401,7 @@ void *viva_application_open_window(viva_window_config config) {
             viva_application_status = 8;
             return NULL;
         }
-        /* The Dock tile appears once the program is regular. Doing it here
-         * lets the startup callback set the icon before the Dock shows the
-         * bundle's packaged one. */
+        /* A process that started without a Dock tile needs one now. */
         viva_application_become_regular();
         id<MTLDevice> device = nil;
         id<MTLCommandQueue> commandQueue = nil;

@@ -46,9 +46,11 @@ type ScrollState struct {
 	// end. The content is drawn overscroll(pull) away from its end, giving like rubber.
 	// touching says a finger holds the content, so pull stays; otherwise it springs back
 	// to zero, from pullAt on.
-	pull     float32
-	touching bool
-	pullAt   time.Duration
+	pull        float32
+	touching    bool
+	pullAt      time.Duration
+	wheel       wheelGlide
+	smoothWheel bool
 
 	ID   gfx.ID  // the area's identity, which its scrollbars are named under
 	grab float32 // where along the thumb being dragged the pointer holds it
@@ -63,6 +65,7 @@ type ScrollState struct {
 	trackPages      int
 	trackSeen       float32
 	lazy            bool           // Box.Lazy: an Each directly inside declares only the rows near the view
+	contentDragY    float32        // the last pointer Y while the content is held
 	contentTop      float32        // where the top of the content was at the last layout, in canvas coordinates
 	follow          bool           // Box.Follow: keep the area at its end while the user has not left it
 	detached        bool           // follow is set and the user scrolled up
@@ -71,8 +74,10 @@ type ScrollState struct {
 	bars            bool           // Box.Scrollbars: the area draws its own scrollbars
 	barsAlways      bool           // AlwaysScrollbars: they stay drawn at rest
 	dragging        bool           // a press on one of the area's scrollbars has the pointer
+	contentDragging bool           // a press on the viewport has the pointer
 	barSize         float32        // ScrollbarSize: the bars' thickness; zero is the hover default
 	barStyle        ScrollBarStyle // Bars: per-area bar geometry overrides
+	contentInset    gfx.Insets     // ContentInset: unobscured viewport padding for floating overlays
 	minContentWidth float32        // MinContentWidth: minimum width of a sideways area's content
 	// The bars' reveal: the offsets as of the last paint (a change lights the
 	// bars), and when they were last lit, so they linger for scrollbarLinger
@@ -257,9 +262,45 @@ func (s *ScrollState) Max() float32 { return max(s.Content-s.Viewport, 0) }
 // MaxX is how far a Sideways area can scroll left; zero for any other area.
 func (s *ScrollState) MaxX() float32 { return max(s.ContentWidth-s.ViewportWidth, 0) }
 
-// Dragging reports whether the pointer holds one of the area's bars: dragging its
-// thumb, or paging by holding its track.
-func (s *ScrollState) Dragging() bool { return s.dragging || s.track != 0 }
+// Dragging reports whether the pointer is holding the content or a scrollbar.
+func (s *ScrollState) Dragging() bool { return s.contentDragging || s.dragging || s.track != 0 }
+
+// ContentDragging reports whether a mouse press is holding the viewport.
+func (s *ScrollState) ContentDragging() bool { return s.contentDragging }
+
+// DragContent pans vertically when a primary mouse press lands on viewport.
+// Declare a stable hit behind the content, so text and controls can take their
+// own presses. Pass pointer events through while it is held, including release
+// and exit. Viva's window delivers captured moves to the original hit.
+func (s *ScrollState) DragContent(viewport gfx.ID, event gfx.PointerEvent) gfx.EventResult {
+	if event.Device != gfx.PointerMouse || viewport.IsZero() {
+		return gfx.EventResult{}
+	}
+	if s.contentDragging {
+		switch {
+		case event.Kind == gfx.PointerExit, event.Kind == gfx.PointerMove && !event.Captured:
+			s.contentDragging = false
+			return gfx.EventResult{Repaint: true}
+		case event.Target != viewport:
+			return gfx.EventResult{}
+		case event.Kind == gfx.PointerUp && event.Button == gfx.PointerButtonPrimary:
+			s.contentDragging = false
+			return gfx.EventResult{Handled: true, Repaint: true}
+		case event.Kind == gfx.PointerMove:
+			before := s.Offset
+			s.ScrollTo(min(max(before+(s.contentDragY-event.Y), 0), s.Max()))
+			s.contentDragY = event.Y
+			return gfx.EventResult{Handled: true, Repaint: before != s.Offset}
+		}
+	}
+	if event.Kind != gfx.PointerDown || event.Button != gfx.PointerButtonPrimary ||
+		event.Modifiers != 0 || event.Target != viewport || s.Max() <= 0 || s.dragging || s.track != 0 {
+		return gfx.EventResult{}
+	}
+	s.ScrollTo(s.Offset)
+	s.contentDragging, s.contentDragY = true, event.Y
+	return gfx.EventResult{Handled: true, Repaint: true, Focus: viewport}
+}
 
 // endTrack lets a held press on a bar's track go.
 func (s *ScrollState) endTrack() {
@@ -278,10 +319,11 @@ func (s *ScrollState) Pinned() bool { return s.pinned() }
 // ScrollToEnd scrolls to the end of the content in the next layout, even if that grows
 // in the same frame (add the message, then call it). With Follow set it also makes the
 // area follow the end again.
-func (s *ScrollState) ScrollToEnd() { s.toEnd, s.detached = true, false }
+func (s *ScrollState) ScrollToEnd() { s.wheel = wheelGlide{}; s.toEnd, s.detached = true, false }
 
 // ScrollTo scrolls to offset pixels from the top, kept in range by the next layout.
 func (s *ScrollState) ScrollTo(offset float32) {
+	s.wheel = wheelGlide{}
 	s.toEnd = false
 	s.Offset = max(offset, 0)
 	s.settle()
@@ -304,6 +346,7 @@ func (s *ScrollState) Prepend(delta float32) {
 	if delta == 0 {
 		return
 	}
+	s.wheel = wheelGlide{}
 	s.Offset = max(s.Offset+delta, 0)
 }
 
@@ -332,7 +375,7 @@ func (s *ScrollState) pinned() bool { return s.toEnd || s.follow && !s.detached 
 
 // canScroll says whether a wheel that moves the area by dx and dy would move it.
 func (s *ScrollState) canScroll(dx, dy float32) bool {
-	return dy > 0 && s.Offset < s.Max()-0.01 || dy < 0 && s.Offset > 0.01 ||
+	return s.wheel.active && dy != 0 || dy > 0 && s.Offset < s.Max()-0.01 || dy < 0 && s.Offset > 0.01 ||
 		dx > 0 && s.OffsetX < s.MaxX()-0.01 || dx < 0 && s.OffsetX > 0.01
 }
 
@@ -374,16 +417,81 @@ func wheelStep(delta float32, precise bool) float32 {
 // with several areas gives view.Wheel instead, which finds the one under the pointer.
 func (s *ScrollState) Wheel(event gfx.ScrollEvent) gfx.EventResult {
 	if event.Phase != gfx.ScrollPhaseWheel {
+		s.wheel = wheelGlide{}
 		return s.touchScroll(event)
 	}
 	s.pull, s.touching = 0, false
 	dx, dy := s.wheelSteps(event)
 	before, beforeX := s.Offset, s.OffsetX
+	if s.smoothWheel && !event.Precise && dy != 0 && dx == 0 && !s.Dragging() {
+		target := before
+		if s.wheel.active && s.Offset == s.wheel.offset && (s.wheel.to-before)*dy > 0 {
+			target = s.wheel.to
+		}
+		target = min(max(target+dy, 0), s.Max())
+		s.toEnd = false
+		if s.follow {
+			s.detached = target != before || !s.AtEnd()
+		}
+		prev := s.wheel
+		s.wheel = wheelGlide{active: target != before, from: before, offset: before, to: target}
+		// A burst may retarget every frame. Continue from the last sample
+		// instead of continually deferring the start to the following frame.
+		if prev.active && prev.running && prev.offset == before {
+			s.wheel.running, s.wheel.started, s.wheel.last = true, prev.last, prev.last
+		}
+		return gfx.EventResult{Handled: true, Repaint: s.wheel.active}
+	}
+	s.wheel = wheelGlide{}
 	s.Offset = min(max(before+dy, 0), s.Max())
 	s.OffsetX = min(max(beforeX+dx, 0), s.MaxX())
 	s.toEnd = false
 	s.settle()
 	return gfx.EventResult{Handled: true, Repaint: s.Offset != before || s.OffsetX != beforeX}
+}
+
+type wheelGlide struct {
+	from, to, offset float32
+	started, last    time.Duration
+	active, running  bool
+}
+
+const wheelDuration = 120 * time.Millisecond
+
+// SmoothWheel eases vertical mouse-wheel steps on this scroll area, list
+// or tree. Precise input and programmatic positioning remain direct.
+func (b Box) SmoothWheel() Box {
+	s := b.ScrollState()
+	c := b.f.Surface
+	s.smoothWheel = c != nil && c.HasClock() && !c.ReduceMotion() && c.WindowActive() && c.Pressed().IsZero()
+	return b
+}
+
+func (s *ScrollState) advanceWheel(c *gfx.Canvas) {
+	w := &s.wheel
+	if !s.smoothWheel || w.offset != s.Offset || s.Dragging() || (w.running && c != nil && !c.Pressed().IsZero()) {
+		*w = wheelGlide{}
+		return
+	}
+	w.to = min(w.to, s.Max())
+	if c == nil || !c.HasClock() || c.ReduceMotion() || !c.WindowActive() || !c.Pressed().IsZero() || s.Offset == w.to {
+		s.ScrollTo(w.to)
+		return
+	}
+	now := c.Now()
+	if !w.running {
+		w.started, w.running = now, true
+	}
+	w.last = now
+	elapsed := now - w.started
+	if elapsed >= wheelDuration {
+		s.ScrollTo(w.to)
+		return
+	}
+	progress := gfx.EaseOut.At(float32(max(0, elapsed)) / float32(wheelDuration))
+	w.offset = w.from + (w.to-w.from)*progress
+	s.Offset = w.offset
+	c.RequestFrame()
 }
 
 // overscrollGive is how much of a finger's motion past an end the content follows at
@@ -529,6 +637,7 @@ func (s *ScrollState) Key(event gfx.KeyEvent, step float32) gfx.EventResult {
 	default:
 		return gfx.EventResult{}
 	}
+	s.wheel = wheelGlide{}
 	s.Offset = min(max(s.Offset, 0), s.Max())
 	s.OffsetX = min(max(s.OffsetX, 0), s.MaxX())
 	s.toEnd = false
@@ -546,8 +655,14 @@ func (s *ScrollState) BarGeometry(bounds Rect, barSize float32) ScrollAreaGeomet
 	if barSize <= 0 {
 		barSize = ScrollAreaBarSize
 	}
-	return LayoutScrollArea(bounds, gfx.Size{Width: s.ContentWidth, Height: s.Content}, ScrollAreaLayout{
+	content := gfx.Size{
+		// The last viewport already excludes padding, border and content insets.
+		Width:  bounds.Width + s.MaxX(),
+		Height: bounds.Height + s.Max(),
+	}
+	return LayoutScrollArea(bounds, content, ScrollAreaLayout{
 		OffsetX: s.OffsetX, OffsetY: s.Offset, BarSize: barSize,
+		TrackInset: s.contentInset,
 	})
 }
 
@@ -712,8 +827,15 @@ func (f *Frame) ScrollArea(ID gfx.ID) Box {
 		panic("ui: ScrollArea needs an identity, for example f.ScrollArea(listID) with listID = tree.ID(page, \"list\")")
 	}
 	state := f.Scrolls.declare(f.page, ID)
+	// Resolve before a virtual list chooses its rows. Layout, hits and
+	// scrollbars must all see the same offset during a transition.
+	if state.wheel.active {
+		state.advanceWheel(f.Surface)
+	}
+	state.smoothWheel = false
 	state.ID, state.follow, state.sideways, state.bars, state.barSize = ID, false, false, false, 0
 	state.barStyle = ScrollBarStyle{}
+	state.contentInset = gfx.Insets{}
 	state.lazy = false
 	state.minContentWidth = 0
 	state.verticalID, state.horizontalID, state.verticalLabel, state.horizontalLabel = gfx.ID{}, gfx.ID{}, "", ""
@@ -864,6 +986,22 @@ func (b Box) Bars(style ScrollBarStyle) Box {
 	return b
 }
 
+// ContentInset reserves insets inside a ScrollArea for floating overlays such
+// as top or bottom bars while keeping the scroll clip at the full container.
+// Initial content placement, scroll range, scrollbar tracks, Sticky headers,
+// and focus reveal respect the unobscured viewport, composing on top of any
+// Pad on the scroll container. Negative and non-finite edges clamp to 0.
+// It panics on a box that is not a ScrollArea.
+func (b Box) ContentInset(insets gfx.Insets) Box {
+	b.N().markAttr(attrScroll)
+	s := b.areaState()
+	if s == nil {
+		panic("ui: ContentInset is for a scroll area: ui.Scroll().ContentInset(...)")
+	}
+	s.contentInset = sanitizeInsets(insets)
+	return b
+}
+
 // ScrollbarValues gives the values assistive technology reports for a ScrollArea's
 // bars, as components.ScrollArea's VerticalScrollbar and HorizontalScrollbar do: a
 // percentage, a row's name, or what the bar means. Empty keeps the default, which
@@ -917,7 +1055,7 @@ func (f *Frame) reportScrolls() {
 			continue
 		}
 		s := f.Exts[n.Ext].scrollState
-		is, ie := n.Inset(AxisY)
+		is, ie := f.scrollInset(n, AxisY)
 		s.Content, s.Viewport = n.Content, max(n.Rect.Height-is-ie, 0)
 		s.contentTop = n.Rect.Y + is - n.Scroll
 		if s.pinned() {
@@ -926,7 +1064,7 @@ func (f *Frame) reportScrolls() {
 		} else {
 			s.Offset = min(max(s.Offset, 0), s.Max())
 		}
-		xs, xe := n.Inset(AxisX)
+		xs, xe := f.scrollInset(n, AxisX)
 		s.ViewportWidth = max(n.Rect.Width-xs-xe, 0)
 		if !s.sideways {
 			s.ContentWidth, s.OffsetX = s.ViewportWidth, 0

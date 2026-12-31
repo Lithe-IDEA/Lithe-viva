@@ -1,5 +1,3 @@
-//go:build !android
-
 package linux
 
 import (
@@ -530,7 +528,7 @@ func (application *linuxApplication) OpenWindow(config platform.Config) (platfor
 	}
 	if state.profile {
 		elapsed := float64(time.Since(state.started).Microseconds()) / 1000
-		fmt.Fprintf(os.Stderr, "viva_first_frame_ms=%.3f\n", elapsed)
+		fmt.Fprintf(os.Stderr, "viva_backend=xcb\nviva_first_frame_ms=%.3f\n", elapsed)
 		if diag.Enabled(diag.Debug) {
 			diag.Report(diag.Debug, "render", "first-frame", "first frame presented",
 				diag.Float("milliseconds", elapsed))
@@ -1723,6 +1721,10 @@ func (application *linuxApplication) openWindow(config platform.Config) (*window
 		return nil, fmt.Errorf("linux: window of %dx%d at %gx is beyond the %d pixels X11 allows", config.Width, config.Height, scale, uint32(math.MaxUint16))
 	}
 	if config.OnKey != nil || config.OnShortcut != nil {
+		// An XKB-aware XCB client receives the effective keyboard group in core
+		// key-event state. If the optional XKB client library or server extension
+		// is unavailable, keep using core XCB behavior without guessing a group.
+		api.negotiateXKB(connection)
 		if err := win.reloadKeymap(); err != nil {
 			win.close()
 			return nil, err

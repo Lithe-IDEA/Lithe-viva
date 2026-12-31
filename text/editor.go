@@ -137,6 +137,11 @@ type Editor struct {
 	historyIndex int
 	historyRunes int
 	coalescing   editKind
+	// deleteRun backs the removed text of the newest entry while Backspace
+	// coalesces into it: the entry's runes are the buffer's tail, so each
+	// further deletion is copied into the free head before them instead of
+	// reallocating the whole run, as append does for typing.
+	deleteRun []rune
 
 	// visualStarts, visualOrder and visualOdd are the bidi caret walk's scratch,
 	// reused by every arrow key on a line that needs reordering, and the
@@ -251,7 +256,7 @@ func (editor *Editor) SetSelection(selection Range) {
 	editor.sealTentativeHistory()
 	anchor := clamp(selection.Start, 0, editor.runes.Len())
 	caret := clamp(selection.End, 0, editor.runes.Len())
-	if editor.anchor != anchor || editor.caret != caret || editor.composing {
+	if editor.anchor != anchor || editor.caret != caret || editor.composing || len(editor.secondary) != 0 {
 		editor.BreakUndoGroup()
 	}
 	editor.anchor = anchor
@@ -708,7 +713,10 @@ func (editor *Editor) Redo() bool {
 // BreakUndoGroup keeps the next edit from merging with adjacent typing or
 // deletion. Movement, selection changes, paste and line breaks call it
 // automatically; applications may call it at another semantic boundary.
-func (editor *Editor) BreakUndoGroup() { editor.coalescing = 0 }
+func (editor *Editor) BreakUndoGroup() {
+	editor.coalescing = 0
+	editor.invalidateDeferredEdit()
+}
 
 func (editor *Editor) clearHistory(manual bool) {
 	if labels := editor.lfLabelState(); labels != nil && labels.mapping {
@@ -731,6 +739,7 @@ func (editor *Editor) clearHistory(manual bool) {
 		}
 	}
 	editor.history = nil
+	editor.deleteRun = nil
 	editor.historyIndex = 0
 	editor.historyRunes = 0
 	if labels := editor.lfLabelState(); labels != nil {
@@ -853,7 +862,36 @@ func (editor *Editor) recordWithPrimitives(change textChange, before, after edit
 	})
 }
 
+// prependDeleted returns deleted followed by run. While run is the tail of
+// deleteRun and the head has room, the deletion is written in place there;
+// otherwise both move into a new buffer with as much room again at its head.
+// Runes already in run are never written, so earlier views of it stay valid.
+func (editor *Editor) prependDeleted(run, deleted []rune) []rune {
+	buffer := editor.deleteRun
+	free := len(buffer) - len(run)
+	if editor.deleteRunHolds(run) && free >= len(deleted) {
+		start := free - len(deleted)
+		copy(buffer[start:free], deleted)
+		return buffer[start:]
+	}
+	size := len(run) + len(deleted)
+	buffer = make([]rune, max(2*size, 16))
+	start := len(buffer) - size
+	copy(buffer[start:], deleted)
+	copy(buffer[start+len(deleted):], run)
+	editor.deleteRun = buffer
+	return buffer[start:]
+}
+
+// deleteRunHolds reports whether run is the tail of deleteRun, whose free head
+// is capacity the run retains beyond its length.
+func (editor *Editor) deleteRunHolds(run []rune) bool {
+	buffer := editor.deleteRun
+	return len(run) != 0 && len(run) <= len(buffer) && &buffer[len(buffer)-1] == &run[len(run)-1]
+}
+
 func (editor *Editor) appendHistory(edit historyEdit) {
+	editor.deleteRun = nil
 	editor.history = append(editor.history, edit)
 	editor.historyIndex = len(editor.history)
 	if labels := editor.lfLabelState(); labels != nil {
@@ -897,11 +935,8 @@ func (editor *Editor) merge(change textChange, before, after editorSelection, ki
 		if len(previous.inserted) != 0 || len(change.inserted) != 0 || change.start+len(change.removed) != previous.start {
 			return false
 		}
-		removed := make([]rune, 0, len(change.removed)+len(previous.removed))
-		removed = append(removed, change.removed...)
-		removed = append(removed, previous.removed...)
 		previous.start = change.start
-		previous.removed = removed
+		previous.removed = editor.prependDeleted(previous.removed, change.removed)
 		editor.historyRunes += len(change.removed)
 	case editDeleteForward:
 		if len(previous.inserted) != 0 || len(change.inserted) != 0 || change.start != previous.start {

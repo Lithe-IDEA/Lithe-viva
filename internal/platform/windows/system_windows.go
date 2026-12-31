@@ -12,6 +12,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/internal/platform"
 )
 
@@ -65,10 +66,11 @@ type OpenDirectoryOptions struct {
 }
 
 type SaveFileOptions struct {
-	Title            string
-	SuggestedName    string
-	DefaultExtension string
-	Filters          []FileFilter
+	Title                       string
+	SuggestedName               string
+	DefaultExtension            string
+	Filters                     []FileFilter
+	ApplicationHandlesOverwrite bool
 }
 
 type dialogFilter struct {
@@ -163,7 +165,10 @@ func clipboardTextOpen() (string, error) {
 		return "", windowsCallError("read clipboard", callErr)
 	}
 	size, _, _ := globalSize.Call(handle)
-	if size == 0 || size > maxClipboardBytes || size%2 != 0 {
+	// GlobalSize bounds the allocation, not the text. CF_UNICODETEXT ends
+	// at the first UTF-16 NUL and may have an odd byte of padding. Only
+	// expose complete code units to UTF16ToString.
+	if size < 2 || size > maxClipboardBytes {
 		return "", fmt.Errorf("windows: invalid clipboard text size %d", size)
 	}
 	memory, _, callErr := globalLock.Call(handle)
@@ -172,11 +177,7 @@ func clipboardTextOpen() (string, error) {
 	}
 	defer globalUnlock.Call(handle)
 	values := unsafe.Slice((*uint16)(pointer(memory)), int(size/2))
-	end := 0
-	for end < len(values) && values[end] != 0 {
-		end++
-	}
-	return syscall.UTF16ToString(values[:end]), nil
+	return syscall.UTF16ToString(values), nil
 }
 
 var pngFormatOnce sync.Once
@@ -524,7 +525,7 @@ func OpenFiles(options OpenFileOptions) ([]string, bool, error) {
 		if options.AllowMultiple {
 			flags |= allowMultiSelect
 		}
-		if err := configureFileDialog(dialog, options.Title, options.Filters, flags); err != nil {
+		if err := configureFileDialog(dialog, options.Title, options.Filters, flags, 0); err != nil {
 			return err
 		}
 		status := uint32(comCall1(dialog, 3, dialogOwner()))
@@ -585,7 +586,7 @@ func configureDirectoryDialog(dialog uintptr, options OpenDirectoryOptions, mult
 	if multiple {
 		flags |= allowMultiSelect
 	}
-	if err := configureFileDialog(dialog, options.Title, nil, flags); err != nil {
+	if err := configureFileDialog(dialog, options.Title, nil, flags, 0); err != nil {
 		return err
 	}
 	return setFileDialogDirectory(dialog, options.InitialDirectory)
@@ -657,6 +658,16 @@ func SaveFileWithCheckbox(options SaveFileOptions, label string, initial bool) (
 	return saveFile(options, label, initial)
 }
 
+func configureSaveFileDialog(dialog uintptr, options SaveFileOptions) error {
+	flags := uint32(forceFileSystem | pathMustExist | overwritePrompt | noChangeDirectory)
+	var clearFlags uint32
+	if options.ApplicationHandlesOverwrite {
+		// IFileSaveDialog already has FOS_OVERWRITEPROMPT by default.
+		clearFlags = overwritePrompt
+	}
+	return configureFileDialog(dialog, options.Title, options.Filters, flags, clearFlags)
+}
+
 func saveFile(options SaveFileOptions, checkboxLabel string, initial bool) (string, bool, bool, error) {
 	var path string
 	var checked bool
@@ -675,8 +686,7 @@ func saveFile(options SaveFileOptions, checkboxLabel string, initial bool) (stri
 			}
 			defer release(&custom)
 		}
-		flags := uint32(forceFileSystem | pathMustExist | overwritePrompt | noChangeDirectory)
-		if err := configureFileDialog(dialog, options.Title, options.Filters, flags); err != nil {
+		if err := configureSaveFileDialog(dialog, options); err != nil {
 			return err
 		}
 		if options.SuggestedName != "" {
@@ -868,7 +878,10 @@ func cursorHandle(shape uint8) (uintptr, error) {
 	if shape == cursorHidden {
 		return hiddenCursor()
 	}
-	if shape == 10 { // app.CursorGrabbing, kept numeric so backend shape IDs stay thin.
+	if shape == uint8(gfx.PointerCursorGrab) {
+		return grabCursorHandle()
+	}
+	if shape == uint8(gfx.PointerCursorGrabbing) {
 		return grabbingCursorHandle()
 	}
 	identifiers := [...]uintptr{32512, 32513, 32649, 32515, 32514, 32644, 32645, 32642, 32643, 32648}
@@ -903,12 +916,12 @@ func createFileDialog(classID, interfaceID *guid) (uintptr, error) {
 	return dialog, nil
 }
 
-func configureFileDialog(dialog uintptr, title string, filters []FileFilter, flags uint32) error {
+func configureFileDialog(dialog uintptr, title string, filters []FileFilter, flags, clearFlags uint32) error {
 	var current uint32
 	if err := hresult(comCall1(dialog, 10, uintptr(unsafe.Pointer(&current)))); err != nil {
 		return fmt.Errorf("windows: get file dialog options: %w", err)
 	}
-	if err := hresult(comCall1(dialog, 9, uintptr(current|flags))); err != nil {
+	if err := hresult(comCall1(dialog, 9, uintptr((current|flags)&^clearFlags))); err != nil {
 		return fmt.Errorf("windows: set file dialog options: %w", err)
 	}
 	if title != "" {
@@ -1131,7 +1144,7 @@ func notificationIcon(host uintptr) uintptr {
 }
 
 // cursorHidden is the shape a surface that draws its own pointer asks for.
-const cursorHidden uint8 = 11
+const cursorHidden = uint8(gfx.PointerCursorHidden)
 
 var createCursor = user.NewProc("CreateCursor")
 

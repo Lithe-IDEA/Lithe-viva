@@ -1,5 +1,3 @@
-//go:build linux && vivagtk
-
 package linux
 
 import (
@@ -16,22 +14,23 @@ import (
 type gdkEventType int32
 
 const (
-	gdkMotionNotify   gdkEventType = 3
-	gdkButtonPress    gdkEventType = 4
-	gdk2ButtonPress   gdkEventType = 5
-	gdk3ButtonPress   gdkEventType = 6
-	gdkButtonRelease  gdkEventType = 7
-	gdkKeyPress       gdkEventType = 8
-	gdkKeyRelease     gdkEventType = 9
-	gdkEnterNotify    gdkEventType = 10
-	gdkLeaveNotify    gdkEventType = 11
-	gdkFocusChange    gdkEventType = 12
-	gdkConfigure      gdkEventType = 13
-	gdkMap            gdkEventType = 14
-	gdkUnmap          gdkEventType = 15
-	gdkPropertyNotify gdkEventType = 16
-	gdkScroll         gdkEventType = 31
-	gdkWindowState    gdkEventType = 32
+	gdkMotionNotify     gdkEventType = 3
+	gdkButtonPress      gdkEventType = 4
+	gdk2ButtonPress     gdkEventType = 5
+	gdk3ButtonPress     gdkEventType = 6
+	gdkButtonRelease    gdkEventType = 7
+	gdkKeyPress         gdkEventType = 8
+	gdkKeyRelease       gdkEventType = 9
+	gdkEnterNotify      gdkEventType = 10
+	gdkLeaveNotify      gdkEventType = 11
+	gdkFocusChange      gdkEventType = 12
+	gdkConfigure        gdkEventType = 13
+	gdkMap              gdkEventType = 14
+	gdkUnmap            gdkEventType = 15
+	gdkPropertyNotify   gdkEventType = 16
+	gdkSelectionRequest gdkEventType = 18
+	gdkScroll           gdkEventType = 31
+	gdkWindowState      gdkEventType = 32
 )
 
 // Event masks of gtk_widget_add_events.
@@ -58,6 +57,7 @@ const (
 	gdkControlMask = 1 << 2
 	gdkMod1Mask    = 1 << 3 // Alt
 	gdkMod2Mask    = 1 << 4 // Num Lock, as X11 keyboards put it
+	gdkMod5Mask    = 1 << 7 // Level3 shift (AltGr) on XKB maps
 	gdkSuperMask   = 1 << 26
 	gdkMetaMask    = 1 << 28
 	gdkButton1Mask = 1 << 8

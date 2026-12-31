@@ -6,7 +6,7 @@ import (
 )
 
 var treeComponent = Component{
-	ID: "tree", Title: "Tree", Category: "Data", Summary: "调用方扁平化层级、持有展开与选择状态的紧凑树。",
+	ID: "tree", Title: "Tree", Category: "Data Display", Summary: "调用方扁平化层级、持有展开与选择状态的紧凑树。",
 	paint: (*State).paintTree, initialize: initializeTree,
 	Examples: []Example{
 		{ID: "default", Title: "主机目录", Description: "分组 disclosure 与叶子内容使用独立稳定 ID。", Snippet: `hosts := components.BeginTree(canvas, theme, bounds).RowHeight(rowHeight)
@@ -209,10 +209,8 @@ type treeDemo struct {
 	height   float32
 }
 
-var treeDemos = map[*State]*treeDemo{}
-
 func treeDemoFor(state *State) *treeDemo {
-	if demo := treeDemos[state]; demo != nil {
+	if demo := state.models().tree; demo != nil {
 		return demo
 	}
 	demo := &treeDemo{
@@ -227,7 +225,7 @@ func treeDemoFor(state *State) *treeDemo {
 	demo.label = demo.nameOf
 	demo.content = demo.paintContent
 	demo.state.Node = demo.node
-	treeDemos[state] = demo
+	state.models().tree = demo
 	return demo
 }
 

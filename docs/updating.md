@@ -81,10 +81,10 @@ not act on is refused with `update.ErrManifest`.
 a feed with any other schema is refused rather than guessed at. `channel` is
 optional, and a client configured with a channel requires an exact match. Each
 asset names an OS and architecture (`darwin`, `windows`, `linux`; `amd64`,
-`arm64`), a format (`zip`, `nsis`, `tar.gz`, or `deb` for Linux), a size and a
-lowercase SHA-256. A `deb` asset can be downloaded like any other; `Install`
-does not replace a `.deb` installation, leaving that to the application or the
-package manager.
+`arm64`), a format (`zip`, `nsis`, `tar.gz`, `deb`, or `rpm` for Linux), a size
+and a lowercase SHA-256. A `deb` or `rpm` asset can be downloaded like any
+other; `Install` does not replace a `.deb` or `.rpm` installation, leaving that
+to the application or the package manager.
 
 `expires` is optional. The signature covers the document but not the moment it
 is served, so a feed without an expiry can be replayed by anyone who can answer
@@ -294,7 +294,7 @@ error nothing has been changed and `quit` was not called.
 | Archive | the signed `.app` in a zip | the signed NSIS installer | the executable in a tar.gz |
 | Checks | the bundle id and version in `Info.plist`, then `codesign --verify --deep --strict` | the installer's Authenticode signature when it has one; the feed's Ed25519 signature always | the feed's Ed25519 signature |
 | Replaces | the `.app` bundle, by swapping it with two renames while the previous one is kept until the new version starts | runs the installer silently (`/S`), user scope | renames the new executable over the old one; the old inode keeps running until exit |
-| Relaunches | `open -n` through a detached helper after the process exits | a detached PowerShell helper waits, installs a full setup with `/S` (or copies a patch's files over the installation), and starts the program | starts the new executable, then the application quits |
+| Relaunches | `open -n` through a detached helper after the process exits | a native Go helper running from a temporary copy of the application waits, installs a full setup with `/S` (or copies a patch's files over the installation), and starts the program | starts the new executable, then the application quits |
 | Refuses | a translocated bundle, a read-only parent, a bundle without a valid signature | an installer whose signature fails to verify, a read-only install directory | an AppImage, a `.deb` or `.rpm` installed by its package manager, a read-only directory |
 
 A program that a package manager installed is not updated by itself. Linux
@@ -378,9 +378,11 @@ warning.
   not host, stage, roll out or force anything.
 - **No automatic install.** The application decides when to check, whether to
   ask, and when to call `Install`.
-- **No Linux AppImage support** and no self-update of a `.deb` or `.rpm`.
-  `viva package` makes `tar.gz`, `.deb`, PKGBUILD and (with `--format rpm`) `.rpm`;
-  the `.deb` and `.rpm` are the package manager's.
+- **No AppImage self-update** and no self-update of a `.deb` or `.rpm`.
+  `viva package` makes `tar.gz`, `.deb`, PKGBUILD, `--format rpm`'s `.rpm`, and
+  with `--format appimage --appimage-runtime FILE` an `.AppImage`; the `.deb`
+  and `.rpm` are the package manager's, and an AppImage is replaced by
+  downloading the new one.
 - **No elevation.** The Windows helper runs the installer without asking for
   administrator rights, and a patch only writes a writable directory. A
   `[windows] scope = "machine"` installation under `Program Files` cannot be

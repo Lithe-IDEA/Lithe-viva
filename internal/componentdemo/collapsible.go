@@ -6,7 +6,7 @@ import (
 )
 
 var collapsibleComponent = Component{
-	ID: "collapsible", Title: "Collapsible", Category: "Disclosure", Summary: "无装饰触发器与调用方绘制内容的折叠原语。",
+	ID: "collapsible", Title: "Collapsible", Category: "Data Display", Summary: "无装饰触发器与调用方绘制内容的折叠原语。",
 	paint: (*State).paintCollapsible, initialize: initializeCollapsible,
 	Examples: []Example{
 		{ID: "default", Title: "构建详情", Description: "点击标题展开或收起调用方内容。", Snippet: `trigger := tree.ID(page, "trigger")
@@ -71,10 +71,8 @@ type collapsibleDemo struct {
 	lines  [3]string
 }
 
-var collapsibleDemos = map[*State]*collapsibleDemo{}
-
 func collapsibleDemoFor(state *State) *collapsibleDemo {
-	if demo := collapsibleDemos[state]; demo != nil {
+	if demo := state.models().collapsible; demo != nil {
 		return demo
 	}
 	demo := &collapsibleDemo{
@@ -85,7 +83,7 @@ func collapsibleDemoFor(state *State) *collapsibleDemo {
 			"viva-linux-amd64       3.9 MiB",
 		},
 	}
-	collapsibleDemos[state] = demo
+	state.models().collapsible = demo
 	return demo
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { categoryLabel, componentName, componentPath, componentsPath, defaultLocale, isLocale, languagePath, locales, localizePage, messages } from './i18n.ts';
+import { categoryLabel, componentGroups, componentName, componentPath, componentsPath, defaultLocale, isLocale, languagePath, locales, localizePage, messages } from './i18n.ts';
 import type { Catalog } from './types.ts';
 
 const catalog: Catalog = JSON.parse(readFileSync(new URL('../../../build/docs-data/catalog.json', import.meta.url), 'utf8'));
@@ -32,6 +32,41 @@ test('both message dictionaries have exactly the same nonempty keys', () => {
 test('every component has a Chinese name in the sidebar', () => {
   for (const page of catalog.pages) {
     assert.notEqual(componentName('zh', page.ID, '__missing__'), '__missing__', page.ID);
+  }
+});
+
+test('component groups keep every page once with a unique Chinese category label', () => {
+  const categories = [...new Set(catalog.pages.map(page => page.Category))];
+  assert.equal(new Set(categories.map(category => categoryLabel('zh', category))).size, categories.length, 'two categories share a Chinese label');
+  for (const locale of locales) {
+    const groups = componentGroups(catalog.pages, locale);
+    assert.equal(groups.length, categories.length);
+    assert.equal(groups.reduce((count, group) => count + group.Pages.length, 0), catalog.pages.length);
+    const seen = new Set<string>();
+    for (const group of groups) {
+      assert.ok(group.Label.trim());
+      assert.ok(group.Pages.length > 0);
+      for (const page of group.Pages) {
+        assert.equal(page.Category, group.Category);
+        assert.ok(!seen.has(page.ID), `${page.ID} appears twice`);
+        seen.add(page.ID);
+      }
+      const titles = group.Pages.map(page => page.Title);
+      assert.deepEqual(titles, [...titles].sort((left, right) => left.localeCompare(right, 'en')));
+    }
+  }
+});
+
+test('component groups follow the standard category order', () => {
+  assert.deepEqual(componentGroups(catalog.pages, 'zh').map(group => group.Label), ['基础', '布局', '导航', '表单', '数据展示', '反馈', '浮层']);
+  assert.deepEqual(componentGroups(catalog.pages, 'en').map(group => group.Label), ['Basic', 'Layout', 'Navigation', 'Forms', 'Data Display', 'Feedback', 'Overlays']);
+});
+
+test('categories of the releases still documented keep their translation', () => {
+  // The versioned build renders the catalog of v0.7.1 and before with this shell.
+  for (const category of ['Actions', 'Communication', 'Data', 'Date & Time', 'Disclosure', 'Display', 'Media', 'Overlay']) {
+    assert.match(categoryLabel('zh', category), /\p{Script=Han}/u);
+    assert.equal(categoryLabel('en', category), category);
   }
 });
 

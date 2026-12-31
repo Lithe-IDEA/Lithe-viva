@@ -128,11 +128,11 @@ func (r *dialogRoute) preparePart(f *Frame, kind int) {
 	part.entry = entry
 	p.retainMemo(entry)
 	canKeep := entry.active && !entry.invalid && !p.ctx.freshMemos && !p.holdsOpenComboList(entry) && !p.containsOpenCombo(entry) &&
-		p.memoHit(entry, true, &entry.Span)
+		p.memoHit(entry, true, entry.previousSpan())
 	check := p.checkingMemos() && canKeep && r.checkOnly
 	clear(part.previous)
 	part.previous = part.previous[:0]
-	oldSpan, oldRect := entry.Span, entry.Rect
+	oldSpan, oldRect := *entry.previousSpan(), entry.Rect
 	if check && entry.routes != nil {
 		part.previous = append(part.previous, entry.routes.declarations...)
 	}
@@ -230,7 +230,7 @@ func (r *dialogRoute) finishDeclaration() {
 	if n.Ext != 0 {
 		extra := &p.View.Frame.Exts[n.Ext]
 		if extra.bind != 0 || n.memo != 0 || extra.gradient != 0 || extra.States != 0 ||
-			extra.Draws != 0 || extra.addons != 0 || extra.highlight != 0 || extra.textArea != 0 {
+			extra.Draws != 0 || extra.addons != 0 || extra.highlight != 0 || extra.links != 0 || extra.textArea != 0 {
 			panic("ui: a frame-local decoration on a Dialog in a Memo is not yet retained")
 		}
 		if r.extra == nil {

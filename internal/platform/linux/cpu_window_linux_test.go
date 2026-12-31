@@ -1,5 +1,3 @@
-//go:build !android
-
 package linux
 
 import (
@@ -590,5 +588,25 @@ func TestCPUWindowRepaintsAllAfterReleasingWhileUnmapped(t *testing.T) {
 	}
 	if !bytes.Equal(renderer.out.Pix, want) {
 		t.Fatal("the window drawn again differs from the window before the release")
+	}
+}
+
+func TestCPUFrameTransientResize(t *testing.T) {
+	r, _ := framedCPUWindow(t)
+	for _, size := range [][2]uint32{{64, 49}, {49, 64}, {64, 48}, {1, 1}, {23, 80}, {32, 32}, {100, 80}} {
+		if err := r.resize(size[0], size[1]); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.present(); err != nil {
+			t.Fatal(err)
+		}
+		want := bytes.Clone(r.out.Pix)
+		r.scene.DamageAll()
+		if err := r.present(); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(want, r.out.Pix) {
+			t.Fatalf("partial composition differs after resize to %v", size)
+		}
 	}
 }

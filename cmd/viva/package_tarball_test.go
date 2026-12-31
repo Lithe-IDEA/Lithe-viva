@@ -32,6 +32,13 @@ depends = ["libfoo1 (>= 1.2)"]
 keywords = ["notes", "text"]
 `
 
+const localizedLinuxTOML = linuxTOML + `
+[linux.locales.zh_CN]
+name = "笔记"
+comment = "记录笔记"
+keywords = ["笔记", "文本"]
+`
+
 func packageLinuxFixture(t *testing.T, toml string, iconSize int) string {
 	t.Helper()
 	dir := fixture(t, toml)
@@ -97,7 +104,7 @@ func arMembers(t *testing.T, data []byte) map[string][]byte {
 }
 
 func TestPackageLinuxMakesATarball(t *testing.T) {
-	dir := packageLinuxFixture(t, linuxTOML, 512)
+	dir := packageLinuxFixture(t, localizedLinuxTOML, 512)
 	output, err := runLinuxPackage(t, dir)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, output)
@@ -134,7 +141,11 @@ func TestPackageLinuxMakesATarball(t *testing.T) {
 		t.Error("the program is not an ELF executable")
 	}
 	desktop := string(contents[root+"fixture-notes.desktop"])
-	for _, want := range []string{"Name=Fixture Notes\n", "Comment=Takes notes\n", "Exec=fixture-notes\n", "Icon=fixture-notes\n", "Categories=Development;\n", "Keywords=notes;text;\n", "Terminal=false\n"} {
+	for _, want := range []string{
+		"Name=Fixture Notes\n", "Comment=Takes notes\n", "Exec=fixture-notes\n", "Icon=fixture-notes\n",
+		"Categories=Development;\n", "Keywords=notes;text;\n", "Terminal=false\n",
+		"Name[zh_CN]=笔记\n", "Comment[zh_CN]=记录笔记\n", "Keywords[zh_CN]=笔记;文本;\n",
+	} {
 		if !strings.Contains(desktop, want) {
 			t.Errorf("the desktop file lacks %q:\n%s", want, desktop)
 		}
@@ -145,7 +156,7 @@ func TestPackageLinuxMakesATarball(t *testing.T) {
 }
 
 func TestPackageLinuxMakesADeb(t *testing.T) {
-	dir := packageLinuxFixture(t, linuxTOML, 256)
+	dir := packageLinuxFixture(t, localizedLinuxTOML, 256)
 	output, err := runLinuxPackage(t, dir, "--format", "deb")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, output)
@@ -165,13 +176,16 @@ func TestPackageLinuxMakesADeb(t *testing.T) {
 	text := string(control["./control"])
 	for _, want := range []string{
 		"Package: fixture-notes\n", "Version: 2.0.1\n", "Architecture: amd64\n", "Maintainer: Ann Lee <ann@example.com>\n",
-		"Depends: libxcb1, libcairo2, libfontconfig1, libpango-1.0-0, libpangocairo-1.0-0, libglib2.0-0, libfoo1 (>= 1.2)\n", "Recommends: libxcb-cursor0, libvulkan1\n", "Homepage: https://example.com/notes\n", "Description: Takes notes\n",
+		"Depends: libxcb1, libcairo2, libfontconfig1, libpango-1.0-0, libpangocairo-1.0-0, libglib2.0-0, libgtk-3-0t64 | libgtk-3-0, libfoo1 (>= 1.2)\n", "Recommends: libxcb-cursor0, libvulkan1\n", "Homepage: https://example.com/notes\n", "Description: Takes notes\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("control lacks %q:\n%s", want, text)
 		}
 	}
 	names, headers, contents := readTarGz(t, members["data.tar.gz"])
+	if desktop := contents["./usr/share/applications/dev.example.notes.desktop"]; !bytes.Contains(desktop, []byte("Comment[zh_CN]=记录笔记\n")) {
+		t.Errorf("missing localized desktop comment:\n%s", desktop)
+	}
 	if headers["./usr/bin/fixture-notes"] == nil || headers["./usr/bin/fixture-notes"].Mode != 0o755 {
 		t.Errorf("the program is missing or not executable: %v", names)
 	}
@@ -312,7 +326,7 @@ func TestPackageLinuxRPMDeclaresRuntimeLibraries(t *testing.T) {
 			}
 			requires := rpmRequiredCapabilities(t, data)
 			for _, library := range []string{
-				"libxcb.so.1", "libcairo.so.2", "libfontconfig.so.1",
+				"libxcb.so.1", "libcairo.so.2", "libfontconfig.so.1", "libgtk-3.so.0",
 				"libpango-1.0.so.0", "libpangocairo-1.0.so.0", "libgobject-2.0.so.0",
 			} {
 				capability := library + "()(64bit)"
@@ -429,7 +443,7 @@ func TestPackageLinuxFailures(t *testing.T) {
 		arguments  []string
 		want       string
 	}{
-		{"unknown format", linuxTOML, 256, []string{"--format", "appimage"}, `cannot be made as "appimage"`},
+		{"unknown format", linuxTOML, 256, []string{"--format", "flatpak"}, `cannot be made as "flatpak"`},
 		{"msi", linuxTOML, 256, []string{"--format", "nsis"}, `cannot be made as "nsis"`},
 		{"zip flag", linuxTOML, 256, []string{"--zip"}, "--zip does not apply"},
 		{"small icon", linuxTOML, 64, nil, "at least 128 px"},
@@ -491,8 +505,17 @@ func TestPackageLinuxRefusesAFileAsOutput(t *testing.T) {
 
 func TestDebDepends(t *testing.T) {
 	got := strings.Join(debDepends([]string{"libcairo2 (>= 1.16)", "foo"}), ", ")
-	if got != "libxcb1, libfontconfig1, libpango-1.0-0, libpangocairo-1.0-0, libglib2.0-0, libcairo2 (>= 1.16), foo" {
+	if got != "libxcb1, libfontconfig1, libpango-1.0-0, libpangocairo-1.0-0, libglib2.0-0, libgtk-3-0t64 | libgtk-3-0, libcairo2 (>= 1.16), foo" {
 		t.Errorf("depends = %q", got)
+	}
+}
+
+func TestDebDependsKeepsExplicitGTKRequirement(t *testing.T) {
+	for _, gtk := range []string{"libgtk-3-0 (>= 3.24)", "libgtk-3-0t64"} {
+		got := debDepends([]string{gtk})
+		if !slices.Contains(got, gtk) || len(got) != len(linuxRuntimeDepends)+1 {
+			t.Errorf("unexpected GTK dependencies: %v", got)
+		}
 	}
 }
 
@@ -549,6 +572,66 @@ extensions = ["note"]
 	}
 }
 
+func TestPackageLinuxSkipsPlatformDisabledDocumentTypes(t *testing.T) {
+	toml := linuxTOML[:strings.Index(linuxTOML, "[linux]")] + `
+[[app.file_types]]
+name = "Markdown document"
+extensions = ["md", "markdown"]
+mime = "text/markdown"
+uti = "net.daringfireball.markdown"
+platforms = ["darwin", "windows"]
+
+[linux]
+` + linuxTOML[strings.Index(linuxTOML, "[linux]")+len("[linux]\n"):]
+	dir := packageLinuxFixture(t, toml, 512)
+	output, err := runLinuxPackage(t, dir, "--format", "tar.gz,deb")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, output)
+	}
+	if strings.Contains(output, "  opens    ") {
+		t.Errorf("the report lists document types disabled on Linux:\n%s", output)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "build", "fixture-notes-2.0.1-linux-amd64.tar.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, _, contents := readTarGz(t, data)
+	root := "fixture-notes-2.0.1-linux-amd64/"
+	for _, name := range names {
+		if strings.HasSuffix(name, ".xml") {
+			t.Errorf("the Linux tarball installed a MIME package: %s", name)
+		}
+	}
+	desktop := string(contents[root+"fixture-notes.desktop"])
+	for _, unwanted := range []string{"MimeType=", "text/markdown", "application/x-dev-example-notes-md"} {
+		if strings.Contains(desktop, unwanted) {
+			t.Errorf("the desktop file claims %q:\n%s", unwanted, desktop)
+		}
+	}
+	if script := string(contents[root+"install.sh"]); strings.Contains(script, "file_types=yes") {
+		t.Errorf("install.sh still registers document types:\n%s", script)
+	}
+
+	deb, err := os.ReadFile(filepath.Join(dir, "build", "fixture-notes_2.0.1_amd64.deb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	members := arMembers(t, deb)
+	debNames, debHeaders, debContents := readTarGz(t, members["data.tar.gz"])
+	for _, name := range debNames {
+		if strings.Contains(name, "/usr/share/mime/packages/") {
+			t.Errorf("the deb installed a MIME package: %s", name)
+		}
+	}
+	debDesktop := debHeaders["./usr/share/applications/dev.example.notes.desktop"]
+	if debDesktop == nil {
+		t.Fatal("the deb is missing its desktop entry")
+	}
+	if strings.Contains(string(debContents["./usr/share/applications/dev.example.notes.desktop"]), "text/markdown") {
+		t.Error("the deb desktop entry claims text/markdown")
+	}
+}
+
 const linuxArchTOML = linuxTOML + `arch_depends = ["libxcb>=1.16", "cairo", "extra-lib"]
 `
 
@@ -578,7 +661,7 @@ func TestPackageLinuxMakesAPKGBUILD(t *testing.T) {
 		"pkgname='fixture-notes-bin'",
 		"pkgver='2.0.1'",
 		"arch=('x86_64')",
-		"depends=('fontconfig' 'pango' 'glib2' 'libxcb>=1.16' 'cairo' 'extra-lib')",
+		"depends=('fontconfig' 'pango' 'glib2' 'gtk3' 'libxcb>=1.16' 'cairo' 'extra-lib')",
 		"optdepends=('libxcb-cursor: pointers that follow the desktop cursor theme and size; without it the pointer uses a fixed small glyph' 'vulkan-icd-loader: GPU acceleration; without it the application draws on the CPU')",
 		"source=('fixture-notes-2.0.1-linux-amd64.tar.gz')",
 		"sha256sums=('" + hex.EncodeToString(digest[:]) + "')",
@@ -596,7 +679,7 @@ func TestPackageLinuxMakesAPKGBUILD(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"pkgbase = fixture-notes-bin", "\tarch = x86_64", "\tdepends = extra-lib",
+		"pkgbase = fixture-notes-bin", "\tarch = x86_64", "\tdepends = gtk3", "\tdepends = extra-lib",
 		"\toptdepends = libxcb-cursor: pointers that follow the desktop cursor theme and size; without it the pointer uses a fixed small glyph",
 		"\toptdepends = vulkan-icd-loader: GPU acceleration; without it the application draws on the CPU",
 		"pkgname = fixture-notes-bin",

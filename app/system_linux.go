@@ -186,6 +186,9 @@ func nativeShowFatalError(title, message string) { linuxplatform.ShowFatalError(
 
 func nativeMonospaceFamilies() []string { return linuxplatform.MonospaceFamilies() }
 func nativeFontFamilies() []string      { return linuxplatform.FontFamilies() }
+func nativeFontFamilyInfos() []FontFamilyInfo {
+	return convertFontFamilyInfos(linuxplatform.FontFamilyInfos())
+}
 
 func nativeFontWeights(family string) []int { return linuxplatform.FontWeights(family) }
 func nativeMonoFaceWeights(face gfx.MonoFace) []int {
@@ -197,3 +200,10 @@ func nativeAppearance() Appearance { return appearanceOf(linuxplatform.DarkAppea
 func nativeWatchAppearance() {} // the event loop listens while an observer is set (platform.DesktopWatched)
 
 func nativeSetAppearance(Appearance) {} // Viva draws the window buttons
+
+func nativeMoveToTrash(path string) (string, error) {
+	trashed, err := linuxplatform.MoveToTrash(path)
+	return trashed, linuxSystemError(err)
+}
+
+func nativeClipboardSequence() uint32 { return 0 }

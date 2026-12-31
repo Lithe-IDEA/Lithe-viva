@@ -25,15 +25,35 @@ func TestBackdropUnconfiguredKeepsOrdinaryRenderer(t *testing.T) {
 
 // A transparent window is composed by DirectComposition, since only a premultiplied swap chain
 // lets the clear color's alpha reach the desktop; one that did not ask keeps the ordinary renderer.
+// It keeps the DWM redirection surface so GDI capture such as BitBlt reads the composed frame.
 func TestTransparentWindowIsComposed(t *testing.T) {
 	state := &windowState{window: 1}
 	state.config.Transparent = true
-	if state.backdropWindowStyle() != wsExNoRedirectionBitmap {
-		t.Fatal("a transparent window needs the composition style")
+	if style := state.backdropWindowStyle(); style&wsExNoRedirectionBitmap != 0 {
+		t.Fatalf("a transparent window dropped its redirection surface: style %#x", style)
 	}
 	state.configureBackdropRenderer()
 	if !state.renderer.usesComposition() {
 		t.Fatal("a transparent window did not select the composition renderer")
+	}
+}
+
+// A material window without desktop transparency relies on DWM drawing the
+// material behind its composed content, so it keeps no redirection surface.
+func TestMaterialWindowKeepsCompositionStyle(t *testing.T) {
+	if nativeBackdropAPI() == backdropUnavailable {
+		t.Skip("no supported material")
+	}
+	state := &windowState{window: 1}
+	state.config.WindowMaterials.WindowBackdrop = func() platform.BackdropStyle {
+		return platform.BackdropStyle{Kind: platform.BackdropMica}
+	}
+	if style := state.backdropWindowStyle(); style&wsExNoRedirectionBitmap == 0 {
+		t.Fatalf("a material window kept a redirection surface: style %#x", style)
+	}
+	state.configureBackdropRenderer()
+	if !state.renderer.usesComposition() {
+		t.Fatal("a material window did not select the composition renderer")
 	}
 }
 
@@ -126,7 +146,7 @@ func TestWindowBackdropSwitchResizeAndDeviceRecovery(t *testing.T) {
 		{Kind: platform.BackdropAcrylic, Dark: true},
 		{Kind: platform.BackdropMicaAlt, Dark: true},
 		{Kind: platform.BackdropMicaAlt},
-		{Kind: platform.BackdropAcrylic}, {},
+		{Kind: platform.BackdropBlur}, {Kind: platform.BackdropAcrylic}, {},
 	} {
 		style = choice
 		state.applyBackdrop()
@@ -135,6 +155,9 @@ func TestWindowBackdropSwitchResizeAndDeviceRecovery(t *testing.T) {
 			t.Fatalf("%+v: active = %v", choice, state.backdropActive)
 		}
 		wantKind := uint32(choice.Kind) + 1
+		if choice.Kind == platform.BackdropBlur {
+			wantKind = 3 // DWMSBT_TRANSIENTWINDOW
+		}
 		if index == 0 {
 			// Nothing was applied yet, so DWM keeps the state it opened with.
 			// Rewriting it would bring back the opaque sheet of a Transparent
@@ -389,5 +412,20 @@ func TestNoMaterialLeavesATransparentWindowsDWMAlone(t *testing.T) {
 	}
 	if !state.backdropRewrite(platform.BackdropStyle{Kind: platform.BackdropMica}) {
 		t.Fatal("a material was not applied")
+	}
+}
+
+func BenchmarkWindowBlurUnchanged(b *testing.B) {
+	state := &windowState{window: 1}
+	state.config.WindowBackdrop = func() platform.BackdropStyle {
+		return platform.BackdropStyle{Kind: platform.BackdropBlur}
+	}
+	state.renderer.composition = true
+	state.backdropPolicyKnown = true
+	state.backdropApplied = true
+	state.backdropStyle.Kind = nativeBackdropAPI().effectiveKind(platform.BackdropBlur)
+	b.ReportAllocs()
+	for b.Loop() {
+		state.applyBackdrop()
 	}
 }

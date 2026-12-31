@@ -1,4 +1,4 @@
-//go:build darwin && !ios
+//go:build darwin
 
 package darwin
 
@@ -314,8 +314,13 @@ func TestNativeTextInputKeyRouting(t *testing.T) {
 			t.Fatalf("single-line focus key %v was consumed by AppKit", key)
 		}
 	}
-	if nativeTextInputShouldInterpretKey(true, false, true, int(input.KeyTab)) {
-		t.Fatal("composing Tab changed its existing application routing")
+	for _, multiline := range []bool{false, true} {
+		if !nativeTextInputShouldInterpretKey(true, multiline, true, int(input.KeyTab)) {
+			t.Fatalf("composing Tab did not reach the input method (multiline=%t)", multiline)
+		}
+		if nativeTextInputShouldInterpretKey(true, multiline, false, int(input.KeyTab)) {
+			t.Fatalf("Tab outside composition did not return to the application (multiline=%t)", multiline)
+		}
 	}
 	for _, key := range []input.Key{input.KeyEnter, input.KeyEscape} {
 		if !nativeTextInputShouldInterpretKey(true, false, true, int(key)) {
@@ -327,6 +332,28 @@ func TestNativeTextInputKeyRouting(t *testing.T) {
 	}
 	if nativeTextInputShouldInterpretKey(false, false, false, int(input.KeyBackspace)) {
 		t.Fatal("disabled editor consumed Backspace")
+	}
+}
+
+// A field that asked for Enter routing sends Return to the application as a raw
+// key event (a completion popup takes it), while it stays multi-line and an
+// input method that is composing keeps Return.
+func TestNativeEnterRoutingSendsReturnToTheApplication(t *testing.T) {
+	// enterRouting off: unchanged behavior.
+	if !nativeTextInputShouldInterpretKeyEx(true, true, false, false, int(input.KeyEnter)) {
+		t.Fatal("multiline Enter without routing stopped going to the text system")
+	}
+	// enterRouting on, not composing: Return reaches the application.
+	if nativeTextInputShouldInterpretKeyEx(true, true, false, true, int(input.KeyEnter)) {
+		t.Fatal("EnterRouting did not send Return to the application")
+	}
+	// Other keys keep their routing while enterRouting is on.
+	if !nativeTextInputShouldInterpretKeyEx(true, true, false, true, int(input.KeyBackspace)) {
+		t.Fatal("EnterRouting changed the routing of a non-Enter key")
+	}
+	// Composing: the input method keeps Return even with enterRouting on.
+	if !nativeTextInputShouldInterpretKeyEx(true, true, true, true, int(input.KeyEnter)) {
+		t.Fatal("EnterRouting took Return from an input method that is composing")
 	}
 }
 

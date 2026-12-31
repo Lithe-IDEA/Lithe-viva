@@ -1,5 +1,3 @@
-//go:build darwin && !ios
-
 package darwin
 
 /*
@@ -207,10 +205,10 @@ func vivaSystemAppearanceChanged() {
 // lastCursorShape is the highest shape number the native side knows. A number
 // beyond it is refused here, without a trip to the main thread, which the native
 // side would also refuse with the same words.
-const lastCursorShape = 11
+const lastCursorShape = uint8(gfx.PointerCursorGrab)
 
 func SetCursorShape(shape uint8) error {
-	if shape > lastCursorShape {
+	if shape == uint8(gfx.PointerCursorImage) || shape > lastCursorShape {
 		return fmt.Errorf("darwin: set cursor: invalid cursor shape %d", shape)
 	}
 	var nativeError *C.char
@@ -409,6 +407,32 @@ func RevealPath(path string) error {
 		return systemError("reveal path", nativeError)
 	}
 	return nil
+}
+
+// ErrNoTrash reports a volume without a Trash, where MoveToTrash moved nothing.
+var ErrNoTrash = errors.New("darwin: the volume has no Trash")
+
+// MoveToTrash moves an item to the Trash and returns where it now is.
+func MoveToTrash(path string) (string, error) {
+	nativePath, err := systemCString("trash path", path)
+	if err != nil {
+		return "", err
+	}
+	defer C.free(unsafe.Pointer(nativePath))
+	var trashed, nativeError *C.char
+	switch C.viva_system_move_to_trash(nativePath, &trashed, &nativeError) {
+	case 0:
+	case -2:
+		C.viva_system_free(unsafe.Pointer(nativeError))
+		return "", ErrNoTrash
+	default:
+		return "", systemError("move to Trash", nativeError)
+	}
+	if trashed == nil {
+		return "", nil
+	}
+	defer C.viva_system_free(unsafe.Pointer(trashed))
+	return C.GoString(trashed), nil
 }
 
 // SchemeHandlerAvailable reports whether an application is registered for a URL
@@ -651,4 +675,13 @@ func systemBoolInt(value bool) int {
 func systemStringArrayABI() (size, countOffset uintptr) {
 	var value C.viva_system_string_array
 	return unsafe.Sizeof(value), unsafe.Offsetof(value.count)
+}
+
+// ClipboardSequence samples the pasteboard even when the change watcher is paused.
+func ClipboardSequence() uint32 { return uint32(C.viva_system_pasteboard_sequence(nil)) }
+
+func privatePasteboardSequence(name string) uint32 {
+	cName := C.CString(name)
+	defer C.free(unsafe.Pointer(cName))
+	return uint32(C.viva_system_pasteboard_sequence(cName))
 }

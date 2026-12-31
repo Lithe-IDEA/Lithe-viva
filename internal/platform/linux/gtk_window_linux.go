@@ -1,5 +1,3 @@
-//go:build linux && vivagtk
-
 package linux
 
 import (
@@ -15,10 +13,10 @@ import (
 )
 
 // gtkWindow is one top-level window of the GTK shell. GTK owns the window, the pointer and the
-// keyboard; Viva's content is drawn by the CPU rasterizer (softScene) into a drawing area on X11 or
-// into a Wayland subsurface of the window's surface (gtk_wayland_linux.go), the second of which can
-// be at the fractional scale the compositor asks for.
+// keyboard. A Wayland subsurface can present Vulkan or shared-memory buffers at
+// fractional scale. GTK drawing areas and native view cutouts use the CPU scene.
 type gtkWindow struct {
+	idle   platform.IdleHeap
 	app    *gtkApplication
 	g      *gtkLibrary
 	id     uintptr
@@ -45,6 +43,8 @@ type gtkWindow struct {
 	// width and height are the content in logical pixels.
 	width, height float32
 	allocated0    bool
+	profileStart  time.Time
+	firstFrame    bool
 	cairoSurface  uintptr
 
 	frame      atomic.Pointer[gfx.Rect]
@@ -68,7 +68,7 @@ type gtkWindow struct {
 	// been checked there yet.
 	originPending bool
 	// cursors are the GDK cursors made so far, by shape; cursorShape is the one in use plus one.
-	cursors     [len(cursorNames) + 1]uintptr // the last is the hidden one
+	cursors     [len(cursorNames)]uintptr
 	cursorShape uint8
 	// imageCursor is the GDK cursor made for cursorImage, the application picture in use, and
 	// imagePixels the bytes the surface it was made from read.
@@ -80,8 +80,9 @@ type gtkWindow struct {
 	destroying      bool
 	closed          bool
 
-	pointer gtkPointer
-	keys    gtkKeys
+	pointer       gtkPointer
+	waylandResize waylandResizeState
+	keys          gtkKeys
 	// lastPress is the newest pointer press, which an interactive move or
 	// resize the application asks for starts from.
 	lastPressRootX, lastPressRootY float64
@@ -104,6 +105,10 @@ type gtkWindow struct {
 }
 
 func (a *gtkApplication) OpenWindow(config platform.Config) (platform.Window, error) {
+	var started time.Time
+	if os.Getenv("VIVA_PROFILE_STARTUP") != "" {
+		started = time.Now()
+	}
 	if err := validateConfig(config); err != nil {
 		return nil, err
 	}
@@ -112,18 +117,12 @@ func (a *gtkApplication) OpenWindow(config platform.Config) (platform.Window, er
 	}
 	g := a.g
 	a.nextID++
-	w := &gtkWindow{app: a, g: g, id: a.nextID, config: config}
+	w := &gtkWindow{app: a, g: g, id: a.nextID, config: config, profileStart: started}
 	text, err := newLinuxTextInput(&w.config)
 	if err != nil {
 		return nil, err
 	}
 	w.text = text
-	services, err := newTextServices()
-	if err != nil {
-		text.close()
-		return nil, err
-	}
-	w.services = services
 	w.pointer.clicks = &input.ClickCounter{Interval: 500 * time.Millisecond, Distance: 4}
 
 	w.toplevel = g.windowNew(0)
@@ -183,6 +182,7 @@ func (a *gtkApplication) OpenWindow(config platform.Config) (platform.Window, er
 	w.setMinimumSize()
 
 	w.area = g.drawingAreaNew()
+	w.configureTransparency()
 	g.widgetSetCanFocus(w.area, 0)
 	g.widgetSetEvents(w.area, gdkExposureMask|gdkPointerMotionMask|gdkButtonPressMask|gdkButtonReleaseMask|gdkEnterNotifyMask|gdkLeaveNotifyMask|gdkScrollMask|gdkSmoothScrollMask)
 	g.widgetAddEvents(w.toplevel, gdkKeyPressMask|gdkKeyReleaseMask|gdkFocusChangeMask|gdkStructureMask)
@@ -227,6 +227,8 @@ func (a *gtkApplication) OpenWindow(config platform.Config) (platform.Window, er
 		g.connect(w.area, "drag-drop", cb.dragDrop, data)
 		g.connect(w.area, "drag-data-received", cb.dragData, data)
 	}
+	g.connect(w.area, "drag-data-get", cb.sourceDataGet, data)
+	g.connect(w.area, "drag-end", cb.sourceDragEnd, data)
 	g.connect(w.toplevel, "delete-event", cb.deleteEvent, data)
 	g.connect(w.toplevel, "destroy", cb.destroy, data)
 	g.connect(w.toplevel, "map", cb.mapped, data)
@@ -234,11 +236,13 @@ func (a *gtkApplication) OpenWindow(config platform.Config) (platform.Window, er
 
 	// The scene starts at the size asked for; the first allocation corrects it.
 	w.width, w.height = float32(config.Width), float32(config.Height)
-	rectangles, labels := text.initial()
-	w.scene, err = newSoftScene(services, max(int(math.Round(float64(w.width*w.scale))), 1), max(int(math.Round(float64(w.height*w.scale))), 1), w.scale, config.ClearColor, rectangles, labels)
-	if err != nil {
-		w.cleanup()
-		return nil, err
+	// A Vulkan surface only exists once GDK maps the window. Before then
+	// linuxTextInput retains the latest complete scene, including partial updates.
+	if w.wl == nil || config.Web != nil || len(config.NativeViews) != 0 || config.WindowMode == platform.WindowPreview {
+		if err := w.startCPU(); err != nil {
+			w.cleanup()
+			return nil, err
+		}
 	}
 	if config.Actions != nil {
 		w.installActions(config.Actions)
@@ -277,13 +281,69 @@ func (a *gtkApplication) OpenWindow(config platform.Config) (platform.Window, er
 			}
 		}
 	}
+	w.announceWaylandClientDecorations()
 	g.widgetShowAll(w.toplevel)
 	if a.firstErr != nil {
 		err := a.firstErr
 		w.destroy()
 		return nil, err
 	}
+	if config.Transparent && config.OnTransparentChange != nil {
+		config.OnTransparentChange(w.config.Transparent)
+	}
 	return w, nil
+}
+
+// GTK selects the display after the application has already requested
+// transparency. Only a custom-titlebar Wayland window can honor the request.
+func (w *gtkWindow) configureTransparency() {
+	if !w.config.Transparent {
+		return
+	}
+	g := w.g
+	var visual uintptr
+	if w.app.wayland && w.config.WindowMode == platform.WindowCustomTitlebar {
+		visual = g.gdkScreenRGBAVisual(g.widgetGetScreen(w.toplevel))
+	}
+	clear := &w.config.ClearColor
+	if visual == 0 {
+		w.config.Transparent = false
+		if *clear == (platform.Color{}) {
+			*clear = platform.DefaultClearColor()
+		} else {
+			clear.Alpha = 1
+		}
+		return
+	}
+	// Let the desktop show through the GTK parent of the content subsurface.
+	g.windowSetVisual(w.toplevel, visual)
+	g.windowSetVisual(w.area, visual)
+	g.windowSetAppPaint(w.toplevel, 1)
+	// Both the ARGB canvas and the Vulkan attachment store the clear
+	// color directly, before blending the scene over it.
+	clear.Red *= clear.Alpha
+	clear.Green *= clear.Alpha
+	clear.Blue *= clear.Alpha
+}
+
+func (w *gtkWindow) firstPaint() {
+	if w.firstFrame {
+		return
+	}
+	w.firstFrame = true
+	if !w.profileStart.IsZero() {
+		backend, renderer := "gtk-x11", "cpu"
+		if w.app.wayland {
+			backend = "wayland"
+		}
+		if w.wl != nil && w.wl.gpu != nil {
+			renderer = "vulkan"
+		}
+		fmt.Fprintf(os.Stderr, "viva_backend=%s\nviva_renderer=%s\nviva_first_frame_ms=%.3f\n", backend, renderer, float64(time.Since(w.profileStart).Microseconds())/1000)
+	}
+	if os.Getenv("VIVA_TEST_AUTOCLOSE") != "" {
+		w.Close()
+	}
 }
 
 // On X11 the popup follows the pointer's monitor and respects its work area.
@@ -354,13 +414,18 @@ func (w *gtkWindow) Close() {
 	w.app.enqueue(func() { w.destroy() })
 }
 
-func (w *gtkWindow) Hide() {
-	w.app.enqueue(func() {
-		if !w.closed {
-			w.g.widgetHide(w.toplevel)
-		}
+func (w *gtkWindow) Hide() { w.app.enqueue(w.hide) }
 
-	})
+func (w *gtkWindow) hide() {
+	if w.closed {
+		return
+	}
+	// GTK may destroy the borrowed wl_surface before emitting unmap.
+	// Detach the subsurface and its protocol objects before the surface goes away.
+	if w.wl != nil {
+		w.wl.detach()
+	}
+	w.g.widgetHide(w.toplevel)
 }
 
 func (w *gtkWindow) SetFullscreen(fullscreen bool) error {
@@ -495,6 +560,10 @@ func (w *gtkWindow) destroy() {
 		w.ime = nil
 		ime.close()
 	}
+	// Detach the subsurface and its protocol objects before GTK destroys the borrowed wl_surface.
+	if w.wl != nil {
+		w.wl.detach()
+	}
 	w.g.widgetDestroy(w.toplevel)
 }
 
@@ -515,6 +584,8 @@ func (w *gtkWindow) cleanup() {
 		return
 	}
 	w.closed = true
+	w.idle.Stop()
+	w.cancelFileDrag()
 	w.closeDecoration()
 	for _, v := range w.views {
 		v.release()
@@ -614,6 +685,26 @@ func (w *gtkWindow) installActions(actions *platform.WindowActions) {
 	actions.Maximized = func() bool { return w.maximized }
 }
 
+// announceWaylandClientDecorations tells GDK that a window whose chrome Viva draws itself has no
+// server-side decorations. GTK 3 maps gtk_window_set_decorated(FALSE) to an SSD announcement on
+// Wayland, so a compositor that follows negotiated decorations draws a title bar above this
+// window's own chrome. Announcing client-side decorations before the first map makes the
+// compositor leave the window undecorated.
+func (w *gtkWindow) announceWaylandClientDecorations() {
+	if !w.app.wayland || w.g.gdkWaylandWindowAnnounceCSD == nil {
+		return
+	}
+	switch w.config.WindowMode {
+	case platform.WindowFrameless, platform.WindowCustomTitlebar, platform.WindowNotification, platform.WindowPanel:
+	default:
+		return
+	}
+	w.g.widgetRealize(w.toplevel)
+	if window := w.g.widgetGetWindow(w.toplevel); window != 0 {
+		w.g.gdkWaylandWindowAnnounceCSD(window)
+	}
+}
+
 // setMinimumSize applies MinWidth and MinHeight, the content area's least size in logical pixels.
 func (w *gtkWindow) setMinimumSize() {
 	if w.config.MinWidth <= 0 && w.config.MinHeight <= 0 {
@@ -626,12 +717,50 @@ func (w *gtkWindow) setMinimumSize() {
 	w.g.windowSetGeometry(w.toplevel, 0, &geometry, gdkHintMinSize)
 }
 
+type waylandResizeState struct {
+	active       bool
+	ending       bool
+	endedAt      time.Time
+	prevW, prevH int32
+	lastW, lastH int32
+	gen          uint64
+}
+
+// beginWaylandResize tracks an interactive Wayland edge resize so a stale
+// configure(0, 0) snap-back from GTK 3 on pointer release can be reverted.
+func (w *gtkWindow) beginWaylandResize() {
+	if !w.app.wayland {
+		return
+	}
+	curW := int32(math.Round(float64(w.width * w.ratio)))
+	curH := int32(math.Round(float64(w.height * w.ratio)))
+	w.waylandResize = waylandResizeState{
+		active: true,
+		prevW:  curW,
+		prevH:  curH,
+		lastW:  curW,
+		lastH:  curH,
+		gen:    w.waylandResize.gen + 1,
+	}
+}
+
+func (w *gtkWindow) endWaylandResizeGrab() {
+	if !w.waylandResize.active || w.waylandResize.ending {
+		return
+	}
+	w.waylandResize.ending = true
+	w.waylandResize.endedAt = time.Now()
+}
+
 // allocated is the drawing area getting a size: the window was shown, resized or rescaled.
 func (w *gtkWindow) allocated(widget uintptr, x, y, width, height int32) {
 	if w.closed || width <= 0 || height <= 0 {
 		return
 	}
 	w.syncFullscreen()
+	if w.handleWaylandResizeAllocated(width, height) {
+		return
+	}
 	logicalWidth, logicalHeight := float32(width)/w.ratio, float32(height)/w.ratio
 	if w.wl != nil {
 		w.wl.positioned(x, y)
@@ -644,8 +773,72 @@ func (w *gtkWindow) allocated(widget uintptr, x, y, width, height int32) {
 	w.resize()
 }
 
-// resize brings the canvas to the logical size and scale, tells the application, and paints.
-func (w *gtkWindow) resize() {
+// handleWaylandResizeAllocated tracks sizes during an interactive Wayland
+// resize drag and recovers from GTK 3's one-configure-behind snap-back when
+// a compositor sends xdg_toplevel.configure(0, 0, [ACTIVATED]) on release.
+// Recovery is scoped strictly to the active drag, and any newer allocation
+// invalidates a previously queued restore.
+func (w *gtkWindow) handleWaylandResizeAllocated(width, height int32) bool {
+	r := &w.waylandResize
+	if !r.active {
+		r.gen++
+		return false
+	}
+	if w.maximized || w.fullscreen.Load() {
+		*r = waylandResizeState{gen: r.gen + 1}
+		return false
+	}
+	if r.ending {
+		if time.Since(r.endedAt) > 250*time.Millisecond {
+			*r = waylandResizeState{gen: r.gen + 1}
+			return false
+		}
+		if width == r.prevW && height == r.prevH && (width != r.lastW || height != r.lastH) {
+			targetW, targetH := r.lastW, r.lastH
+			gen := r.gen + 1
+			*r = waylandResizeState{gen: gen}
+			w.app.enqueue(func() {
+				if !w.closed && !w.maximized && !w.fullscreen.Load() && w.waylandResize.gen == gen {
+					w.g.windowResize(w.toplevel, targetW, targetH)
+				}
+			})
+			return true
+		}
+		gen := r.gen + 1
+		if width != r.lastW || height != r.lastH {
+			// A real allocation arrived before any delayed snap-back: the
+			// drag is over, so later allocations must not be intercepted.
+			*r = waylandResizeState{gen: gen}
+			return false
+		}
+		r.gen = gen
+		return false
+	}
+	if width != r.lastW || height != r.lastH {
+		r.prevW, r.prevH = r.lastW, r.lastH
+		r.lastW, r.lastH = width, height
+		r.gen++
+	}
+	return false
+}
+
+func (w *gtkWindow) startCPU() error {
+	services, err := newTextServices()
+	if err != nil {
+		return err
+	}
+	width, height := w.deviceSize()
+	rectangles, labels := w.text.initial()
+	w.scene, err = newSoftScene(services, width, height, w.scale, w.config.ClearColor, rectangles, labels)
+	if err != nil {
+		services.close()
+		return err
+	}
+	w.services = services
+	return nil
+}
+
+func (w *gtkWindow) deviceSize() (int, int) {
 	// On X11 the canvas is the drawing area, whole device pixels; on Wayland it is the logical size
 	// at the compositor's scale, which the viewport maps onto it.
 	deviceWidth := max(int(math.Round(float64(w.width*w.scale))), 1)
@@ -654,14 +847,25 @@ func (w *gtkWindow) resize() {
 		deviceWidth = max(int(math.Round(float64(w.width*w.ratio)))*int(w.unit), 1)
 		deviceHeight = max(int(math.Round(float64(w.height*w.ratio)))*int(w.unit), 1)
 	}
-	w.releaseSurface()
-	if err := w.scene.SetScale(w.scale); err != nil {
-		w.app.fail(err)
-		return
+	return deviceWidth, deviceHeight
+}
+
+// resize updates the viewport before submitting the first frame at its new size.
+func (w *gtkWindow) resize() {
+	deviceWidth, deviceHeight := w.deviceSize()
+	if w.scene != nil {
+		w.releaseSurface()
+		if err := w.scene.SetScale(w.scale); err != nil {
+			w.app.fail(err)
+			return
+		}
+		if err := w.scene.Resize(deviceWidth, deviceHeight); err != nil {
+			w.app.fail(err)
+			return
+		}
 	}
-	if err := w.scene.Resize(deviceWidth, deviceHeight); err != nil {
-		w.app.fail(err)
-		return
+	if w.wl != nil {
+		w.wl.resized(w)
 	}
 	if len(w.viewRects) > 0 {
 		w.layoutViews()
@@ -669,9 +873,6 @@ func (w *gtkWindow) resize() {
 	if w.config.OnResize != nil {
 		frame, err := w.config.OnResize(platform.Size{Width: w.width, Height: w.height, Scale: w.scale})
 		w.present(frame, err)
-	}
-	if w.wl != nil {
-		w.wl.resized(w)
 	}
 	w.queuePaint()
 }
@@ -711,6 +912,7 @@ func (w *gtkWindow) present(frame platform.Frame, err error) {
 		return
 	}
 	if dirty {
+		w.idle.Painted()
 		w.apply(merged)
 	}
 	if w.config.FramePresented != nil {
@@ -723,6 +925,18 @@ func (w *gtkWindow) present(frame platform.Frame, err error) {
 
 // apply puts a frame the text layer has merged into the scene, and on to the screen.
 func (w *gtkWindow) apply(frame platform.Frame) {
+	if w.scene == nil {
+		if w.wl != nil && w.wl.gpu != nil {
+			changed, err := w.wl.gpu.Apply(frame)
+			if err != nil {
+				w.wl.fallback(err)
+			} else if changed {
+				w.wl.pending = true
+			}
+			w.queuePaint()
+		}
+		return
+	}
 	changed, err := w.scene.Apply(frame)
 	if err != nil {
 		w.app.fail(err)
@@ -739,7 +953,7 @@ func (w *gtkWindow) apply(frame platform.Frame) {
 
 // queuePaint asks for the scene's pending damage to reach the screen.
 func (w *gtkWindow) queuePaint() {
-	if w.closed || !w.scene.Pending() {
+	if w.closed || (w.scene != nil && !w.scene.Pending()) {
 		return
 	}
 	if w.wl != nil {
@@ -756,10 +970,9 @@ func (w *gtkWindow) queuePaint() {
 	}
 }
 
-// draw is the drawing area's turn on X11: paint what changed and copy the canvas to the exposed
-// part of the window.
+// draw copies the CPU canvas to the exposed part of a GTK drawing area.
 func (w *gtkWindow) draw(widget, cr uintptr) {
-	if w.wl != nil || w.closed {
+	if w.closed || w.wl != nil {
 		return
 	}
 	w.scene.Paint()
@@ -781,6 +994,7 @@ func (w *gtkWindow) draw(widget, cr uintptr) {
 		g.cairoSetOperator(cr, cairoOperatorSrc)
 	}
 	g.cairoPaint(cr)
+	w.firstPaint()
 }
 
 // canvasSurface wraps the canvas for cairo. The surface shares the canvas's pixels, and goes when
@@ -856,7 +1070,17 @@ func (w *gtkWindow) atspiPresent(frame platform.Frame) error {
 
 // refreshText draws the window's text again, after the desktop's fonts changed.
 func (w *gtkWindow) refreshText() {
-	if w.closed || w.scene == nil {
+	if w.closed {
+		return
+	}
+	if w.scene == nil {
+		if w.wl != nil && w.wl.gpu != nil {
+			if err := w.wl.gpu.RefreshText(); err != nil {
+				w.wl.fallback(err)
+			}
+			w.wl.pending = true
+			w.queuePaint()
+		}
 		return
 	}
 	if err := w.scene.RefreshText(); err != nil {

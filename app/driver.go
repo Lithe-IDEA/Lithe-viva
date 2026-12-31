@@ -54,11 +54,14 @@ type Driver struct {
 	// OnWake, and whether application code ran.
 	wakeFn func() bool
 
+	// buttonHeld says a pointer button the driver pressed is still down: a move
+	// then drags, the only move a drag out of the window can start from.
+	buttonHeld bool
+
 	// origin is where Config.Origin put the content area; MoveWindow changes it
 	// as a window manager would.
 	origin            gfx.Point
 	minimized         bool
-	maximized         bool
 	fullscreen        bool
 	fullscreenRestore gfx.Rect
 	fullscreenMonitor gfx.Rect
@@ -66,12 +69,14 @@ type Driver struct {
 	monitors          []Monitor
 	// fullscreenSpan is whether the fullscreen window covers every monitor;
 	// fullscreenSpanTarget is what the request in progress asks for.
-	fullscreenSpan       bool
-	fullscreenSpanTarget bool
-	fullscreenChanging   bool
-	fullscreenTarget     bool
-	frameMu              sync.Mutex
-	frame                gfx.Rect
+	fullscreenSpan          bool
+	fullscreenSpanTarget    bool
+	fullscreenDisplay       string
+	fullscreenDisplayTarget string
+	fullscreenChanging      bool
+	fullscreenTarget        bool
+	frameMu                 sync.Mutex
+	frame                   gfx.Rect
 
 	now       time.Duration
 	animating bool
@@ -98,14 +103,16 @@ type Driver struct {
 	openedWith     [2]string
 	hasOpenedWith  bool
 	// openedInBrowser is the file OpenPathInBrowser was last given.
-	openedInBrowser      string
-	hasOpenedInBrowser   bool
-	releases             []func()
-	closed               bool
-	appearanceOpen       bool
-	clipboardRectangular bool
-	clipboardSensitive   bool
-	clipboardGeneration  uint64
+	openedInBrowser         string
+	hasOpenedInBrowser      bool
+	openedSchemeSettings    string
+	hasOpenedSchemeSettings bool
+	releases                []func()
+	closed                  bool
+	appearanceOpen          bool
+	clipboardRectangular    bool
+	clipboardSensitive      bool
+	clipboardGeneration     uint64
 
 	system                   driverSystem
 	openFilesResponses       [driverOpenFilesQueueSize]driverOpenPathsResponse
@@ -148,7 +155,7 @@ func newDriver(config Config, canvas *gfx.Canvas, hosted bool, onWake func()) (*
 		canvas = &gfx.Canvas{}
 	}
 	driver := &Driver{config: normalized, canvas: canvas, hosted: hosted, onWake: onWake, wakeSent: make(chan struct{}, 1),
-		origin: normalized.originPoint(), maximized: normalized.Maximized, wakeFn: normalized.wakeFunc()}
+		origin: normalized.originPoint(), wakeFn: normalized.wakeFunc()}
 	driver.frame = gfx.Rect{X: driver.origin.X, Y: driver.origin.Y, Width: float32(normalized.Width), Height: float32(normalized.Height)}
 
 	liveDrivers.Acquire()
@@ -394,13 +401,22 @@ func (driver *Driver) pointer(kind platform.PointerEventKind, x, y float32, butt
 	if err := driver.Pump(); err != nil {
 		return err
 	}
+	switch kind {
+	case platform.PointerDown:
+		driver.buttonHeld = true
+	case platform.PointerUp, platform.PointerCancel:
+		driver.buttonHeld = false
+	}
 	origin := driver.origin
 	_, err := driver.painter.pointerEvent(platform.PointerEvent{
 		Kind: kind, Button: button, Modifiers: driver.heldModifiers(), X: x, Y: y, ScreenX: origin.X + x, ScreenY: origin.Y + y, ClickCount: clicks,
 	})
 	if err == nil && driver.painter.textMenuNative {
 		if request, ok := driver.painter.takeTextMenu(); ok {
-			driver.textMenu = &request
+			// Keep only an actual menu alive. Taking the address of the
+			// result variable makes even a move with no menu escape.
+			menu := request
+			driver.textMenu = &menu
 		}
 	}
 	return err
@@ -477,10 +493,10 @@ func (driver *Driver) SetMaximized(maximized bool) error {
 	if err := driver.Pump(); err != nil {
 		return err
 	}
-	if driver.maximized == maximized {
+	if driver.painter.maximized == maximized {
 		return nil
 	}
-	driver.maximized = maximized
+	driver.painter.maximized = maximized
 	if driver.config.OnMaximize != nil {
 		driver.config.OnMaximize(maximized)
 	}
@@ -489,7 +505,7 @@ func (driver *Driver) SetMaximized(maximized bool) error {
 
 // Maximized reports whether the window is maximized: the state it opened in, then
 // what SetMaximized last reported.
-func (driver *Driver) Maximized() bool { return driver.maximized }
+func (driver *Driver) Maximized() bool { return driver.painter != nil && driver.painter.maximized }
 
 // HitTest returns the front-most enabled interaction target at a logical-pixel
 // point. It applies the same focus-scope and blocking-region rules as pointer
@@ -525,8 +541,8 @@ func (driver *Driver) Cancel() error {
 }
 
 // TouchDown puts finger id on the screen at a point, TouchMove moves it and
-// TouchUp lifts it: the touches a phone or a touch screen reports. The runtime
-// reads them as it reads a finger in a window: a press waits for its tap
+// TouchUp lifts it. The runtime handles these events just like touchscreen
+// input in a window. A press waits for its tap
 // timeout, a finger that moves pans and flings, and one held still is a
 // secondary press. Advance moves the time a finger is held.
 func (driver *Driver) TouchDown(id int32, x, y float32) error {
@@ -855,11 +871,14 @@ func (driver *Driver) Key(key gfx.Key, modifiers gfx.Modifiers) error {
 		modifiers&(gfx.ModifierControl|gfx.ModifierMeta) == 0 {
 		// While an input method composes, Return belongs to it: a native window
 		// hands the key to the input context, which commits the candidate instead
-		// of inserting a line break (see viva_text_input_should_interpret_key,
-		// where composing keeps every key but Tab and Escape). A headless window
-		// has no input context to ask, so it commits what the composition holds,
-		// which leaves the same text and no newline.
+		// of inserting a line break (see viva_text_input_should_interpret_key).
+		// A headless window has no input context to ask, so it commits what the
+		// composition holds, which leaves the same text and no newline.
 		return driver.textEvent(platform.TextEvent{Kind: platform.TextUnmark})
+	}
+	if modifiers == 0 && driver.enterRoutingKey(key) {
+		_, err := driver.painter.key(platform.KeyEvent{Key: key, Modifiers: modifiers})
+		return err
 	}
 	if driver.editing() && key != gfx.KeyTab && key != gfx.KeyEscape && (key != gfx.KeyEnter || driver.painter.nativeText.Multiline) {
 		if driver.navigationKey(key) || driver.rowKey(key, modifiers) || key >= gfx.KeyF1 && key <= gfx.KeyF12 {
@@ -870,6 +889,17 @@ func (driver *Driver) Key(key gfx.Key, modifiers gfx.Modifiers) error {
 	}
 	_, err := driver.painter.key(platform.KeyEvent{Key: key, Modifiers: modifiers})
 	return err
+}
+
+// enterRoutingKey reports whether Return reaches the application as a raw key
+// event because the focused field asked for EnterRouting: a completion popup
+// open over the field takes it to choose a candidate. The field stays
+// multi-line, so this changes only the Return dispatch, not its layout, paste
+// folding or accessibility, and an input method that is composing keeps
+// Return (the check above has already taken it).
+func (driver *Driver) enterRoutingKey(key gfx.Key) bool {
+	text := &driver.painter.nativeText
+	return driver.editing() && key == gfx.KeyEnter && text.EnterRouting && !text.State.Composing
 }
 
 // navigationKey reports whether a key moves between choices outside the focused
@@ -1222,6 +1252,13 @@ func (driver *Driver) LastOpenedInBrowser() (string, bool) {
 	return driver.openedInBrowser, driver.hasOpenedInBrowser
 }
 
+// LastOpenedSchemeSettings returns the scheme most recently passed to
+// OpenSchemeSettings while this driver was active. Driver-backed runs record
+// the request and open no system settings window.
+func (driver *Driver) LastOpenedSchemeSettings() (string, bool) {
+	return driver.openedSchemeSettings, driver.hasOpenedSchemeSettings
+}
+
 // PrimitiveKind says what a Primitive is.
 type PrimitiveKind uint8
 
@@ -1334,6 +1371,9 @@ type Editor struct {
 	Composing   bool
 	Multiline   bool
 	Secure      bool
+	// DisableIME says the host's input method is kept off this field, as for
+	// a masked Secure field or a remote-desktop surface.
+	DisableIME bool
 	// Terminal is a terminal's preedit surface: the composition only, laid on the
 	// terminal's cells in its fixed-pitch face (MonoFace), with no caret or selection.
 	Terminal bool
@@ -1354,6 +1394,11 @@ type Snapshot struct {
 	// Texts is every text the application painted this frame, before clipping,
 	// for queries; Labels holds what is actually drawn.
 	Texts []gfx.Text
+	// Images are the pictures the frame drew, in paint order: a bitmap an
+	// application painted (ui.Image), with where it was drawn. A test reads
+	// them to check that a picture appeared and where, as it reads Texts for
+	// what the frame says.
+	Images []gfx.Image
 	// TextWidths is the painted width of each Texts entry, measured with the same
 	// canvas font engine as the renderer. Headless layout checks prefer it over
 	// the approximate textmetrics table; a missing or zero entry falls back.
@@ -1411,6 +1456,7 @@ func (driver *Driver) Snapshot() Snapshot {
 		Title: driver.config.Title, Width: int(painter.size.Width), Height: int(painter.size.Height),
 		Clear:    driver.config.ClearColor,
 		Texts:    append([]gfx.Text(nil), painter.canvas.Texts()...),
+		Images:   append([]gfx.Image(nil), painter.canvas.Images()...),
 		Runs:     append([]gfx.TextRun(nil), painter.canvas.AllTextRuns()...),
 		Hits:     append([]gfx.Hit(nil), hits...),
 		HitTexts: hitTexts,
@@ -1427,6 +1473,9 @@ func (driver *Driver) Snapshot() Snapshot {
 			continue
 		}
 		snapshot.TextWidths[index] = painter.canvas.TextWidthStyle(text.Value, text.Style)
+	}
+	if n := len(painter.frame.Rectangles()); n > 0 {
+		snapshot.Primitives = make([]Primitive, 0, n)
 	}
 	for _, rectangle := range painter.frame.Rectangles() {
 		primitive := Primitive{
@@ -1463,6 +1512,9 @@ func (driver *Driver) Snapshot() Snapshot {
 			}
 		}
 		snapshot.Primitives = append(snapshot.Primitives, primitive)
+	}
+	if n := len(painter.frame.Labels()); n > 0 {
+		snapshot.Labels = make([]Label, 0, n)
 	}
 	for _, label := range painter.frame.Labels() {
 		captured := Label{
@@ -1504,6 +1556,7 @@ func (driver *Driver) Snapshot() Snapshot {
 			Value:    input.State.Value, Selection: [2]int{input.State.Selection.Start, input.State.Selection.End},
 			Composition: [2]int{input.State.Composition.Start, input.State.Composition.End},
 			Composing:   input.State.Composing, Multiline: input.Multiline, Secure: input.Secure,
+			DisableIME:         input.DisableIME,
 			Terminal:           input.Terminal,
 			HideNativeOverlays: input.HideNativeOverlays,
 		}

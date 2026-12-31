@@ -86,7 +86,7 @@ func TestParseRejectsWithTheLineNumber(t *testing.T) {
 	for _, test := range []struct{ name, source, want string }{
 		{"unknown table", "[ap]\nname = \"x\"\n", "viva.toml:1: unknown table [ap]; " + tables},
 		{"unknown empty table", "[app]\nname = \"x\"\n\n[wbe]\n", "viva.toml:4: unknown table [wbe]; " + tables},
-		{"unknown key", "[app]\nnmae = \"x\"\n", "viva.toml:2: [app] nmae: is not a known key; [app] has: executable, file_types, icon, id, name, package, url_schemes, version"},
+		{"unknown key", "[app]\nnmae = \"x\"\n", "viva.toml:2: [app] nmae: is not a known key; [app] has: executable, file_types, icon, id, languages, name, package, url_schemes, version"},
 		{"unknown mac key", "[mac]\nfoo = \"x\"\n", "viva.toml:2: [mac] foo: is not a known key; [mac] has: category, copyright, dmg, entitlements, info, min_system"},
 		{"key outside a table", "name = \"x\"\n", "viva.toml:1: unknown table [name]; " + tables},
 		{"a table written as a value", "app = \"x\"\n", "viva.toml:1: app: must be a table ([app])"},
@@ -263,14 +263,37 @@ func TestParseReadsAndChecksURLSchemes(t *testing.T) {
 	}
 }
 
+// The languages a project names reach the bundle as written; a name that is not
+// a localization, or one given twice, is refused before anything is built.
+func TestParseReadsAndChecksLanguages(t *testing.T) {
+	manifest, err := Parse("viva.toml", "/p", "[app]\nname = \"N\"\nid = \"dev.x.n\"\nlanguages = [\"zh-Hans\", \"en\"]\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(manifest.App.Languages, []string{"zh-Hans", "en"}) {
+		t.Fatalf("languages = %q", manifest.App.Languages)
+	}
+	for _, bad := range []string{`"zh_CN"`, `"Chinese"`, `""`, `"en", "en"`} {
+		if _, err := Parse("viva.toml", "/p", "[app]\nname = \"N\"\nid = \"dev.x.n\"\nlanguages = ["+bad+"]\n"); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
+	}
+}
+
 func TestFileTypes(t *testing.T) {
-	loaded, err := Parse("viva.toml", "/p", "[app]\nname = \"Notes\"\nid = \"dev.example.notes\"\n\n[[app.file_types]]\nname = \"Notes document\"\nextensions = [\"note\", \"nt\"]\n\n[[app.file_types]]\nname = \"Markdown\"\nextensions = [\"md\"]\nmime = \"text/markdown\"\nuti = \"net.daringfireball.markdown\"\n\n[[app.file_types]]\nname = \"Folder\"\nuti = \"public.folder\"\n")
+	loaded, err := Parse("viva.toml", "/p", "[app]\nname = \"Notes\"\nid = \"dev.example.notes\"\n\n[[app.file_types]]\nname = \"Notes document\"\nextensions = [\"note\", \"nt\"]\n\n[[app.file_types]]\nname = \"Markdown\"\nextensions = [\"md\"]\nmime = \"text/markdown\"\nuti = \"net.daringfireball.markdown\"\nplatforms = [\"darwin\", \"windows\"]\n\n[[app.file_types]]\nname = \"Folder\"\nuti = \"public.folder\"\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	kinds := loaded.App.FileTypes
 	if len(kinds) != 3 || kinds[0].MIME != "application/x-dev-example-notes-note" || kinds[1].MIME != "text/markdown" || kinds[1].UTI != "net.daringfireball.markdown" || len(kinds[0].Extensions) != 2 {
 		t.Fatalf("file types %+v", kinds)
+	}
+	if len(kinds[1].Platforms) != 2 || kinds[1].EnabledOn("linux") || !kinds[1].EnabledOn("darwin") || !kinds[1].EnabledOn("windows") {
+		t.Fatalf("platform file type %+v", kinds[1])
+	}
+	if !kinds[0].EnabledOn("linux") {
+		t.Fatalf("unrestricted file type %+v", kinds[0])
 	}
 	if kinds[2].Name != "Folder" || kinds[2].UTI != "public.folder" || kinds[2].MIME != "" || len(kinds[2].Extensions) != 0 {
 		t.Fatalf("UTI-only file type %+v", kinds[2])
@@ -289,10 +312,17 @@ func TestFileTypeErrors(t *testing.T) {
 		{"bad uti", head + "[[app.file_types]]\nname = \"x\"\nextensions = [\"md\"]\nuti = \"markdown\"\n", "#1 uti"},
 		{"same mime", head + "[[app.file_types]]\nname = \"x\"\nextensions = [\"a\"]\nmime = \"text/x\"\n[[app.file_types]]\nname = \"y\"\nextensions = [\"b\"]\nmime = \"text/x\"\n", "#2 mime"},
 		{"no id", "[app]\nname = \"Notes\"\n[[app.file_types]]\nname = \"x\"\nextensions = [\"md\"]\n", "#1 mime"},
+		{"bad platform", head + "[[app.file_types]]\nname = \"x\"\nextensions = [\"md\"]\nplatforms = [\"macos\"]\n", "#1 platforms"},
+		{"duplicate platform", head + "[[app.file_types]]\nname = \"x\"\nextensions = [\"md\"]\nplatforms = [\"linux\", \"linux\"]\n", "#1 platforms"},
+		{"platform type", head + "[[app.file_types]]\nname = \"x\"\nextensions = [\"md\"]\nplatforms = \"linux\"\n", "must be an array of strings"},
+		{"UTI-only type off darwin", head + "[[app.file_types]]\nname = \"Folder\"\nuti = \"public.folder\"\nplatforms = [\"linux\"]\n", "#1 platforms"},
 		{"unknown key", head + "[[app.file_types]]\nname = \"x\"\nextension = [\"md\"]\n", "[app.file_types] extension: is not a known key"},
 	} {
 		if _, err := Parse("viva.toml", "/p", test.source); err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Errorf("%s: got %v, want %q", test.name, err, test.want)
 		}
+	}
+	if _, err := Parse("viva.toml", "/p", head+"[[app.file_types]]\nname = \"Folder\"\nuti = \"public.folder\"\nplatforms = [\"darwin\"]\n"); err != nil {
+		t.Errorf("UTI-only type on darwin: %v", err)
 	}
 }

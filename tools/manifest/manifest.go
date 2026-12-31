@@ -19,6 +19,7 @@ import (
 	toml "github.com/pelletier/go-toml/v2"
 
 	"github.com/vivaui/viva/internal/packageversion"
+	"github.com/vivaui/viva/tools/desktopentry"
 )
 
 // FileName is the project file viva looks for in the module directory.
@@ -69,6 +70,13 @@ type App struct {
 	// URLSchemes are the link schemes the application opens, such as ssh for
 	// ssh://host links. Each package format registers them with the system.
 	URLSchemes []string
+	// Languages are the languages the application's interface is written in,
+	// as Apple names localizations ("zh-Hans", "en"), the first being the one
+	// it is developed in. A macOS bundle declares them (CFBundleLocalizations),
+	// so the system's own text in the application (the menu items AppKit adds,
+	// panel buttons, the role names VoiceOver speaks) is in the user's language
+	// rather than English. Empty is English only.
+	Languages []string
 	// FileTypes are the document types the application opens. Each package
 	// format registers the types it can represent with the system, which then
 	// offers the application for those files and passes their paths as arguments.
@@ -92,6 +100,24 @@ type FileType struct {
 	// net.daringfireball.markdown. Empty leaves LSItemContentTypes out and
 	// relies on CFBundleTypeExtensions alone.
 	UTI string
+	// Platforms restricts which target packages register the type, each
+	// "darwin", "windows" or "linux". Empty registers it on every target that
+	// can represent it.
+	Platforms []string
+}
+
+// EnabledOn reports whether packages for target, one of "darwin", "windows"
+// or "linux", register the type. An empty Platforms list enables every target.
+func (kind FileType) EnabledOn(target string) bool {
+	if len(kind.Platforms) == 0 {
+		return true
+	}
+	for _, platform := range kind.Platforms {
+		if platform == target {
+			return true
+		}
+	}
+	return false
 }
 
 // Build holds settings shared by every target.
@@ -177,6 +203,8 @@ type Linux struct {
 	ArchDepends []string
 	// Keywords help the desktop search find the menu entry.
 	Keywords []string
+	// Locales translates only the desktop menu entry, leaving package metadata unchanged.
+	Locales desktopentry.Locales
 }
 
 // InfoEntry is one extra Info.plist string entry.
@@ -217,11 +245,14 @@ var (
 	versionPattern    = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,2}$`)
 	executablePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 	tagPattern        = regexp.MustCompile(`^[A-Za-z0-9_.]+$`)
-	schemePattern     = regexp.MustCompile(`^[a-z][a-z0-9+.-]{0,31}$`)
-	extensionPattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9_+-]{0,15}$`)
-	mimePattern       = regexp.MustCompile(`^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$`)
-	utiPattern        = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*(\.[A-Za-z0-9][A-Za-z0-9-]*)+$`)
-	plistKeyPattern   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]*$`)
+	// languagePattern is a localization name as Apple's bundles use it: a
+	// language, then an optional script and region ("en", "zh-Hans", "pt-BR").
+	languagePattern  = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$`)
+	schemePattern    = regexp.MustCompile(`^[a-z][a-z0-9+.-]{0,31}$`)
+	extensionPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_+-]{0,15}$`)
+	mimePattern      = regexp.MustCompile(`^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$`)
+	utiPattern       = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]*(\.[A-Za-z0-9][A-Za-z0-9-]*)+$`)
+	plistKeyPattern  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._-]*$`)
 )
 
 // document mirrors viva.toml for decoding.
@@ -234,11 +265,13 @@ type document struct {
 		Package    string   `toml:"package"`
 		Icon       string   `toml:"icon"`
 		URLSchemes []string `toml:"url_schemes"`
+		Languages  []string `toml:"languages"`
 		FileTypes  []struct {
 			Name       string   `toml:"name"`
 			Extensions []string `toml:"extensions"`
 			MIME       string   `toml:"mime"`
 			UTI        string   `toml:"uti"`
+			Platforms  []string `toml:"platforms"`
 		} `toml:"file_types"`
 	} `toml:"app"`
 	Build struct {
@@ -274,19 +307,22 @@ type document struct {
 		Depends     []string `toml:"depends"`
 		ArchDepends []string `toml:"arch_depends"`
 		Keywords    []string `toml:"keywords"`
+
+		Locales desktopentry.Locales `toml:"locales"`
 	} `toml:"linux"`
 }
 
 // knownKeys lists the keys of each table, for error messages.
 var knownKeys = map[string][]string{
-	"app":            {"executable", "file_types", "icon", "id", "name", "package", "url_schemes", "version"},
-	"app.file_types": {"extensions", "mime", "name", "uti"},
+	"app":            {"executable", "file_types", "icon", "id", "languages", "name", "package", "url_schemes", "version"},
+	"app.file_types": {"extensions", "mime", "name", "platforms", "uti"},
 	"build":          {"out", "tags"},
 	"web":            {"package"},
 	"mac":            {"category", "copyright", "dmg", "entitlements", "info", "min_system"},
 	"mac.dmg":        {"app_position", "applications_position", "background", "icon_size"},
 	"windows":        {"publisher", "scope", "url"},
-	"linux":          {"arch_depends", "category", "comment", "depends", "homepage", "keywords", "maintainer"},
+	"linux":          {"arch_depends", "category", "comment", "depends", "homepage", "keywords", "locales", "maintainer"},
+	"linux.locales":  {"comment", "keywords", "name"},
 }
 
 // Parse decodes the text of a viva.toml. name labels errors and dir becomes
@@ -310,10 +346,10 @@ func Parse(name, dir, source string) (*Manifest, error) {
 	manifest.App = App{
 		Name: doc.App.Name, ID: doc.App.ID, Version: orDefault(doc.App.Version, base.App.Version),
 		Executable: doc.App.Executable, Package: orDefault(doc.App.Package, base.App.Package), Icon: doc.App.Icon,
-		URLSchemes: doc.App.URLSchemes,
+		URLSchemes: doc.App.URLSchemes, Languages: doc.App.Languages,
 	}
 	for _, kind := range doc.App.FileTypes {
-		manifest.App.FileTypes = append(manifest.App.FileTypes, FileType{Name: kind.Name, Extensions: kind.Extensions, MIME: kind.MIME, UTI: kind.UTI})
+		manifest.App.FileTypes = append(manifest.App.FileTypes, FileType{Name: kind.Name, Extensions: kind.Extensions, MIME: kind.MIME, UTI: kind.UTI, Platforms: kind.Platforms})
 	}
 	manifest.Build = Build{Tags: doc.Build.Tags, Out: orDefault(doc.Build.Out, base.Build.Out)}
 	manifest.Web = Web{Package: doc.Web.Package}
@@ -336,7 +372,7 @@ func Parse(name, dir, source string) (*Manifest, error) {
 	manifest.Linux = Linux{
 		Category: doc.Linux.Category, Comment: doc.Linux.Comment, Maintainer: doc.Linux.Maintainer,
 		Homepage: doc.Linux.Homepage, Depends: doc.Linux.Depends, ArchDepends: doc.Linux.ArchDepends,
-		Keywords: doc.Linux.Keywords,
+		Keywords: doc.Linux.Keywords, Locales: doc.Linux.Locales,
 	}
 	sort.Slice(manifest.Mac.Info, func(i, j int) bool { return manifest.Mac.Info[i].Key < manifest.Mac.Info[j].Key })
 
@@ -374,14 +410,22 @@ func describeKey(path []string) string {
 
 // expectedKind says what value a key takes, for the type-mismatch message.
 func expectedKind(path []string) string {
+	if len(path) >= 3 && path[0] == "linux" && path[1] == "locales" {
+		if len(path) == 3 {
+			return "a table ([linux.locales." + path[2] + "])"
+		}
+		if path[3] == "keywords" {
+			return "an array of strings"
+		}
+	}
 	switch joined := strings.Join(path, "."); joined {
-	case "app", "build", "web", "mac", "mac.dmg", "mac.info", "windows", "linux":
+	case "app", "build", "web", "mac", "mac.dmg", "mac.info", "windows", "linux", "linux.locales":
 		return "a table ([" + joined + "])"
 	case "app.file_types":
 		return "an array of tables ([[app.file_types]])"
-	case "app.file_types.extensions":
+	case "app.file_types.extensions", "app.file_types.platforms":
 		return "an array of strings"
-	case "build.tags", "linux.depends", "linux.keywords", "app.url_schemes":
+	case "build.tags", "linux.depends", "linux.keywords", "app.url_schemes", "app.languages":
 		return "an array of strings"
 	case "mac.dmg.icon_size":
 		return "an integer"
@@ -403,7 +447,11 @@ func decodeError(name string, err error) error {
 			return fmt.Errorf("%s:%d: unknown table [%s]; known tables: [app], [build], [linux], [mac], [mac.dmg], [mac.info], [web], [windows]", name, line, key[0])
 		}
 		table := strings.Join(key[:len(key)-1], ".")
-		if keys, known := knownKeys[table]; known {
+		schema := table
+		if len(key) == 4 && key[0] == "linux" && key[1] == "locales" {
+			schema = "linux.locales"
+		}
+		if keys, known := knownKeys[schema]; known {
 			return fmt.Errorf("%s:%d: [%s] %s: is not a known key; [%s] has: %s", name, line, table, key[len(key)-1], table, strings.Join(keys, ", "))
 		}
 		return fmt.Errorf("%s:%d: unknown table [%s]; known tables: [app], [build], [linux], [mac], [mac.dmg], [mac.info], [web], [windows]", name, line, table)
@@ -453,6 +501,16 @@ func (manifest *Manifest) validate() error {
 			return fail("app", "url_schemes", "%q belongs to the system's browser and cannot be claimed", scheme)
 		}
 	}
+	seenLanguage := map[string]bool{}
+	for _, language := range app.Languages {
+		if !languagePattern.MatchString(language) {
+			return fail("app", "languages", "%q is not a localization name such as \"en\", \"zh-Hans\" or \"pt-BR\"", language)
+		}
+		if seenLanguage[language] {
+			return fail("app", "languages", "%q is listed twice", language)
+		}
+		seenLanguage[language] = true
+	}
 	if err := app.validateFileTypes(); err != nil {
 		return err
 	}
@@ -497,6 +555,21 @@ func (app *App) validateFileTypes() error {
 		}
 		if len(kind.Extensions) == 0 && kind.UTI == "" {
 			return fail(index, "extensions", "needs at least one extension or a UTI, such as [\"md\"] or \"public.folder\"")
+		}
+		seenPlatforms := map[string]bool{}
+		for _, platform := range kind.Platforms {
+			switch platform {
+			case "darwin", "windows", "linux":
+			default:
+				return fail(index, "platforms", "%q is not a target; use \"darwin\", \"windows\" or \"linux\"", platform)
+			}
+			if seenPlatforms[platform] {
+				return fail(index, "platforms", "%q is listed twice", platform)
+			}
+			seenPlatforms[platform] = true
+		}
+		if len(kind.Extensions) == 0 && !kind.EnabledOn("darwin") {
+			return fail(index, "platforms", "has no extension, so it is only registered on darwin; add extensions or include \"darwin\"")
 		}
 		for _, extension := range kind.Extensions {
 			if !extensionPattern.MatchString(extension) {

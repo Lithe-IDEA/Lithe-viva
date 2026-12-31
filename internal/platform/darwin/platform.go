@@ -4,8 +4,7 @@
 package darwin
 
 /*
-#cgo darwin,!ios LDFLAGS: -framework Cocoa -framework CoreGraphics -framework CoreText -framework IOSurface -framework Metal -framework QuartzCore
-#cgo ios LDFLAGS: -framework Foundation -framework UIKit -framework CoreGraphics -framework CoreText -framework Metal -framework QuartzCore
+#cgo darwin LDFLAGS: -framework Cocoa -framework CoreGraphics -framework CoreText -framework IOSurface -framework Metal -framework QuartzCore
 #include <stdlib.h>
 #include "native.h"
 #include "web_darwin.h"
@@ -191,7 +190,6 @@ type runState struct {
 	visibilityHandler   platform.VisibilityHandler
 	fullscreenHandler   func(bool)
 	windowBorderColor   func() platform.Color
-	windowClearColor    platform.Color
 	transparency        platform.WindowTransparency
 	transparencyChanged func(bool)
 	lastBorderColor     platform.Color
@@ -229,6 +227,7 @@ type runState struct {
 	// framePresented tells the runtime a frame it handed over is on the screen,
 	// so a present-paced frame clock asks for the next one only then.
 	framePresented    func()
+	idle              platform.IdleHeap
 	closeHandler      CloseRequestHandler
 	textHandler       TextHandler
 	textState         TextState
@@ -383,7 +382,7 @@ func sameTextInputPresentation(left, right TextInput) bool {
 		left.CaretX == right.CaretX && left.CaretY == right.CaretY && left.CaretWidth == right.CaretWidth && left.CaretHeight == right.CaretHeight &&
 		left.MonoFace == right.MonoFace && left.CellWidth == right.CellWidth && left.Baseline == right.Baseline &&
 		left.AltSendsEscape == right.AltSendsEscape && left.KeyReleases == right.KeyReleases && left.DisableIME == right.DisableIME &&
-		left.NavigationKeys == right.NavigationKeys && left.Color == right.Color &&
+		left.NavigationKeys == right.NavigationKeys && left.EnterRouting == right.EnterRouting && left.Color == right.Color &&
 		left.CopyOverride == right.CopyOverride && left.CopyRectangular == right.CopyRectangular &&
 		left.State == right.State
 }
@@ -457,13 +456,12 @@ func (application *nativeApplication) OpenWindow(config Config) (platform.Window
 
 	state := &runState{application: application, onClosed: config.OnClosed, waker: config.Waker, closeHandler: config.OnCloseRequest, pressAt: config.PressAt,
 		frameHandler: config.OnFrameChange, minimizeHandler: config.OnMinimize, visibilityHandler: config.OnVisibility, fullscreenHandler: config.OnFullscreen,
-		windowBorderColor: config.WindowBorderColor, windowClearColor: config.ClearColor, customTitlebar: config.WindowMode == platform.WindowCustomTitlebar,
+		windowBorderColor: config.WindowBorderColor, customTitlebar: config.WindowMode == platform.WindowCustomTitlebar,
 		windowBlur: config.WindowBlur, onReopen: config.OnReopen, onActivate: config.OnActivate}
 	state.transparency = config.DynamicTransparency()
 	if state.transparency.Enabled() {
 		state.transparencyChanged = config.OnTransparentChange
 		config.ClearColor = state.transparency.Clear()
-		state.windowClearColor = config.ClearColor
 	}
 	state.pointerHandler = config.OnPointer
 	state.takeTextMenu = config.TakeTextMenu
@@ -585,6 +583,7 @@ func (application *nativeApplication) OpenWindow(config Config) (platform.Window
 		}
 	}
 	state.window = &nativeWindow{token: token, mode: config.WindowMode}
+	state.idle.Painted() // the frame the window opened with
 	if view := C.viva_application_window_view(token); view != nil {
 		if err := state.presentWindowBorderColor(view); err != nil {
 			C.viva_application_close_window(token)
@@ -1110,6 +1109,7 @@ func makeNativeTextInput(input TextInput, value unsafe.Pointer) C.viva_text_inpu
 		key_releases:          C.int(boolInt(input.KeyReleases)),
 		disable_ime:           C.int(boolInt(input.DisableIME)),
 		navigation_keys:       C.int(boolInt(input.NavigationKeys)),
+		enter_routing:         C.int(boolInt(input.EnterRouting)),
 		placed:                C.int(boolInt(input.Placed)),
 		layer:                 C.uint16_t(input.Layer),
 		caret_x:               C.float(input.CaretX),
@@ -1135,6 +1135,12 @@ func nativeTextInputNavigationKeyIsRaw(navigationKeys, composing bool, key int) 
 func nativeTextInputShouldInterpretKey(enabled, multiline, composing bool, key int) bool {
 	return C.viva_text_input_should_interpret_key(
 		C.int(boolInt(enabled)), C.int(boolInt(multiline)), C.int(boolInt(composing)), C.int(key),
+	) != 0
+}
+
+func nativeTextInputShouldInterpretKeyEx(enabled, multiline, composing, enterRouting bool, key int) bool {
+	return C.viva_text_input_should_interpret_key_ex(
+		C.int(boolInt(enabled)), C.int(boolInt(multiline)), C.int(boolInt(composing)), C.int(boolInt(enterRouting)), C.int(key),
 	) != 0
 }
 

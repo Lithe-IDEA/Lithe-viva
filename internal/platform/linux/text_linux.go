@@ -1,12 +1,12 @@
-//go:build !android
-
 package linux
 
 import (
 	"fmt"
 	"math"
 	"runtime"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
 
@@ -41,6 +41,9 @@ type textServices struct {
 
 	fontMapGetDefault        func() uintptr
 	fontMapCreateContext     func(uintptr) uintptr
+	contextFontMap           func(uintptr) uintptr
+	fontMapNew               func() uintptr
+	appFonts                 uint64
 	layoutNew                func(uintptr) uintptr
 	layoutSetText            func(uintptr, *byte, int32)
 	layoutSetFont            func(uintptr, uintptr)
@@ -54,6 +57,11 @@ type textServices struct {
 	layoutGetUnknownGlyphs func(uintptr) int32
 	layoutGetCursorPos     func(uintptr, int32, *pangoRectangle, *pangoRectangle)
 	layoutIndexToPos       func(uintptr, int32, *pangoRectangle)
+	layoutGetIter          func(uintptr) uintptr
+	iterIndex              func(uintptr) int32
+	iterNextCluster        func(uintptr) int32
+	iterClusterExtents     func(uintptr, *pangoRectangle, *pangoRectangle)
+	iterFree               func(uintptr)
 	fontFromString         func(*byte) uintptr
 	// noFallback is the attribute list that turns Pango's font fallback off, for measuring
 	// a box drawing stroke in the face's own font; 0 when this Pango cannot make it.
@@ -65,13 +73,20 @@ type textServices struct {
 	// contextSetRoundGlyphs is pango_context_set_round_glyph_positions (Pango 1.44); nil
 	// before it.
 	contextSetRoundGlyphs func(uintptr, int32)
-	fontNew               func() uintptr
-	fontFree              func(uintptr)
-	fontSetFamily         func(uintptr, *byte)
-	fontSetAbsoluteSize   func(uintptr, float64)
-	fontSetWeight         func(uintptr, int32)
-	fontSetStyle          func(uintptr, int32)
-	objectUnref           func(uintptr)
+	// contextSetLanguage, languageFromString and languageGetDefault are Pango's
+	// language selection: a layout's language picks the font fallback and shaping
+	// for the text, as pango_language_from_string names a BCP 47 tag.
+	contextSetLanguage  func(uintptr, uintptr)
+	languageFromString  func(*byte) uintptr
+	languageGetDefault  func() uintptr
+	fontNew             func() uintptr
+	fontFree            func(uintptr)
+	fontSetFamily       func(uintptr, *byte)
+	fontGetFamily       func(uintptr) *byte
+	fontSetAbsoluteSize func(uintptr, float64)
+	fontSetWeight       func(uintptr, int32)
+	fontSetStyle        func(uintptr, int32)
+	objectUnref         func(uintptr)
 
 	imageSurfaceCreateForData func(*byte, int32, int32, int32, int32) uintptr
 	surfaceStatus             func(uintptr) int32
@@ -105,6 +120,8 @@ type textServices struct {
 	cairoPaint             func(uintptr)
 	appliedFonts           fontSettings
 	hasAppliedFonts        bool
+	appliedLanguage        string
+	hasAppliedLanguage     bool
 	// hintMetrics is the cairo_hint_metrics_t of this context's font options.
 	hintMetrics int32
 }
@@ -136,6 +153,8 @@ func loadTextAPI() (*textServices, error) {
 	}
 
 	purego.RegisterLibFunc(&services.fontMapGetDefault, services.pangoCairo, "pango_cairo_font_map_get_default")
+	purego.RegisterLibFunc(&services.fontMapNew, services.pangoCairo, "pango_cairo_font_map_new")
+	purego.RegisterLibFunc(&services.contextFontMap, services.pango, "pango_context_get_font_map")
 	purego.RegisterLibFunc(&services.fontMapCreateContext, services.pango, "pango_font_map_create_context")
 	purego.RegisterLibFunc(&services.layoutNew, services.pango, "pango_layout_new")
 	purego.RegisterLibFunc(&services.layoutSetText, services.pango, "pango_layout_set_text")
@@ -158,10 +177,16 @@ func loadTextAPI() (*textServices, error) {
 	}
 	purego.RegisterLibFunc(&services.layoutGetCursorPos, services.pango, "pango_layout_get_cursor_pos")
 	purego.RegisterLibFunc(&services.layoutIndexToPos, services.pango, "pango_layout_index_to_pos")
+	purego.RegisterLibFunc(&services.layoutGetIter, services.pango, "pango_layout_get_iter")
+	purego.RegisterLibFunc(&services.iterIndex, services.pango, "pango_layout_iter_get_index")
+	purego.RegisterLibFunc(&services.iterNextCluster, services.pango, "pango_layout_iter_next_cluster")
+	purego.RegisterLibFunc(&services.iterClusterExtents, services.pango, "pango_layout_iter_get_cluster_extents")
+	purego.RegisterLibFunc(&services.iterFree, services.pango, "pango_layout_iter_free")
 	purego.RegisterLibFunc(&services.fontFromString, services.pango, "pango_font_description_from_string")
 	purego.RegisterLibFunc(&services.fontNew, services.pango, "pango_font_description_new")
 	purego.RegisterLibFunc(&services.fontFree, services.pango, "pango_font_description_free")
 	purego.RegisterLibFunc(&services.fontSetFamily, services.pango, "pango_font_description_set_family")
+	purego.RegisterLibFunc(&services.fontGetFamily, services.pango, "pango_font_description_get_family")
 	purego.RegisterLibFunc(&services.fontSetAbsoluteSize, services.pango, "pango_font_description_set_absolute_size")
 	purego.RegisterLibFunc(&services.fontSetWeight, services.pango, "pango_font_description_set_weight")
 	purego.RegisterLibFunc(&services.fontSetStyle, services.pango, "pango_font_description_set_style")
@@ -193,21 +218,32 @@ func loadTextAPI() (*textServices, error) {
 	purego.RegisterLibFunc(&services.fontOptionsHintMetrics, services.cairo, "cairo_font_options_set_hint_metrics")
 	purego.RegisterLibFunc(&services.fontOptionsSubpixel, services.cairo, "cairo_font_options_set_subpixel_order")
 	purego.RegisterLibFunc(&services.contextSetFontOptions, services.pangoCairo, "pango_cairo_context_set_font_options")
+	purego.RegisterLibFunc(&services.contextSetLanguage, services.pango, "pango_context_set_language")
+	purego.RegisterLibFunc(&services.languageFromString, services.pango, "pango_language_from_string")
+	purego.RegisterLibFunc(&services.languageGetDefault, services.pango, "pango_language_get_default")
 	purego.RegisterLibFunc(&services.updateLayout, services.pangoCairo, "pango_cairo_update_layout")
 	purego.RegisterLibFunc(&services.showLayout, services.pangoCairo, "pango_cairo_show_layout")
 	return services, nil
 }
 
+type fontMapKind uint8
+
+const (
+	threadFontMap fontMapKind = iota
+	engineFontMap
+	scanFontMap
+)
+
 func newTextServices() (*textServices, error) {
-	return newTextServicesWithFontMap(false)
+	return newTextServicesWithFontMap(threadFontMap)
 }
 
 // 字体扫描使用独立的 FT2 字体映射，避免与界面共享 Cairo 的原生字体缓存。
 func newFontScanTextServices() (*textServices, error) {
-	return newTextServicesWithFontMap(true)
+	return newTextServicesWithFontMap(scanFontMap)
 }
 
-func newTextServicesWithFontMap(isolated bool) (*textServices, error) {
+func newTextServicesWithFontMap(kind fontMapKind) (*textServices, error) {
 	systemTextAPI.once.Do(func() {
 		systemTextAPI.api, systemTextAPI.err = loadTextAPI()
 	})
@@ -216,8 +252,13 @@ func newTextServicesWithFontMap(isolated bool) (*textServices, error) {
 	}
 	services := *systemTextAPI.api
 
+	// Read before construction so a concurrent change cannot be missed.
+	// Thread defaults may predate even the last registration.
+	if kind != threadFontMap {
+		services.appFonts = fontChanges.Load()
+	}
 	var fontMap uintptr
-	if isolated {
+	if kind == scanFontMap {
 		// Linux PangoCairo 依赖 PangoFT2；缺少该符号时由调用方退回 Fontconfig。
 		symbol, err := purego.Dlsym(services.pangoCairo, "pango_ft2_font_map_new")
 		if err != nil || symbol == 0 {
@@ -226,6 +267,10 @@ func newTextServicesWithFontMap(isolated bool) (*textServices, error) {
 		var fontMapNew func() uintptr
 		purego.RegisterFunc(&fontMapNew, symbol)
 		fontMap = fontMapNew()
+	} else if kind == engineFontMap {
+		// The process engine may be called on any thread. A renderer on
+		// the creating thread must not share its mutable Pango caches.
+		fontMap = services.fontMapNew()
 	} else {
 		fontMap = services.fontMapGetDefault()
 	}
@@ -234,7 +279,7 @@ func newTextServicesWithFontMap(isolated bool) (*textServices, error) {
 		return nil, fmt.Errorf("linux: system Pango font map is unavailable")
 	}
 	services.context = services.fontMapCreateContext(fontMap)
-	if isolated {
+	if kind != threadFontMap {
 		// context 持有自己的引用；无论创建是否成功，都释放构造器返回的引用。
 		services.objectUnref(fontMap)
 	}
@@ -256,10 +301,47 @@ func newTextServicesWithFontMap(isolated bool) (*textServices, error) {
 	return &services, nil
 }
 
+// activeTextLanguage is the BCP 47 tag the application named for the text it draws,
+// nil until it names one; the contexts of every Pango textServices follow it.
+var activeTextLanguage atomic.Pointer[string]
+
+// currentTextLanguage is the language the application named, or "" for the desktop's own.
+func currentTextLanguage() string {
+	if tag := activeTextLanguage.Load(); tag != nil {
+		return *tag
+	}
+	return ""
+}
+
+// useLanguage gives the context language, when it differs from the one the context
+// already has: Pango chooses the fonts that draw what a face lacks, and shapes its
+// text, for the language of the layout.
+func (services *textServices) useLanguage(language string) {
+	if services.contextSetLanguage == nil || (services.hasAppliedLanguage && services.appliedLanguage == language) {
+		return
+	}
+	var pointer uintptr
+	if language == "" {
+		if services.languageGetDefault != nil {
+			pointer = services.languageGetDefault()
+		}
+	} else if services.languageFromString != nil {
+		tag := cString(language)
+		pointer = services.languageFromString(&tag[0])
+		runtime.KeepAlive(tag)
+	} else {
+		return
+	}
+	services.contextSetLanguage(services.context, pointer)
+	services.appliedLanguage, services.hasAppliedLanguage = language, true
+}
+
 // useFonts gives the Pango context the font options of the desktop, as a GTK application does:
 // the antialiasing, hint style and subpixel order that are set, with hinted metrics, and the
 // fontconfig default for what is not.
 func (services *textServices) useFonts(settings fontSettings) {
+	services.syncAppFonts()
+	services.useLanguage(currentTextLanguage())
 	if services.hasAppliedFonts && services.appliedFonts == settings {
 		return
 	}
@@ -351,12 +433,29 @@ func (services *textServices) description(family string, size, weight float32, i
 // descriptionAt is the Pango font description of family at an absolute size in device
 // pixels and an explicit OpenType weight.
 func (services *textServices) descriptionAt(family string, size float32, weight int32, italic bool) (uintptr, error) {
+	// Preserve the desktop's XSETTINGS font when interface fallbacks are appended
+	// to the generic proportional alias. When no concrete desktop family is set,
+	// Fontconfig resolves "sans" first and then searches the appended fallbacks.
 	var description uintptr
-	if family == proportionalFamily {
+	if family == proportionalFamily || strings.HasPrefix(family, proportionalFamily+",") {
 		if name := systemFonts().Family; name != "" {
 			nameBytes := cString(name)
 			description = services.fontFromString(&nameBytes[0])
 			runtime.KeepAlive(nameBytes)
+			if description != 0 && family != proportionalFamily {
+				suffix := strings.TrimPrefix(family, proportionalFamily)
+				base := proportionalFamily
+				if services.fontGetFamily != nil {
+					if ptr := services.fontGetFamily(description); ptr != nil {
+						if parsed := cStringAt(ptr); parsed != "" {
+							base = parsed
+						}
+					}
+				}
+				combined := cString(base + suffix)
+				services.fontSetFamily(description, &combined[0])
+				runtime.KeepAlive(combined)
+			}
 		}
 	}
 	if description == 0 {
@@ -440,6 +539,15 @@ func (services *textServices) configureMonoLayout(family string, size float32) (
 		Ascent:  float32(baseline) / pangoScale,
 		Descent: float32(logical.Height-baseline) / pangoScale,
 	}
+	// Ensure the cell's descent covers the underscore's ink: compact monospace
+	// fonts (e.g. Adwaita Mono / Iosevka) or HiDPI sizes (e.g. DejaVu Sans Mono
+	// at 28px) can draw '_' below "M"'s logical descent, causing Cairo to clip it.
+	if _, ink, uBase := services.layoutValue(description, "_"); ink.Height > 0 {
+		if underDescent := float32(ink.Y+ink.Height-uBase) / pangoScale; underDescent > metrics.Descent {
+			metrics.Descent = underDescent
+			metrics.Height = max(metrics.Height, metrics.Ascent+metrics.Descent)
+		}
+	}
 	metrics.Rule = services.boxRule(description, "│")
 	metrics.HeavyRule = services.boxRule(description, "┃")
 	return metrics, nil
@@ -465,6 +573,9 @@ func (services *textServices) boxRule(description uintptr, value string) float32
 }
 
 func (services *textServices) measure(value string, size, weight float32) (text.Metrics, error) {
+	fontConfigMu.RLock()
+	defer fontConfigMu.RUnlock()
+	services.syncAppFonts()
 	return services.configureLayout(value, proportionalFamily, size, weight, false)
 }
 
@@ -478,12 +589,14 @@ func MeasureText(value string, size, weight float32) (text.Metrics, error) {
 }
 
 func MeasureMono(size float32, face gfx.MonoFace) (width, height float32, err error) {
+	fontConfigMu.RLock()
+	defer fontConfigMu.RUnlock()
 	services, err := newTextServices()
 	if err != nil {
 		return 0, 0, err
 	}
 	defer services.close()
-	metrics, err := services.configureMonoText("M", monoFamily(face), size, 0, false)
+	metrics, err := services.configureMonoLayout(monoFamily(face), size)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -537,7 +650,7 @@ func NewTextMeasurer() (text.MeasureFunc, func(), error) {
 // the renderer to blend with the label's color, and lcd is true. Otherwise the pixels are
 // premultiplied BGRA in the label's color.
 func (services *textServices) rasterize(label platform.TextLabel, scale float32, width, height int, allowLCD bool) (pixels []byte, lcd bool, err error) {
-	return services.rasterizeWindow(label, scale, 0, width, height, allowLCD)
+	return services.rasterizeWindow(label, scale, 0, width, height, allowLCD, nil)
 }
 
 // rasterizeWindow draws the device columns from skip to skip+width of the label, as
@@ -545,7 +658,9 @@ func (services *textServices) rasterize(label platform.TextLabel, scale float32,
 // window of it (platform.WideTextLabelWindow). skip is a whole number of device
 // columns, so every glyph keeps the phase it has in the whole line, and the columns
 // of services.spans are the window's.
-func (services *textServices) rasterizeWindow(label platform.TextLabel, scale float32, skip, width, height int, allowLCD bool) (pixels []byte, lcd bool, err error) {
+func (services *textServices) rasterizeWindow(label platform.TextLabel, scale float32, skip, width, height int, allowLCD bool, dst []byte) (pixels []byte, lcd bool, err error) {
+	fontConfigMu.RLock()
+	defer fontConfigMu.RUnlock()
 	label = validLabel(label)
 	settings := systemFonts()
 	services.spans = services.spans[:0]
@@ -558,21 +673,23 @@ func (services *textServices) rasterizeWindow(label platform.TextLabel, scale fl
 		settings = settings.grayscale()
 	}
 	services.useFonts(settings)
-	pixels, err = services.draw(label, scale, skip, width, height, lcd)
+	pixels, err = services.draw(label, scale, skip, width, height, lcd, dst)
 	return pixels, lcd && err == nil, err
 }
 
 // draw draws the device columns from skip to skip+width of the label into pixels width
 // by height. The renderers do not ask for a texture larger than platform.LabelTextureFits
 // allows: they window a wide line and leave a label no texture holds undrawn.
-func (services *textServices) draw(label platform.TextLabel, scale float32, skip, width, height int, lcd bool) ([]byte, error) {
+func (services *textServices) draw(label platform.TextLabel, scale float32, skip, width, height int, lcd bool, pixels []byte) ([]byte, error) {
 	if !platform.LabelTextureFits(width, height) || skip < 0 {
 		return nil, fmt.Errorf("linux: label texture exceeds bounded size")
 	}
 	if !platform.ValidFontSize(label.FontSize) || scale <= 0 || math.IsNaN(float64(scale)) || math.IsInf(float64(scale), 0) {
 		return nil, fmt.Errorf("linux: invalid label font size or scale")
 	}
-	pixels := make([]byte, width*height*4)
+	if pixels == nil {
+		pixels = make([]byte, width*height*4)
+	}
 	// Color glyphs can carry ink even when Pango's foreground is transparent.
 	// A run can supply its own color independently of this foreground.
 	if label.Color.Alpha <= 0 && len(label.Runs) == 0 {
@@ -682,6 +799,29 @@ func clampUnit64(value float64) float64 {
 	return min(max(value, 0), 1)
 }
 
+// clampGlyphTopToHeight nudges a glyph's draw Y upward only when its ink bottom
+// would extend past the Cairo surface height and be clipped away.
+func clampGlyphTopToHeight(services *textServices, y float64, height int) float64 {
+	if height <= 0 {
+		return y
+	}
+	var ink pangoRectangle
+	services.layoutGetExtents(services.layout, &ink, nil)
+	if ink.Height <= 0 {
+		return y
+	}
+	inkBottom := y + float64(ink.Y+ink.Height)/pangoScale
+	if overflow := inkBottom - float64(height); overflow > 0 {
+		// Nudge by whole device pixels so FreeType/Cairo hinting keeps the glyph crisp
+		// and its bottom pixel row stays strictly inside [0, height). Cairo's
+		// antialiased edge can paint one row below Pango's ink rectangle, so keep one
+		// row of headroom.
+		inkTop := y + float64(ink.Y)/pangoScale
+		return y - min(math.Ceil(overflow)+1, math.Floor(max(inkTop, 0)))
+	}
+	return y
+}
+
 // drawRuns draws a fixed-pitch label's runs. With lcd they are drawn white, for their coverage,
 // and the color of each run is recorded in services.spans instead. The surface is the device
 // columns from skip to skip+width of the line, translated onto them: a run outside them is not
@@ -752,7 +892,11 @@ func (services *textServices) drawRuns(context uintptr, label platform.TextLabel
 				if slant {
 					services.cairoTransform(context, &fittedItalicMatrix)
 				}
-				services.cairoMoveTo(context, 0, -float64(metrics.Ascent))
+				y := -float64(metrics.Ascent)
+				if strings.IndexByte(piece, '_') >= 0 {
+					y = clampGlyphTopToHeight(services, baseline+y, height) - baseline
+				}
+				services.cairoMoveTo(context, 0, y)
 				// Draw the measured layout: updating it under this transform reshapes
 				// its metrics and leaks the scaled matrix into subsequent runs.
 				services.showLayout(context, services.layout)
@@ -768,7 +912,11 @@ func (services *textServices) drawRuns(context uintptr, label platform.TextLabel
 					services.cairoRestore(context)
 					return err
 				}
-				services.cairoMoveTo(context, left+float64(index)*pitch, baseline-float64(metrics.Ascent))
+				y := baseline - float64(metrics.Ascent)
+				if piece[index] == '_' {
+					y = clampGlyphTopToHeight(services, y, height)
+				}
+				services.cairoMoveTo(context, left+float64(index)*pitch, y)
 				services.updateLayout(context, services.layout)
 				services.showLayout(context, services.layout)
 			}
@@ -846,7 +994,7 @@ func isSingleCharacter(value string) bool {
 // Rasterize, Spans and Close make the text services the Vulkan renderer's
 // rasterizer (vulkan.TextRasterizer).
 func (services *textServices) Rasterize(label platform.TextLabel, scale float32, skip, width, height int, allowLCD bool) ([]byte, bool, error) {
-	return services.rasterizeWindow(label, scale, skip, width, height, allowLCD)
+	return services.rasterizeWindow(label, scale, skip, width, height, allowLCD, nil)
 }
 
 func (services *textServices) Spans() []vulkan.ColorSpan { return services.spans }

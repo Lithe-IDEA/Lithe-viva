@@ -62,6 +62,11 @@ type Config struct {
 	// the taskbar shows the application's icon. Empty means the executable's file
 	// name, which is what viva package writes into the entry.
 	Class string
+	// TaskbarRelaunchName gives the Windows taskbar a stable display name and
+	// makes it relaunch the current executable without arguments. Set this with
+	// Class for an app that can run without a registered shell shortcut. Empty
+	// leaves relaunching to the shell. Other platforms ignore it.
+	TaskbarRelaunchName string
 	// Icon is the application's picture where the desktop shows one for a window:
 	// the taskbar and Alt+Tab on Windows, the taskbar and title bar on X11. A
 	// packaged application has its icon in its bundle, installer or launcher
@@ -128,15 +133,17 @@ type Config struct {
 	// is how a window asks for per-pixel transparency at creation. Ask
 	// CapabilityTransparentWindow first; where it is missing the window is
 	// opaque and takes the default fill. On Linux the window must be a
-	// WindowCustomTitlebar one and a compositing manager must own the screen;
-	// OnTransparentChange says whether it did.
+	// WindowCustomTitlebar one. X11 requires XCB and a compositing manager.
+	// OnTransparentChange reports whether transparency is active.
 	Transparent bool
 	// WindowTransparency selects per-pixel transparency at creation and after
 	// each requested paint, on the window thread. It takes precedence over
 	// Transparent on titled and custom-titlebar windows with
 	// CapabilityDynamicWindowTransparency; other windows ignore it. A true
 	// result uses a fully transparent clear. A false result uses ClearColor
-	// as an opaque fill. On macOS the transparent mode omits the native shadow.
+	// as an opaque fill. On macOS the transparent mode omits the native shadow;
+	// on Windows it uses a DirectComposition surface, and text uses ClearType
+	// again while the clear is opaque.
 	WindowTransparency func() bool
 	// OnTransparentChange reports whether the desktop really shows through
 	// once the window exists and when its transparency changes. It reports
@@ -147,10 +154,14 @@ type Config struct {
 	// paint state without blocking, and schedule a repaint.
 	OnTransparentChange func(active bool)
 	// WindowBorderColor is read on the window thread at every paint. Windows 11
-	// uses it for the system border around a custom-titlebar window; macOS draws
-	// a one-point border just inside the content edge. Nil uses ClearColor. A
-	// transparent color leaves the system's border on Windows and draws no
-	// border on macOS. Other platforms ignore it.
+	// uses it for the system border around a custom-titlebar window; Windows 10
+	// draws a one-device-pixel border, macOS a one-point border, and Linux a
+	// canvas.BorderWidth(1) border (one device pixel at 100%-150%, two at 200%)
+	// just inside the content edge while neither maximized nor fullscreen. Nil
+	// uses ClearColor on Windows and draws no border on macOS or Linux. A
+	// transparent or non-opaque color leaves the system's border on Windows 11
+	// and draws no inner border on Windows 10, macOS or Linux. Other platforms
+	// ignore it.
 	WindowBorderColor func() Color
 	// WindowBackdrop is read on the window thread after each paint. Windows
 	// 11 22H2+ supports all materials; Windows 10 1809 through 11 21H2 supports
@@ -164,14 +175,15 @@ type Config struct {
 	// WindowBlur asks the platform to blur what lies behind the window. It is
 	// read on the window thread after each paint: Radius is in points where
 	// CapabilityWindowBlurRadius is present (macOS), and elsewhere a positive
-	// radius selects the system's own blur: Windows draws Acrylic, and Linux asks
-	// a compositor that understands blur-behind. The window must also composite
-	// (see Transparent) for the blur to show. Nil leaves the window unblurred.
+	// radius selects the system's own blur. Windows uses blur behind on older
+	// builds and system Acrylic from Windows 11 22H2. Linux asks the compositor
+	// for blur behind. The window must composite over the desktop for the blur
+	// to show (see Transparent). Nil leaves the window unblurred.
 	//
 	// A non-nil callback opts a Windows window into composition at creation even
-	// while it returns zero, so the blur can be turned on later. On Windows it
-	// selects Acrylic only while WindowBackdrop is nil; an explicit material
-	// wins, and OnBackdropChange reports what the system made of it.
+	// while it returns zero, so the blur can be turned on later. On Windows
+	// WindowBackdrop takes precedence. High contrast, disabled transparency
+	// and battery saver suppress blur. OnBackdropChange reports activation.
 	WindowBlur func() BlurStyle
 	// Watermark is an input-transparent native overlay above all content, including
 	// web views. Unsupported native platforms ignore it; see CapabilityWindowWatermark.
@@ -426,7 +438,7 @@ func (config Config) normalize() (Config, error) {
 	}
 	color := config.ClearColor
 	if color == (Color{}) && config.WindowMode != windowPreview && !config.Transparent {
-		config.ClearColor = Color{Red: 0.055, Green: 0.065, Blue: 0.09, Alpha: 1}
+		config.ClearColor = Color(platform.DefaultClearColor())
 	} else if !validColor(color) {
 		return Config{}, fmt.Errorf("app: clear color components must be between 0 and 1")
 	}

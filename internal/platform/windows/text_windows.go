@@ -5,6 +5,7 @@ import (
 	"math"
 	"syscall"
 	"unicode"
+	"unicode/utf16"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -35,6 +36,11 @@ type textServices struct {
 	// terminal's face — whose weights the application names apart from the interface's
 	// (SetMonoWeights). They also choose the cell the terminal is laid out on.
 	monoMainWeight, monoBoldWeight uint32
+	// language is the BCP 47 tag the text formats are made with, "" for the user's
+	// own locale. DirectWrite uses the format's locale for its font fallback and
+	// language-specific shaping, so a Traditional Chinese label takes a Traditional
+	// Chinese fallback font whatever the system locale is. Set by SetTextLanguage.
+	language string
 }
 type labelTexture struct {
 	label         platform.TextLabel
@@ -134,7 +140,6 @@ func (services *textServices) formatMono(name string, size, weight float32, ital
 // formatWeight is a DirectWrite text format of a family at a DirectWrite weight.
 func (services *textServices) formatWeight(name string, size float32, weight uint32, italic bool) (uintptr, error) {
 	family, _ := syscall.UTF16PtrFromString(name)
-	locale, _ := syscall.UTF16PtrFromString("")
 	var format uintptr
 	style := uint32(0) // DWRITE_FONT_STYLE_NORMAL
 	if italic {
@@ -143,6 +148,7 @@ func (services *textServices) formatWeight(name string, size float32, weight uin
 	// The collection the application's fonts joined, or the system's when it registered none.
 	customFonts.RLock()
 	defer customFonts.RUnlock()
+	locale, _ := syscall.UTF16PtrFromString(services.language)
 	status := services.createFormat(services.write, family, customFonts.collection, weight, style, 5, size, locale, &format)
 	return format, hresult(status)
 }
@@ -377,6 +383,14 @@ func (renderer *renderer) needsRaster(label *labelTexture, scale float32, skip, 
 	return label.skip != skip || label.width != width || renderer.pictureChanged(label, scale, skip, width)
 }
 
+// allowClearType reports whether label textures may hold ClearType coverage.
+// ClearType blends per channel with what is under the text, so it needs an
+// opaque target: an ordinary window is opaque, and a composed window is opaque
+// while its clear color has full alpha (a material or transparent clear is not).
+func (renderer *renderer) allowClearType() bool {
+	return (renderer.window != 0 && !renderer.usesComposition()) || renderer.color.Alpha >= 1
+}
+
 // rasterize draws the label's texture for a target viewport device pixels wide (0 when
 // unknown; see window). A label no texture can hold, an image larger than the device
 // allows or a line too tall, is left without one and not drawn: one label the device
@@ -410,7 +424,7 @@ func (renderer *renderer) rasterize(label *labelTexture, scale float32, viewport
 		}
 		// ClearType blends per channel with what is under the text: a window's back
 		// buffer is opaque unless it is composed over a native material.
-		pixels, label.lcd, err = rasterizer.rasterize(label.label, scale, width, height, (renderer.window != 0 && !renderer.usesComposition()) || renderer.color.Alpha >= 1, skip)
+		pixels, label.lcd, err = rasterizer.rasterize(label.label, scale, width, height, renderer.allowClearType(), skip)
 		if err != nil {
 			return err
 		}
@@ -563,6 +577,17 @@ func (services *textServices) measureMonoIn(typeface, value string, size, weight
 	return services.measureWeightIn(typeface, value, size, services.monoWeight(weight))
 }
 
+// CreateTextLayout takes a count, so embedded NULs are part of the text.
+// Each UTF-8 byte needs at most one UTF-16 unit. Keep a non-nil pointer for
+// an empty layout too, without adding a terminator to the count.
+func layoutUnits(value string) []uint16 {
+	units := make([]uint16, 0, max(1, len(value)))
+	for _, r := range value {
+		units = utf16.AppendRune(units, r)
+	}
+	return units
+}
+
 // measureWeightIn lays value out in typeface at a DirectWrite weight and reports its
 // metrics.
 func (services *textServices) measureWeightIn(typeface, value string, size float32, weight uint32) (text.Metrics, error) {
@@ -574,12 +599,9 @@ func (services *textServices) measureWeightIn(typeface, value string, size float
 		return text.Metrics{}, err
 	}
 	defer release(&format)
-	units, err := syscall.UTF16FromString(value)
-	if err != nil {
-		return text.Metrics{}, err
-	}
+	units := layoutUnits(value)
 	var layout uintptr
-	status := services.createLayout(services.write, &units[0], uint32(len(units)-1), format, 1000000, 1000000, &layout)
+	status := services.createLayout(services.write, unsafe.SliceData(units), uint32(len(units)), format, 1000000, 1000000, &layout)
 	if err := hresult(status); err != nil {
 		return text.Metrics{}, err
 	}

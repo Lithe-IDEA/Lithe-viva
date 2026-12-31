@@ -180,6 +180,14 @@ func (window resultWindow) Monitors() ([]platform.Monitor, error) {
 	return control.Monitors()
 }
 
+func (window resultWindow) SetFullscreenOnMonitor(id string) error {
+	control, ok := window.WindowControl.(fullscreenMonitorControl)
+	if !ok {
+		return platform.ErrFullscreenUnsupported
+	}
+	return control.SetFullscreenOnMonitor(id)
+}
+
 func (window resultWindow) SetFullscreenAllMonitors(fullscreen bool) error {
 	control, ok := window.WindowControl.(monitorControl)
 	if !ok {
@@ -317,6 +325,16 @@ func (host nativeHost) SetOpenFileHandler(handler func(string)) {
 	if native, ok := host.native.(interface{ SetOpenFileHandler(func(string)) }); ok {
 		native.SetOpenFileHandler(handler)
 	}
+}
+
+// SetOpenFilesHandler passes the batch handler to adapters whose system
+// delivers document batches to the running program.
+func (host nativeHost) SetOpenFilesHandler(handler func([]string)) {
+	if native, ok := host.native.(interface{ SetOpenFilesHandler(func([]string)) }); ok {
+		native.SetOpenFilesHandler(handler)
+		return
+	}
+	host.SetOpenFileHandler(singleDocumentHandler(handler))
 }
 
 func (host nativeHost) SetQuitRequestHandler(handler func()) {

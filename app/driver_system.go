@@ -3,6 +3,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/vivaui/viva/gfx"
 	"github.com/vivaui/viva/internal/platform"
 )
 
@@ -40,6 +42,7 @@ type driverSystem struct {
 	primary           string                 // the primary selection (Linux only), private like the clipboard
 	schemes           []string               // the URL schemes SetSchemeHandlers declared as registered
 	schemeRoutes      map[string]SchemeRoute // the handler each scheme routes to in this run
+	priorSchemeRoutes map[string]SchemeRoute // exact routes before claim, keyed by scheme
 	sleepMu           sync.Mutex
 	sleep             map[string]int // sleep-prevention reasons this run holds, with their counts
 	// elevatedStarts are the command lines the application asked StartElevated
@@ -79,6 +82,14 @@ var nonNativeSystemUsed atomic.Bool
 func markNonNativeSystemUsed() { nonNativeSystemUsed.Store(true) }
 
 var revealedPaths struct {
+	sync.Mutex
+	path string
+	ok   bool
+}
+
+// trashedPaths records MoveToTrash requests of a driver-backed run, which
+// never move a file: like the file manager, the trash is process-wide.
+var trashedPaths struct {
 	sync.Mutex
 	path string
 	ok   bool
@@ -188,6 +199,9 @@ func driverStartFileDrag(paths []string, allowed platform.DragEffect) (error, bo
 	if system == nil {
 		return ErrUnsupported, hostedServices.Load() != nil // a drag starts from the showing window
 	}
+	if err := system.driver.pressHandler(); err != nil {
+		return err, true
+	}
 	taken := platform.DragEffectOf(allowed, platform.DragEffect(platform.DropEffect(true, uint32(allowed))))
 	system.dragFiles, system.dragAllowed, system.dragTaken = append([]string(nil), paths...), allowed, taken
 	return nil, true
@@ -201,8 +215,36 @@ func driverStartFilePromiseDrag(files []FilePromise) (error, bool) {
 	if system == nil {
 		return ErrUnsupported, hostedServices.Load() != nil // a drag starts from the showing window
 	}
+	if err := system.driver.pressHandler(); err != nil {
+		return err, true
+	}
 	system.dragPromises = append([]FilePromise(nil), files...)
 	return nil, true
+}
+
+// errDragNotFromPress refuses a drag out of the window that no press is
+// starting. Every platform hands the drag the press being handled (macOS the
+// mouse-down or mouse-dragged event, Windows the button DoDragDrop watches, X11
+// the pointer grab), so a call from a paint, an effect or a timer has nothing to
+// take over; the driver refuses it as macOS does, so a test catches it.
+var errDragNotFromPress = errors.New("app: a drag out of the window starts in the handler of the press, or of a move with the button held, that drags (DragState.OnMove)")
+
+// pressHandler reports whether the application is handling the driver's press,
+// or a move while its button is held, as a drag out of the window requires.
+func (driver *Driver) pressHandler() error {
+	p := driver.painter
+	if p == nil || !p.handlingPointer {
+		return errDragNotFromPress
+	}
+	switch p.handlingKind {
+	case gfx.PointerDown:
+		return nil
+	case gfx.PointerMove:
+		if driver.buttonHeld {
+			return nil
+		}
+	}
+	return errDragNotFromPress
 }
 
 // DraggedPromises is the promises the application last asked to drag out of the
@@ -472,6 +514,14 @@ func driverClaimScheme(scheme string) (err error, handled bool) {
 	if system.schemeRoutes == nil {
 		system.schemeRoutes = make(map[string]SchemeRoute)
 	}
+	if system.priorSchemeRoutes == nil {
+		system.priorSchemeRoutes = make(map[string]SchemeRoute)
+	}
+	if existing, ok := system.schemeRoutes[scheme]; ok && !existing.ThisApp {
+		system.priorSchemeRoutes[scheme] = existing
+	} else {
+		delete(system.priorSchemeRoutes, scheme)
+	}
 	system.schemeRoutes[scheme] = SchemeRoute{Handler: "driver", ThisApp: true}
 	return nil, true
 }
@@ -486,11 +536,28 @@ func driverReleaseScheme(scheme, previous string) (err error, handled bool) {
 	if system.schemeRoutes == nil {
 		system.schemeRoutes = make(map[string]SchemeRoute)
 	}
-	if previous == "" || previous == "driver" {
+	if previous == "" {
 		delete(system.schemeRoutes, scheme)
+		delete(system.priorSchemeRoutes, scheme)
 		return nil, true
 	}
-	system.schemeRoutes[scheme] = SchemeRoute{Handler: previous}
+	if prior, ok := system.priorSchemeRoutes[scheme]; ok && (prior.Association == previous || prior.Handler == previous) {
+		system.schemeRoutes[scheme] = prior
+		delete(system.priorSchemeRoutes, scheme)
+		return nil, true
+	}
+	system.schemeRoutes[scheme] = SchemeRoute{Handler: previous, Association: previous}
+	return nil, true
+}
+
+// driverOpenSchemeSettings records OpenSchemeSettings in a driver-backed run.
+func driverOpenSchemeSettings(scheme string) (err error, handled bool) {
+	system := activeDriverSystem.Load()
+	if system == nil {
+		return nil, false
+	}
+	system.driver.openedSchemeSettings = scheme
+	system.driver.hasOpenedSchemeSettings = true
 	return nil, true
 }
 
@@ -537,6 +604,28 @@ func driverRevealPath(path string) (error, bool) {
 	revealedPaths.path, revealedPaths.ok = path, true
 	revealedPaths.Unlock()
 	return nil, true
+}
+
+func driverMoveToTrash(path string) (bool, error) {
+	if activeDriverSystem.Load() == nil {
+		if nonNativeSystemUsed.Load() {
+			return true, fmt.Errorf("app: trash needs an active headless driver: %w", ErrUnsupported)
+		}
+		return false, nil
+	}
+	trashedPaths.Lock()
+	trashedPaths.path, trashedPaths.ok = path, true
+	trashedPaths.Unlock()
+	return true, nil
+}
+
+// LastTrashedPath returns the most recent MoveToTrash request in this
+// driver-backed run, which recorded it and moved nothing. Like the trash itself
+// it is process-wide, so every window of the run observes the same request.
+func (driver *Driver) LastTrashedPath() (string, bool) {
+	trashedPaths.Lock()
+	defer trashedPaths.Unlock()
+	return trashedPaths.path, trashedPaths.ok
 }
 
 // LastRevealedPath returns the most recent system-wide RevealPath request in
@@ -615,6 +704,9 @@ func (driver *Driver) registerSystem() error {
 		revealedPaths.Lock()
 		revealedPaths.path, revealedPaths.ok = "", false
 		revealedPaths.Unlock()
+		trashedPaths.Lock()
+		trashedPaths.path, trashedPaths.ok = "", false
+		trashedPaths.Unlock()
 	}
 	driverSystems.values = append(driverSystems.values, &driver.system)
 	driverSystems.Unlock()

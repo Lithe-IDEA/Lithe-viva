@@ -6,7 +6,7 @@ import (
 )
 
 var expandableTextComponent = Component{
-	ID: "expandable-text", Title: "Expandable Text", Category: "Display", Summary: "裁成几行并可展开、可复制的文字。",
+	ID: "expandable-text", Title: "Expandable Text", Category: "Basic", Summary: "裁成几行并可展开、可复制的文字。",
 	Source: "ui/typography/typography.go", paint: (*State).paintExpandableText,
 	Examples: []Example{
 		{ID: "default", Title: "展开与复制", Description: "超过 Rows 行时以省略号结尾，Expandable 加“展开”按钮（Copyable 还会加一个把完整文本放进剪贴板的按钮，这里不演示）；是否被裁剪由上一次绘制的宽度判断。", Snippet: `m.about = typography.New()
@@ -34,16 +34,14 @@ type expandableTextDemo struct {
 	content string
 }
 
-var expandableTextDemos = map[*State]*expandableTextDemo{}
-
 func expandableTextDemoFor(state *State) *expandableTextDemo {
-	if demo := expandableTextDemos[state]; demo != nil {
+	if demo := state.models().expandableText; demo != nil {
 		return demo
 	}
 	demo := &expandableTextDemo{text: typography.New(), content: state.Text(
 		"Viva 保留场景节点，只在内容变化时重绘；空闲的应用不会调度帧、定时器或后台工作。组件声明与布局辅助函数在预热后不分配内存，并由签入的基准测试约束。这一段故意写得比三行更长，用来演示被裁剪的文字如何展开。",
 		"Viva keeps scene nodes and repaints only when content changes; an idle application schedules no frames, timers or background work. Component declarations and layout helpers allocate nothing once warm, and a checked-in benchmark holds them to it. This paragraph is longer than three lines on purpose, to show how a cut text expands.")}
-	expandableTextDemos[state] = demo
+	state.models().expandableText = demo
 	return demo
 }
 

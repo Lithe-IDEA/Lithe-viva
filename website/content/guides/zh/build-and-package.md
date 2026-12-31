@@ -33,7 +33,7 @@ viva help package      # 某个命令的参数
 - `VIVA_GO_DOWNLOAD=0` 禁止下载；此时 viva 会停下并给出说明。
 - `VIVA_GO_MIRROR` 是代替 `https://go.dev/dl/` 的下载索引，例如 `https://golang.google.cn/dl/`。
 
-下载和任何 Go 程序一样遵循 `HTTPS_PROXY`。macOS 上仍然需要 Xcode 命令行工具，Linux 上需要 XCB 和 Vulkan 库：这些是系统软件，viva 没法替你安装，但 `viva doctor` 会指出缺什么以及用哪条命令补上。
+下载和任何 Go 程序一样遵循 `HTTPS_PROXY`。macOS 需要 Xcode 命令行工具。Linux 上的 `viva doctor` 会检查原生 Wayland 用的 GTK 3、X11 用的 XCB 和可选的 Vulkan 加载库。
 
 ### 把 viva 固定在项目里
 
@@ -70,9 +70,20 @@ out = "build"
 min_system = "12.0"            # 程序针对的 macOS 版本；默认值与下限都是 12.0
 category = "public.app-category.productivity"
 entitlements = "app.entitlements"   # 可选：连同 hardened runtime 一起签进应用包
+
+[linux]
+comment = "Take notes"
+keywords = ["notes", "text"]
+
+[linux.locales.zh_CN]
+name = "笔记"
+comment = "记录笔记"
+keywords = ["笔记", "文本"]
 ```
 
 文件按严格模式解析。未知的表或键、重复项、类型错误的值，都会报出带行号的错误，所以拼写错误不会悄悄改变构建结果。`[mac.dmg]` 决定 `.dmg` 打开时的窗口样子：`background`（PNG，2x 图片标 144 dpi；其点数尺寸就是窗口尺寸）、`icon_size`，以及 `app_position` / `applications_position`（`[x, y]`，从窗口左上角到图标中心的点数）。不设置时镜像以 540×380 的窗口打开，底色为浅色，并画有从应用指向 Applications 的箭头。另外还有用于额外 `Info.plist` 字符串的 `[mac.info]`，以及供安装包使用的 `[windows]`（发布者、安装范围、网址）和 `[linux]`（菜单分类、说明、维护者、Debian 依赖、Arch 依赖、关键字）。
+
+要翻译 Linux 应用菜单，为每种语言或地区添加一个 `[linux.locales.<locale>]` 表。可以只翻译部分字段。默认名称 `name` 放在 `[app]` 中，翻译 `comment` 或 `keywords` 时要在 `[linux]` 中保留对应的默认值。译文只写入 `.desktop` 文件。
 
 ## 发布构建
 
@@ -105,7 +116,7 @@ viva package --program ./notes-signed           # 打包你自己构建或签名
 | Windows | NSIS 安装程序（需要 `makensis`），或 `.zip` |
 | Linux | 带安装脚本的 `tar.gz`、`.deb`，或 Arch 二进制包用的 `PKGBUILD` 与 `.SRCINFO` |
 
-`PKGBUILD` 把程序装到 `/opt/<name>-bin`，链接到 `/usr/bin`，并安装菜单项、图标和文档类型；它不构建任何东西，所以写它不需要 Arch 机器。它的源是那个 `tar.gz`：默认 makepkg 在 `PKGBUILD` 旁边找它，`--pkgbuild-url` 则给出已发布归档的地址（写成 `tar.gz::<url>`，保留文件名）。每个架构写到各自的目录，因为一个目录只有一个 `PKGBUILD`。除每个 Viva 应用都需要的 XCB、Pango、Cairo 和 fontconfig 包之外，应用还需要别的库时，用 `[linux] arch_depends` 列出。`.deb` 和 RPM 会推荐光标主题库和 Vulkan 加载库——前者让光标跟随桌面的主题和大小，后者提供 GPU 加速；PKGBUILD 把它们列为 optdepends，按需安装。
+`PKGBUILD` 把程序装到 `/opt/<name>-bin`，链接到 `/usr/bin`，并安装菜单项、图标和文档类型；它不构建任何东西，所以写它不需要 Arch 机器。它的源是那个 `tar.gz`：默认 makepkg 在 `PKGBUILD` 旁边找它，`--pkgbuild-url` 则给出已发布归档的地址（写成 `tar.gz::<url>`，保留文件名）。每个架构写到各自的目录，因为一个目录只有一个 `PKGBUILD`。除 Viva 默认声明的 GTK 3、XCB、Pango、Cairo 和 fontconfig 包之外，应用还需要别的库时，用 `[linux] arch_depends` 列出。`.deb` 和 RPM 会推荐光标主题库和 Vulkan 加载库——前者让光标跟随桌面的主题和大小，后者提供 GPU 加速；PKGBUILD 把它们列为 optdepends，按需安装。
 
 **签名是可选的。** 什么都不配置就什么都不签：macOS 会阻止下载的应用包，Windows SmartScreen 会对安装程序给出警告。`--program` 的存在就是为了让你自己先构建、签名，再打包这个确定的可执行文件。
 
