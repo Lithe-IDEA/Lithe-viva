@@ -773,6 +773,24 @@ func TestSafeLink(t *testing.T) {
 	}
 }
 
+func TestPreserveHTMLWhenSwitchingParseOptions(t *testing.T) {
+	const first = `one<img src="logo.png"><!--caption-->`
+	const source = first + "\n\n<pre>\ntext\n</pre>"
+	var d Document
+	d.Parse(source)
+	d.ParseWithOptions(source, ParseOptions{PreserveHTML: true})
+	if len(d.Blocks) != 2 || spansText(d.Spans(&d.Blocks[0])) != first || source[d.Blocks[1].Start:] != "<pre>\ntext\n</pre>" {
+		t.Fatalf("expected literal tags and original block ranges, got %+v", d.Blocks)
+	}
+	if d.IncrementalSource() != "" {
+		t.Fatal("layout cannot reuse a default parse for preserved HTML")
+	}
+	d.Parse(source + "\n\nnext")
+	if len(d.Blocks) == 0 || spansText(d.Spans(&d.Blocks[0])) != "one" {
+		t.Fatalf("default parse reused preserved HTML: %+v", d.Blocks)
+	}
+}
+
 func TestParseWithOptionsAllowLink(t *testing.T) {
 	src := "[rel](./guide.md) [hash](#intro) [app](note://42) [bad](javascript:x) [web](https://viva.dev)"
 	if got := parse(src); got != "P0 {rel}{ }{hash}{ }{app}{ }{bad}{ }{web -> https://viva.dev}\n" {

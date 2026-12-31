@@ -94,7 +94,7 @@ type State struct {
 	// Changing the Document pointer triggers a relayout; call [State.Relayout]
 	// after mutating a pre-built Document in place.
 	Document *markdown.Document
-	// ParseOptions configures link validation when Document is nil and Source is
+	// ParseOptions configures links and HTML when Document is nil and Source is
 	// parsed. Because ParseOptions.AllowLink is a function value, changing it
 	// with the same Source cannot be observed by comparison, so call
 	// [State.Relayout] after changing ParseOptions.AllowLink, matching
@@ -151,6 +151,7 @@ type State struct {
 	parsed       bool
 	parsedSource string
 	allowLink    bool
+	preserveHTML bool
 	layout       layoutKey
 	laidOut      bool
 	dirty        bool
@@ -364,11 +365,12 @@ func (m *State) ensureLayout(canvas *gfx.Canvas, width float32) {
 	doc := m.Document
 	if doc == nil {
 		allowLink := m.ParseOptions.AllowLink != nil
-		if !m.parsed || m.Source != m.parsedSource || m.allowLink != allowLink {
+		if !m.parsed || m.Source != m.parsedSource || m.allowLink != allowLink || m.preserveHTML != m.ParseOptions.PreserveHTML {
 			m.doc.ParseWithOptions(m.Source, m.ParseOptions)
 			m.parsedSource = m.Source
 			m.parsed = true
 			m.allowLink = allowLink
+			m.preserveHTML = m.ParseOptions.PreserveHTML
 			m.dirty = true
 		}
 		doc = &m.doc
