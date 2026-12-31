@@ -697,7 +697,8 @@ func (view *View) configure(canvas *gfx.Canvas) {
 		appearance = view.options.Appearance()
 	}
 	next := remote.Configure{
-		Protocol: remote.Protocol, Window: gfx.Size{Width: float32(math.Round(float64(size.Width))), Height: float32(math.Round(float64(size.Height)))},
+		PaintStyles: true,
+		Protocol:    remote.Protocol, Window: gfx.Size{Width: float32(math.Round(float64(size.Width))), Height: float32(math.Round(float64(size.Height)))},
 		Region: view.box, Scale: canvas.PixelScale(), Appearance: appearance, ReduceMotion: canvas.ReduceMotion(), Active: canvas.WindowActive(),
 	}
 	if next == view.sent {

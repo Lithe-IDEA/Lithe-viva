@@ -1,6 +1,7 @@
 package gfx
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -144,6 +145,24 @@ func TestPaintTravelsWhole(t *testing.T) {
 	}
 	if got := over.images[0].Bitmap.Version; got != sent.images[1].Bitmap.Version {
 		t.Errorf("the picture is still version %d", got)
+	}
+}
+
+func TestLegacyPaintOmitsNewStyles(t *testing.T) {
+	canvas := wireCanvas()
+	legacy := PaintEncoder{LegacyStyles: true}
+	assets, frame := legacy.Encode(canvas, nil, nil)
+	for index := range canvas.images {
+		canvas.images[index].Tinted = false
+		canvas.images[index].Tint = Color{}
+	}
+	for index := range canvas.texts {
+		canvas.texts[index].Style.TabularNums = false
+	}
+	var plain PaintEncoder
+	wantAssets, wantFrame := plain.Encode(canvas, nil, nil)
+	if !bytes.Equal(assets, wantAssets) || !bytes.Equal(frame, wantFrame) {
+		t.Fatal("a legacy receiver would see extra style flags or tint bytes")
 	}
 }
 

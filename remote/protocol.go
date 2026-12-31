@@ -91,6 +91,7 @@ type Hello struct{ Protocol int }
 // Region is the part of the window the guest fills; popups may use the whole window.
 type Configure struct {
 	Protocol     int
+	PaintStyles  bool // accepts tabular numerals and bitmap tint in paint frames
 	Window       gfx.Size
 	Region       gfx.Rect
 	Scale        float32

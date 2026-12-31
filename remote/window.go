@@ -152,6 +152,7 @@ func (window *Window) attach(first message) error {
 	if window.config.Protocol != Protocol {
 		return &ProtocolError{Peer: window.config.Protocol}
 	}
+	window.encoder.LegacyStyles = !window.config.PaintStyles
 	guest := window.guest
 	guest.windows = append(guest.windows, window)
 	guest.opening = window
