@@ -82,10 +82,15 @@ func writeLabelVertices(dst *[vkLabelVertices]vulkanLabelVertex, label platform.
 		return
 	}
 	x0, y0, x1, y1 := box[0], box[1], box[0]+box[2], box[1]+box[3]
-	corners[0] = vulkanLabelVertex{Pixel: [2]float32{x0, y0}, UV: [2]float32{0, 0}, Tint: [4]float32{1, 1, 1, 1}}
-	corners[1] = vulkanLabelVertex{Pixel: [2]float32{x1, y0}, UV: [2]float32{1, 0}, Tint: [4]float32{1, 1, 1, 1}}
-	corners[2] = vulkanLabelVertex{Pixel: [2]float32{x0, y1}, UV: [2]float32{0, 1}, Tint: [4]float32{1, 1, 1, 1}}
-	corners[3] = vulkanLabelVertex{Pixel: [2]float32{x1, y1}, UV: [2]float32{1, 1}, Tint: [4]float32{1, 1, 1, 1}}
+	tint := [4]float32{1, 1, 1, 1}
+	if label.HasImageTint {
+		color := label.ImageTint
+		tint = [4]float32{color.Red, color.Green, color.Blue, color.Alpha}
+	}
+	corners[0] = vulkanLabelVertex{Pixel: [2]float32{x0, y0}, UV: [2]float32{0, 0}, Tint: tint}
+	corners[1] = vulkanLabelVertex{Pixel: [2]float32{x1, y0}, UV: [2]float32{1, 0}, Tint: tint}
+	corners[2] = vulkanLabelVertex{Pixel: [2]float32{x0, y1}, UV: [2]float32{0, 1}, Tint: tint}
+	corners[3] = vulkanLabelVertex{Pixel: [2]float32{x1, y1}, UV: [2]float32{1, 1}, Tint: tint}
 	for index, corner := range [vkLabelVertices]int{0, 1, 2, 1, 3, 2} {
 		dst[index] = corners[corner]
 	}
@@ -260,20 +265,20 @@ type vulkanText struct {
 }
 
 type vulkanTextureKey struct {
-	value                       string
-	width, height               float32
-	fontSize, weight, cellWidth float32
-	baseline                    float32
-	color                       platform.Color
-	fontGeneration              uint32
-	monoFace                    gfx.MonoFace
-	face                        gfx.FontFace
-	italic, mono, hasQuad       bool
-	content                     uint64
-	bitmap                      *byte
-	bitmapLength                int
-	bitmapID                    uint64
-	bitmapVersion               uint32
+	value                          string
+	width, height                  float32
+	fontSize, weight, cellWidth    float32
+	baseline                       float32
+	color                          platform.Color
+	fontGeneration                 uint32
+	monoFace                       gfx.MonoFace
+	face                           gfx.FontFace
+	italic, mono, hasQuad, tabular bool
+	content                        uint64
+	bitmap                         *byte
+	bitmapLength                   int
+	bitmapID                       uint64
+	bitmapVersion                  uint32
 }
 
 var vulkanTextRunSeed = maphash.MakeSeed()
@@ -285,7 +290,7 @@ func textureKey(label platform.TextLabel) vulkanTextureKey {
 		value: label.Value, width: label.Width, height: label.Height,
 		fontSize: label.FontSize, weight: label.Weight, cellWidth: label.CellWidth, baseline: label.Baseline,
 		color: label.Color, fontGeneration: label.FontGeneration, monoFace: label.MonoFace, face: label.Face,
-		italic: label.Italic, mono: label.Mono, hasQuad: label.HasQuad,
+		italic: label.Italic, mono: label.Mono, hasQuad: label.HasQuad, tabular: label.TabularNums,
 		bitmapLength: len(label.Bitmap), bitmapID: label.BitmapID, bitmapVersion: label.BitmapVersion,
 	}
 	// Keep the key small enough for inline map storage. The final comparison
@@ -508,7 +513,7 @@ func NeededLabelWidth(label platform.TextLabel) (float32, bool) {
 // (soft_scene_linux.go's labelContentChanged is the CPU scene's, which repaints on any size.)
 func textureContentChanged(previous, next platform.TextLabel) bool {
 	if previous.Value != next.Value || previous.FontSize != next.FontSize ||
-		previous.Weight != next.Weight || previous.Italic != next.Italic || previous.Face != next.Face || previous.Color != next.Color || previous.FontGeneration != next.FontGeneration || previous.Mono != next.Mono || previous.MonoFace != next.MonoFace || previous.CellWidth != next.CellWidth ||
+		previous.Weight != next.Weight || previous.Italic != next.Italic || previous.TabularNums != next.TabularNums || previous.Face != next.Face || previous.Color != next.Color || previous.FontGeneration != next.FontGeneration || previous.Mono != next.Mono || previous.MonoFace != next.MonoFace || previous.CellWidth != next.CellWidth ||
 		previous.Baseline != next.Baseline || previous.HasQuad != next.HasQuad ||
 		!platform.SameTextRuns(previous.Runs, next.Runs) || previous.BitmapID != next.BitmapID || previous.BitmapVersion != next.BitmapVersion ||
 		previous.BitmapWidth != next.BitmapWidth || previous.BitmapHeight != next.BitmapHeight || previous.BitmapStride != next.BitmapStride ||

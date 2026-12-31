@@ -171,7 +171,12 @@ type TextStyle struct {
 	Size   float32
 	Weight float32
 	Italic bool
-	Color  Color
+	// TabularNums enables OpenType tabular numerals (tnum) so digits share a uniform
+	// advance width and columns of numbers stay aligned. CoreText, DirectWrite, Pango
+	// and ReferenceTextEngine support it. Web uses the font's default numeral style
+	// for drawing, measurement, and editing geometry.
+	TabularNums bool
+	Color       Color
 	// Face selects a proportional family without changing the interface font.
 	// Mono lines use MonoFace instead.
 	Face FontFace
@@ -361,6 +366,11 @@ type Image struct {
 	// convention as Extra.fade: zero draws it fully opaque. It is a draw-time
 	// value: changing it does not rebuild the image's texture.
 	Fade float32
+	// Tint, when Tinted is true, multiplies the image's pixels by a straight
+	// RGBA color on the GPU (or in the software rasterizer) without modifying
+	// or re-uploading the bitmap bytes. It is a draw-time value like Fade.
+	Tint   Color
+	Tinted bool
 	// DevicePixels marks an image whose Bounds and Source are whole device pixels
 	// and whole bitmap pixels, drawn one bitmap pixel to one device pixel. The
 	// painter keeps it so, at a fractional display scale too, instead of rounding
@@ -1207,15 +1217,18 @@ func (canvas *Canvas) TextWidthWeight(value string, size, weight float32) float3
 // shapes one (gfx.StyledTextEngine), and in the regular face otherwise. A style.Mono text is
 // every character on the cells of its face (MonoCellSize), as a Mono Label draws it, so its
 // width is the cell times the cells it covers: one for each character, two for a wide one
-// (East Asian Width F or W) and none for a combining mark. Only Size, Weight, Italic, Mono
-// Face and MonoFace of the style matter.
+// (East Asian Width F or W) and none for a combining mark. Only Size, Weight, Italic,
+// TabularNums, Mono, Face and MonoFace of the style matter.
 func (canvas *Canvas) TextWidthStyle(value string, style TextStyle) float32 {
 	if style.Mono {
 		return canvas.monoWidth(value, style)
 	}
-	if style.Face != 0 && canvas.measurer == nil {
+	if (style.Face != 0 || style.TabularNums) && canvas.measurer == nil {
 		if _, ok := canvas.engine.(FaceTextEngine); ok {
-			return canvas.cachedWidth(textWidthKey{value: value, size: style.Size, weight: style.Weight, face: style.Face, italic: style.Italic})
+			return canvas.cachedWidth(textWidthKey{value: value, size: style.Size, weight: style.Weight, face: style.Face, italic: style.Italic, tabular: style.TabularNums})
+		}
+		if style.TabularNums && canvas.engine == nil {
+			return textmetrics.WidthTabular(value, style.Size, style.Weight)
 		}
 	}
 	if !style.Italic || value == "" {
@@ -1412,6 +1425,26 @@ func (canvas *Canvas) DrawBitmapRegion(bitmap Bitmap, source, bounds Rect) {
 // corners rounded to radius and faded by fade (1-opacity); zero keeps the plain
 // square, opaque image DrawBitmapRegion draws.
 func (canvas *Canvas) DrawBitmapShaded(bitmap Bitmap, source, bounds Rect, radius, fade float32) {
+	canvas.drawBitmap(bitmap, source, bounds, radius, fade, Color{}, false)
+}
+
+// DrawBitmapTinted appends a complete bitmap draw multiplied by the straight
+// RGBA color tint. Invalid or empty bitmaps are ignored. Pixels are sampled
+// linearly into bounds and tinted on the GPU without re-multiplying or
+// re-uploading pixel bytes.
+func (canvas *Canvas) DrawBitmapTinted(bitmap Bitmap, bounds Rect, tint Color) {
+	canvas.DrawBitmapShadedTinted(bitmap, Rect{Width: float32(bitmap.Width), Height: float32(bitmap.Height)}, bounds, 0, 0, tint)
+}
+
+// DrawBitmapShadedTinted appends a source region of bitmap sampled into bounds
+// with its corners rounded to radius, faded by fade (1-opacity), and multiplied
+// by the straight RGBA color tint. Zero radius, zero fade, and opaque white
+// tint match DrawBitmapRegion.
+func (canvas *Canvas) DrawBitmapShadedTinted(bitmap Bitmap, source, bounds Rect, radius, fade float32, tint Color) {
+	canvas.drawBitmap(bitmap, source, bounds, radius, fade, tint, true)
+}
+
+func (canvas *Canvas) drawBitmap(bitmap Bitmap, source, bounds Rect, radius, fade float32, tint Color, tinted bool) {
 	if bitmap.Width <= 0 || bitmap.Height <= 0 || bitmap.Stride < bitmap.Width*4 || bounds.Width <= 0 || bounds.Height <= 0 {
 		return
 	}
@@ -1432,6 +1465,8 @@ func (canvas *Canvas) DrawBitmapShaded(bitmap Bitmap, source, bounds Rect, radiu
 		Bounds: bounds,
 		Radius: max(radius, 0),
 		Fade:   min(max(fade, 0), 1),
+		Tint:   tint,
+		Tinted: tinted,
 		Layer:  canvas.currentLayer(),
 		Order:  canvas.nextOrder(),
 	}
@@ -1849,9 +1884,12 @@ func (canvas *Canvas) TextCaretStyle(value string, style TextStyle, offset int) 
 	if style.Mono {
 		return canvas.monoWidth(value[:clampOffset(value, offset)], style)
 	}
-	if style.Face != 0 && canvas.measurer == nil {
+	if (style.Face != 0 || style.TabularNums) && canvas.measurer == nil {
 		if engine, ok := canvas.engine.(FaceTextEngine); ok {
 			return engine.CaretFace(value, style, clampOffset(value, offset))
+		}
+		if style.TabularNums && canvas.engine == nil {
+			return textmetrics.CaretTabular(value, style.Size, style.Weight, clampOffset(value, offset))
 		}
 	}
 	if !style.Italic {
@@ -1895,11 +1933,15 @@ func (canvas *Canvas) TextSelectionStyle(dst []TextSpan, value string, style Tex
 		}
 		return append(dst, TextSpan{X: canvas.monoWidth(value[:start], style), Width: canvas.monoWidth(value[start:end], style)})
 	}
-	if style.Face != 0 && canvas.measurer == nil {
+	if (style.Face != 0 || style.TabularNums) && canvas.measurer == nil {
 		if engine, ok := canvas.engine.(FaceTextEngine); ok {
 			start, end = clampOffset(value, start), clampOffset(value, end)
 			canvas.spans = engine.SelectionFace(canvas.spans[:0], value, style, min(start, end), max(start, end))
 			return append(dst, canvas.spans...)
+		}
+		if style.TabularNums && canvas.engine == nil {
+			start, end = clampOffset(value, start), clampOffset(value, end)
+			return referenceEngine{}.SelectionFace(dst, value, style, min(start, end), max(start, end))
 		}
 	}
 	if !style.Italic {
@@ -1954,8 +1996,12 @@ func (canvas *Canvas) TextHitAtStyle(value string, style TextStyle, x float32) T
 		if engine, ok := canvas.engine.(FaceTextEngine); ok {
 			return engine.HitFace(value, style, x)
 		}
+		if style.TabularNums && canvas.engine == nil {
+			hit := textmetrics.HitAtTabular(value, style.Size, style.Weight, x)
+			return TextHit{Offset: clampOffset(value, hit.Offset), X: hit.X}
+		}
 	}
-	if !style.Mono && !style.Italic {
+	if !style.Mono && !style.Italic && !style.TabularNums {
 		return canvas.TextHitAt(value, style.Size, style.Weight, x)
 	}
 	offset := canvas.TextOffsetAtStyle(value, style, x)
@@ -1968,9 +2014,12 @@ func (canvas *Canvas) TextOffsetAtStyle(value string, style TextStyle, x float32
 	if style.Mono {
 		return offsetAtByPrefix(value, x, func(prefix string) float32 { return canvas.monoWidth(prefix, style) })
 	}
-	if style.Face != 0 && canvas.measurer == nil {
+	if (style.Face != 0 || style.TabularNums) && canvas.measurer == nil {
 		if engine, ok := canvas.engine.(FaceTextEngine); ok {
 			return clampOffset(value, engine.HitFace(value, style, x).Offset)
+		}
+		if style.TabularNums && canvas.engine == nil {
+			return clampOffset(value, textmetrics.HitAtTabular(value, style.Size, style.Weight, x).Offset)
 		}
 	}
 	if !style.Italic {

@@ -573,14 +573,15 @@ type TextLabel struct {
 	// rounds to whole logical pixels): within half a pixel either way. A backend that
 	// places glyphs at device-pixel positions, as the platform's own text does, draws
 	// the text OriginX, OriginY from the label's top left; the others ignore them.
-	OriginX  float32
-	OriginY  float32
-	FontSize float32
-	Weight   float32
-	Italic   bool
-	Face     gfx.FontFace
-	Color    Color
-	Layer    uint16
+	OriginX     float32
+	OriginY     float32
+	FontSize    float32
+	Weight      float32
+	Italic      bool
+	TabularNums bool
+	Face        gfx.FontFace
+	Color       Color
+	Layer       uint16
 	// ShapesBefore is how many shape instances the frame painted before this
 	// label. Shapes and labels are kept apart for batching; a renderer merges
 	// them back into paint order at this index, splitting a shape batch a label
@@ -623,6 +624,11 @@ type TextLabel struct {
 	// it is transparent (1-opacity); zero is the plain square, opaque image.
 	ImageRadius float32
 	ImageFade   float32
+	// ImageTint, when HasImageTint is true, multiplies an image label's
+	// premultiplied pixels by a straight RGBA color at draw time without
+	// rebuilding or re-uploading its texture.
+	ImageTint    gfx.Color
+	HasImageTint bool
 	// BitmapUpload is true only when Bitmap content must cross a native
 	// boundary. A false bitmap label references the matching retained texture.
 	BitmapUpload bool
