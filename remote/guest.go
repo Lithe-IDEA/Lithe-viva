@@ -270,6 +270,10 @@ func (guest *Guest) services() *app.HostedServices {
 			reply := guest.ask(Request{Operation: WriteText, Text: text})
 			return reply.Err()
 		},
+		ClipboardHTML: func() (string, error) {
+			reply := guest.ask(Request{Operation: ReadHTML})
+			return reply.Text, reply.Err()
+		},
 		SetClipboardHTML: func(html, alt string) error {
 			reply := guest.ask(Request{Operation: WriteHTML, HTML: html, Text: alt})
 			return reply.Err()

@@ -116,6 +116,9 @@ func (page *tools) page() {
 		if ui.Button("Copy rich").Clicked() {
 			report("copied", app.SetClipboardHTML("<b>rich</b>", "rich"))
 		}
+		if ui.Button("Paste rich").Clicked() {
+			report(app.ClipboardHTML())
+		}
 		if ui.Button("Paste files").Clicked() {
 			report(app.ClipboardFiles())
 		}
@@ -579,6 +582,8 @@ func TestRemoteClipboardAndPanels(t *testing.T) {
 	if html := f.session.Driver().ClipboardHTML(); html != "<b>rich</b>" {
 		t.Fatalf("the host's clipboard holds %q", html)
 	}
+	f.click("Paste rich")
+	f.expect("Status: <b>rich</b> / <nil>")
 	f.session.Driver().SetClipboardFiles([]string{"/one", "/two"})
 	f.click("Paste files")
 	f.expect("Status: [/one /two] / <nil>")

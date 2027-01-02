@@ -11,6 +11,7 @@ import "sync/atomic"
 type HostedServices struct {
 	ClipboardText     func() (string, error)
 	SetClipboardText  func(text string) error
+	ClipboardHTML     func() (string, error)
 	SetClipboardHTML  func(html, alt string) error
 	ClipboardImage    func() (png []byte, err error)
 	SetClipboardImage func(png []byte) error

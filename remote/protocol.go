@@ -203,6 +203,7 @@ type Operation string
 const (
 	ReadText        Operation = "readText"
 	WriteText       Operation = "writeText"
+	ReadHTML        Operation = "readHTML"
 	WriteHTML       Operation = "writeHTML"
 	ReadImage       Operation = "readImage"
 	WriteImage      Operation = "writeImage"
