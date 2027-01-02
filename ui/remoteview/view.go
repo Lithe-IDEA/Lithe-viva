@@ -514,6 +514,8 @@ func (view *View) serve(request remote.Request) {
 		reply.Text, err = app.ClipboardText()
 	case remote.WriteText:
 		err = app.SetClipboardText(request.Text)
+	case remote.ReadHTML:
+		reply.Text, err = app.ClipboardHTML()
 	case remote.WriteHTML:
 		err = app.SetClipboardHTML(request.HTML, request.Text)
 	case remote.ReadImage:
